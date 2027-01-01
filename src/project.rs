@@ -108,6 +108,8 @@ pub struct Script {
     pub user_signals: Vec<String>,
     /// The scripts its text refers to, see `unused_script::referenced`.
     pub referenced: HashSet<String>,
+    /// See `unused_script::listed_folders`.
+    pub listed_folders: Vec<String>,
     /// Who names whom, and the test steps it lists, see `test_code::call_graph`.
     pub links: Vec<Link>,
     pub steps: Vec<NamedRef>,
@@ -167,6 +169,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         name_parts: built_name::parts(index),
         user_signals: unknown_input_action::added_names(index, "add_user_signal"),
         referenced: unused_script::referenced(tree.source()),
+        listed_folders: unused_script::listed_folders(index),
         links,
         steps: call_graph::steps(index),
         statics: call_graph::statics(index),
