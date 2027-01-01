@@ -6,16 +6,19 @@
 use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::Path;
 
-use gdsyntax::ast::{self, AstNode, AttributeExpr, Class, Expr, GetNodeExpr, Literal, NameRef};
+use gdsyntax::ast::{
+    self, Assignment, AstNode, AttributeExpr, BinaryExpr, BinaryOp, CallExpr, Class, Const, Expr,
+    GetNodeExpr, Literal, NameRef,
+};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{
-    Context, call_with_argument, is_call_to, literal, nodes, receiver_code, string_content,
-    string_value,
+    Context, call_with_argument, called_name, code, is_call_to, literal, nodes, receiver,
+    receiver_code, string_content, string_value, strip_parens,
 };
 use crate::index::Index;
-use crate::project::{Base, Project, Script};
+use crate::project::{Base, Project, Script, Unread};
 use crate::rules::{Finding, Rule, report};
 use crate::scene::{self, Attached, Found, Scenes};
 
@@ -36,7 +39,9 @@ pub struct Users {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let project = cx.project;
     let mut missing: Vec<_> = written(cx);
-    if missing.is_empty() || is_tool(cx) {
+    // Godot may load from what gdrigor does not read: a linked folder, a binary scene, or a script
+    // on any node.
+    if missing.is_empty() || is_tool(cx) || project.unread != Unread::Nothing {
         return;
     }
     let Some(script) = project.script(cx.file) else {
@@ -62,10 +67,29 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         a.strip_prefix(b)
             .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     };
+    let does = |edit: fn(&NodeEdits) -> bool| family.iter().any(|s| edit(&s.node_edits));
+    if does(|e| e.names) || project.scripts.iter().any(|s| s.node_edits.unknown_script) {
+        return;
+    }
+    // Moved nodes keep their names.
+    let moved = |name: &str| {
+        does(|e| e.moves)
+            && nodes.iter().any(|(scene, _)| {
+                let scene = project.scenes.list.get(*scene);
+                scene.is_some_and(|s| {
+                    let mut paths = s.nodes.keys();
+                    paths.any(|path| path.rsplit('/').next() == Some(name))
+                })
+            })
+    };
+    let makes_unique = project.scripts.iter().any(|s| s.node_edits.uniques);
     missing.retain(|(_, path)| {
-        !found(path)
-            && !guards.iter().any(|g| within(path, g) || within(g, path))
-            && !made_by_code(project, first_missing(path, &found))
+        let guarded = guards.iter().any(|g| within(path, g) || within(g, path));
+        if guarded || makes_unique && path.starts_with('%') || found(path) {
+            return false;
+        }
+        let name = first_missing(path, &found);
+        !made_by_code(project, name) && !moved(name)
     });
     if missing.is_empty() || !is_known(project, &family, users) {
         return;
@@ -110,6 +134,117 @@ pub fn loads(index: &Index) -> Vec<String> {
         .collect()
 }
 
+/// What the code of a script does to nodes that their scene does not show.
+#[derive(Default)]
+#[expect(clippy::struct_excessive_bools, reason = "four facts, each on its own")]
+pub struct NodeEdits {
+    /// Moves or copies nodes, which keep their names.
+    moves: bool,
+    /// Names nodes with something else than a literal, or lets Godot find readable names.
+    names: bool,
+    /// Makes a node unique in its scene, for `%Name`.
+    uniques: bool,
+    /// Gives nodes a script that cannot be known: any script may get any node.
+    unknown_script: bool,
+}
+
+const MOVES: [&str; 4] = ["reparent", "remove_child", "replace_by", "duplicate"];
+
+/// See `Script::node_edits`.
+pub fn node_edits(index: &Index) -> NodeEdits {
+    let uses = |name: &str| index.names.contains_key(name) || index.words.contains_key(name);
+    let mut edits = NodeEdits {
+        moves: MOVES.iter().any(|name| uses(name)),
+        ..NodeEdits::default()
+    };
+    for assignment in nodes::<Assignment>(index, SyntaxKind::ASSIGNMENT) {
+        let Some(target) = assignment.target().map(|t| code(t.syntax())) else {
+            continue;
+        };
+        let property = target.rsplit(" . ").next().unwrap_or(&target);
+        edits.uniques |= property == "unique_name_in_owner";
+        edits.names |= property == "name" && assignment.value().and_then(string_value).is_none();
+    }
+    for call in nodes::<CallExpr>(index, SyntaxKind::CALL) {
+        edit_by_call(index, &call, &mut edits);
+    }
+    edits.unknown_script |= nodes::<Literal>(index, SyntaxKind::LITERAL).any(is_computed_script);
+    edits
+}
+
+fn edit_by_call(index: &Index, call: &CallExpr, edits: &mut NodeEdits) {
+    let Some(mut name) = called_name(call) else {
+        return;
+    };
+    let mut arguments: Vec<Expr> = call.arguments().collect();
+    // `f.call_deferred(a)` and `call_deferred("f", a)` are `f(a)`.
+    if name == "call_deferred" {
+        match receiver(call) {
+            Some(Expr::Attribute(f)) if f.name().is_some_and(|n| n.text() == "add_child") => {
+                name = "add_child".to_string();
+            }
+            Some(Expr::Name(f)) if f.name().is_some_and(|n| n.text() == "add_child") => {
+                name = "add_child".to_string();
+            }
+            _ if !arguments.is_empty() => {
+                name = string_value(arguments.remove(0)).unwrap_or_default();
+            }
+            _ => {}
+        }
+    }
+    let mut arguments = arguments.into_iter();
+    match name.as_str() {
+        "add_child" | "add_sibling" => {
+            let readable = arguments.nth(1);
+            edits.names |= readable.is_some_and(|a| code(a.syntax()) != "false");
+        }
+        "set_name" => edits.names |= arguments.next().and_then(string_value).is_none(),
+        "set" | "set_deferred" => {
+            let property = arguments.next().and_then(string_value);
+            edits.uniques |= property.as_deref() == Some("unique_name_in_owner");
+            edits.names |= property.as_deref() == Some("name")
+                && arguments.next().and_then(string_value).is_none();
+        }
+        "set_script" => {
+            let script = arguments.next();
+            edits.unknown_script |= script.is_some_and(|s| !is_known_script(index, s));
+        }
+        _ => {}
+    }
+}
+
+/// `null`, `preload("a.gd")`, `load("a.gd")` or a constant that holds one of them.
+fn is_known_script(index: &Index, script: Expr) -> bool {
+    let loaded = |value: &str| value.starts_with("preload (") || value.starts_with("load (");
+    match strip_parens(script) {
+        Expr::Preload(p) => p.path().and_then(string_value).is_some(),
+        Expr::Call(c) => {
+            is_call_to(&c, &["load"]) && c.arguments().next().and_then(string_value).is_some()
+        }
+        Expr::Literal(l) => matches!(l.value(), Some(LiteralValue::Null)),
+        Expr::Name(n) => n.name().is_some_and(|name| {
+            nodes::<Const>(index, SyntaxKind::CONST).any(|c| {
+                c.name().is_some_and(|n| n.text() == name.text())
+                    && c.initializer().is_some_and(|v| loaded(&code(v.syntax())))
+            })
+        }),
+        _ => false,
+    }
+}
+
+/// A piece of a script path: `"res://x/" + n + ".gd"` or `"res://x/%s.gd" % n`.
+fn is_computed_script(literal: Literal) -> bool {
+    let op = literal.syntax().parent().and_then(BinaryExpr::cast);
+    let composed = op
+        .and_then(|b| b.op())
+        .is_some_and(|op| matches!(op, BinaryOp::Add | BinaryOp::Modulo));
+    string_value(Expr::Literal(literal)).is_some_and(|text| {
+        // Not `Path::extension`, for which `.gd` alone is a hidden file.
+        let is_script = text.rsplit_once('.').is_some_and(|(_, e)| e == "gd");
+        is_script && (composed || text.contains(['%', '{']))
+    })
+}
+
 /// See `Script::made_names`: a string that only reads a node does not make one.
 pub fn made_names(index: &Index) -> HashSet<String> {
     let reads =
@@ -117,7 +252,7 @@ pub fn made_names(index: &Index) -> HashSet<String> {
     nodes::<Literal>(index, SyntaxKind::LITERAL)
         .filter(|l| !reads(l))
         .filter_map(|l| string_value(Expr::Literal(l)))
-        .filter(|text| !text.is_empty() && !text.contains(['/', ' ', '.', '%']))
+        .filter(|text| !text.is_empty() && !text.contains(['/', '.', '%']))
         .collect()
 }
 
@@ -247,6 +382,7 @@ fn is_known(project: &Project, family: &[&Script], users: &Users) -> bool {
                 .lines()
                 .filter_map(|l| l.split_once('='))
                 .any(|(_, value)| names(value.trim().trim_matches(['"', '*'])))
+            && !project.resource_references.iter().any(|r| names(r))
             && !project.scenes.list.iter().any(|scene| {
                 let mut loose = scene.loose_scripts.iter();
                 loose.any(|e| {
@@ -277,10 +413,9 @@ fn users(project: &Project) -> Users {
         let mut paths = BTreeSet::new();
         for path in scene.nodes.keys() {
             let mut path = path.as_str();
-            paths.insert(path);
-            while path != "." {
+            // A known path has its ancestors already.
+            while paths.insert(path) && path != "." {
                 path = path.rsplit_once('/').map_or(".", |(parent, _)| parent);
-                paths.insert(path);
             }
         }
         for path in paths {
@@ -337,6 +472,85 @@ mod tests {
         // Every scene that uses the script lacks it.
         let other = format!("{EXT}[node name=\"B\" type=\"Node\"]\nscript = ExtResource(\"s\")\n");
         assert_eq!(lines(GONE, &[("b.tscn", &other)]), [2]);
+    }
+
+    /// Code that moves, names or scripts nodes: gdrigor cannot follow it.
+    #[test]
+    fn stays_quiet_when_code_moves_or_names_nodes() {
+        for script in [
+            // Moved or copied: the name is a node of the scene.
+            "func f(o):\n\t$Box/Title.reparent($Hud)\n\t$Hud/Title.show()\n",
+            "func f(o):\n\t$Box.remove_child($Box/Title)\n\t$Hud.add_child(o)\n\t$Hud/Title.show()\n",
+            "func f(o):\n\t$Box.call_deferred(\"remove_child\", o)\n\t$Hud/Title.show()\n",
+            "func f(o):\n\to.replace_by(o)\n\t$Hud/Title.show()\n",
+            "func f(o):\n\t$Hud.add_child($Box/Title.duplicate())\n\t$Hud/Title.show()\n",
+            // Names made by code.
+            "func f(n):\n\tn.name = \"My Node\"\n\t$\"My Node\".show()\n",
+            "func f(n, i):\n\tn.name = \"Item%d\" % i\n\t$Item1.show()\n",
+            "func f(n):\n\tn.set_name(\"Foo\" + str(1))\n\t$Foo1.show()\n",
+            "func f(n, v):\n\tn.set_deferred(\"name\", v)\n\t$Foo1.show()\n",
+            "func f():\n\tadd_child(Timer.new(), true)\n\t$Timer.start()\n",
+            "func f(t):\n\tadd_child.call_deferred(t, true)\n\t$Timer.start()\n",
+            "func f(t):\n\tadd_sibling(t, true)\n\t$Timer.start()\n",
+            "func f(n):\n\tn.unique_name_in_owner = true\n\t%Gone.show()\n",
+        ] {
+            assert_eq!(lines(script, &[]), [], "{script}");
+        }
+        // A script that moves nodes still reports a name that is nowhere.
+        let moves = "func f(o):\n\tremove_child(o)\n\t$Gone.show()\n";
+        assert_eq!(lines(moves, &[]), [3]);
+        let scripts = "const K := preload(\"res://k.gd\")\n\nfunc f(o):\n\to.set_script(K)\n\to.set_script(null)\n\to.set_script(load(\"res://k.gd\"))\n";
+        assert_eq!(lines(GONE, &[("b.gd", scripts)]), [2]);
+        for other in [
+            ("b.gd", "func g(o, s):\n\to.set_script(s)\n"),
+            (
+                "b.gd",
+                "func g(o, n):\n\tload(\"res://x/\" + n + \".gd\").new()\n",
+            ),
+            (
+                "b.gd",
+                "func g(o, n):\n\tload(\"res://x/%s.gd\" % n).new()\n",
+            ),
+            (
+                "r.tres",
+                "[ext_resource type=\"Script\" path=\"res://a.gd\" id=\"1\"]\n",
+            ),
+            ("level.scn", ""),
+        ] {
+            assert_eq!(lines(GONE, &[other]), [], "{other:?}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_on_a_unique_name_of_an_editable_instance() {
+        let outer = "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://b.gd\" id=\"s\"]\n\
+            [ext_resource type=\"PackedScene\" path=\"res://hud.tscn\" id=\"h\"]\n\
+            [node name=\"Root\" type=\"Node\"]\n\
+            [node name=\"Hud\" parent=\".\" instance=ExtResource(\"h\")]\n\
+            [node name=\"Life\" parent=\"Hud\"]\nscript = ExtResource(\"s\")\n\
+            [editable path=\"Hud\"]\n";
+        let script = "func f():\n\t%Ammo.show()\n";
+        let files = [("b.gd", script), ("b.tscn", outer), ("hud.tscn", HUD)];
+        assert_eq!(project_findings(&RULE, &files), []);
+    }
+
+    #[test]
+    fn deep_scenes_are_left_alone() {
+        let mut scene =
+            format!("{EXT}[node name=\"R\" type=\"Node\"]\nscript = ExtResource(\"s\")\n");
+        let mut parent = ".".to_string();
+        for _ in 0..3000 {
+            for part in ["[node name=\"N\" type=\"Node\" parent=\"", &parent, "\"]\n"] {
+                scene.push_str(part);
+            }
+            parent = if parent == "." {
+                "N".into()
+            } else {
+                parent + "/N"
+            };
+        }
+        let files = [("a.gd", GONE), ("a.tscn", scene.as_str())];
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 
     #[test]

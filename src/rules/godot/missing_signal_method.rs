@@ -7,7 +7,7 @@
 use gdsyntax::ast::Member;
 
 use crate::context::{Context, string_content};
-use crate::project::{Base, Kind, Project, Script};
+use crate::project::{Base, Kind, Project, Script, Unread};
 use crate::rules::{Diagnostic, Finding, Rule};
 use crate::scene::{Attached, Connection, Found, Scene};
 
@@ -53,6 +53,10 @@ pub fn in_scenes(project: &Project) -> Vec<Diagnostic> {
 
 fn find(project: &Project) -> Vec<Missing> {
     let mut missing = Vec::new();
+    // A parent class or a method may be in what was not walked.
+    if project.unread == Unread::LinkedFolder {
+        return missing;
+    }
     let scenes = project.scenes.list.iter().enumerate();
     for (index, scene) in scenes.filter(|(_, s)| !project.settings.excluded(&s.path)) {
         let ours = scene.connections.iter();
@@ -236,6 +240,30 @@ mod tests {
             [connection signal=\"ready\" from=\".\" to=\".\" method=\"_on_ready\"]\n";
         let (found, _) = run(&[&RULE], &[("c.tscn", built_in)], "".as_ref());
         assert_eq!((found[0].file.as_str(), found.len()), ("c.tscn", 1));
+    }
+
+    /// A moved script keeps its uid, and another may take its old path.
+    #[test]
+    fn follows_the_uid() {
+        let root = std::env::temp_dir().join(format!("gdrigor-uid-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(root.join("old.gd.uid"), "uid://other\n").unwrap();
+        std::fs::write(root.join("moved.gd.uid"), "uid://a\n").unwrap();
+        let tscn = scene("old.gd").replace("path=", "uid=\"uid://a\" path=");
+        let with = "func _on_press():\n\tpass\n";
+        let without = "extends Node\n";
+        let old = ("old.gd", without);
+        let check = |moved: Option<&str>| {
+            let mut files = vec![old, ("a.tscn", tscn.as_str())];
+            files.extend(moved.map(|text| ("moved.gd", text)));
+            let (found, _) = run(&[&RULE], &files, &root);
+            found.into_iter().map(|d| d.file).collect::<Vec<_>>()
+        };
+        let (has, lacks, gone) = (check(Some(with)), check(Some(without)), check(None));
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(has, [""; 0]);
+        assert_eq!(lacks, ["moved.gd"]);
+        assert_eq!(gone, [""; 0]);
     }
 
     #[test]

@@ -15,7 +15,8 @@ use crate::index::{Index, words};
 use crate::rules::conventions::missing_res_path;
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
-use crate::rules::godot::{missing_node_path, missing_signal_method};
+use crate::rules::godot::missing_node_path::{self, NodeEdits};
+use crate::rules::godot::missing_signal_method;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::typing::walked;
 use crate::rules::unused::{built_name, unknown_input_action, unused_script};
@@ -96,6 +97,7 @@ pub struct Script {
     pub loads: Vec<String>,
     /// The strings that may name a node it makes.
     pub made_names: HashSet<String>,
+    pub node_edits: NodeEdits,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
     /// The strings it compares or looks up, without duplicates. Moved into `Project`, except those of the tests.
@@ -164,6 +166,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         used_as_value: missing_node_path::used_as_value(index),
         loads: missing_node_path::loads(index),
         made_names: missing_node_path::made_names(index),
+        node_edits: missing_node_path::node_edits(index),
         path: path.to_string(),
         dotted_extends: file
             .extends()
@@ -416,6 +419,9 @@ pub struct Project {
     /// Computed by the first rule that needs it, once for all files.
     pub reachability: OnceLock<Reachability>,
     pub scenes: Scenes,
+    /// The scripts that `.tres` resources refer to: code may put them on a node.
+    pub resource_references: HashSet<String>,
+    pub unread: Unread,
     /// Some file could not be read, or an extension adds classes: a class nobody declares may exist.
     pub incomplete: bool,
     /// Script path by uid, from the `.uid` files.
@@ -427,6 +433,16 @@ pub struct Project {
     file_paths: OnceLock<HashMap<String, Vec<String>>>,
     pub node_users: OnceLock<missing_node_path::Users>,
     pub missing_methods: OnceLock<Vec<missing_signal_method::Missing>>,
+}
+
+/// What is in the project and was not read, though Godot loads it.
+#[derive(PartialEq, Eq)]
+pub enum Unread {
+    Nothing,
+    /// A `.scn`, which may use any script.
+    BinaryScene,
+    /// A link to a folder, which may hold anything, classes included.
+    LinkedFolder,
 }
 
 /// What a script extends.
@@ -495,7 +511,20 @@ impl Project {
         let incomplete = other_files
             .iter()
             .any(|f| f.extension().is_some_and(|e| e == "gdextension"));
+        let has_extension =
+            |path: &Path, wanted: &str| path.extension().is_some_and(|e| e == wanted);
+        let resources = files
+            .iter()
+            .filter(|(path, _)| has_extension(Path::new(path), "tres"));
         Self {
+            resource_references: resources
+                .flat_map(|(_, text)| unused_script::referenced(text))
+                .collect(),
+            unread: if other_files.iter().any(|f| has_extension(f, "scn")) {
+                Unread::BinaryScene
+            } else {
+                Unread::Nothing
+            },
             scenes: Scenes::new(files),
             incomplete,
             uids: OnceLock::new(),
@@ -556,17 +585,23 @@ impl Project {
     }
 
     /// The script an external file is, by its path or else its uid.
+    /// Like Godot, which follows the uid: the path may be the old one of a moved script.
     pub fn script_at(&self, external: &External) -> Option<&Script> {
-        self.script(&external.path).or_else(|| {
-            let uid = external.uid.as_ref()?;
-            let uids = self.uids.get_or_init(|| {
-                let scripts = self.scripts.iter();
-                scripts
-                    .filter_map(|s| Some((self.uid_of(&s.path)?, s.path.clone())))
-                    .collect()
-            });
-            self.script(uids.get(uid)?)
-        })
+        let Some(uid) = &external.uid else {
+            return self.script(&external.path);
+        };
+        let uids = self.uids.get_or_init(|| {
+            let scripts = self.scripts.iter();
+            scripts
+                .filter_map(|s| Some((self.uid_of(&s.path)?, s.path.clone())))
+                .collect()
+        });
+        if let Some(path) = uids.get(uid) {
+            return self.script(path);
+        }
+        // The path is only good enough for a script without a uid of its own.
+        let script = self.script(&external.path)?;
+        self.uid_of(&script.path).is_none().then_some(script)
     }
 
     /// What the script or scene at `from` extends, written `extends`.

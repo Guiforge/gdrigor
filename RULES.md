@@ -1298,7 +1298,7 @@ func f(x: float):
 
 ### missing-signal-method
 
-A scene connects a signal to an `_on_...` method that the script of the receiving node does not have, so Godot prints an error when the signal fires, and nothing happens. Only `_on_...` names are checked: the engine has no such method. The alert is on the script, where a comment can silence it, and names the scene and its line. A script written inside a scene is reported in the scene. The rule stays silent when it cannot read something: a C# script, a parent that is not found, an inner class, an extension, an excluded scene, or when a script that extends this one has the method.
+A scene connects a signal to an `_on_...` method that the script of the receiving node does not have, so Godot prints an error when the signal fires, and nothing happens. Only `_on_...` names are checked: the engine has no such method. The alert is on the script, where a comment can silence it, and names the scene and its line. A script written inside a scene is reported in the scene. The rule stays silent when it cannot read something: a C# script, a parent that is not found, an inner class, an extension, an excluded scene, a linked folder anywhere in the project, a uid that no script has, or when a script that extends this one has the method.
 
 ```gdscript
 # file: level.tscn
@@ -1318,7 +1318,7 @@ func _on_timeout():
 
 ### missing-node-path
 
-A `$Path`, `%Name` or `get_node("Path")` that none of the scenes using the script has: it gives `null` at run time. A script used by several scenes is reported only when the node is missing from all of them, and from those of the scripts that extend it. The rule stays silent when it cannot tell: no scene uses the script, code puts it on a node or creates it, a `@tool` script, a path asked about with `has_node` or `get_node_or_null`, a name that code gives to a node, or a node inside a scene that cannot be read.
+A `$Path`, `%Name` or `get_node("Path")` that none of the scenes using the script has: it gives `null` at run time. A script used by several scenes is reported only when the node is missing from all of them, and from those of the scripts that extend it. The rule stays silent when it cannot tell: no scene uses the script, code or a `.tres` may put it on another node, a `@tool` script, a path asked about with `has_node` or `get_node_or_null`, a name that code may give to a node or a node it may move there, a scene it cannot read (a `.scn`, a linked folder), or a `set_script` anywhere with a script that is not written in full.
 
 ```gdscript
 # file: level.tscn

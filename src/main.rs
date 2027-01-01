@@ -32,7 +32,7 @@ mod testing;
 use context::Context;
 use index::Index;
 use output::Format;
-use project::{Project, Script};
+use project::{Project, Script, Unread};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
@@ -77,6 +77,8 @@ struct Sources {
     /// The other files, except translations and prose, which name a script without using it.
     others: Vec<PathBuf>,
     unreadable: Vec<Diagnostic>,
+    /// A link to a folder, which is not walked.
+    linked_folder: bool,
     settings: Settings,
 }
 
@@ -312,7 +314,11 @@ impl Sources {
             if entry.file_name().as_encoded_bytes().starts_with(b".") {
                 continue;
             }
-            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            let kind = entry.file_type();
+            self.linked_folder |= kind.as_ref().is_ok_and(fs::FileType::is_symlink)
+                && path.is_dir()
+                && !path.join(".gdignore").exists();
+            if kind.is_ok_and(|t| t.is_dir()) {
                 if !path.join(".gdignore").exists() && !is_project(&path) {
                     self.walk(root, &path);
                 }
@@ -417,6 +423,9 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
             sources.settings.clone(),
         );
         project.incomplete |= !diagnostics.is_empty();
+        if sources.linked_folder {
+            project.unread = Unread::LinkedFolder;
+        }
         let project = Arc::new(project);
         for (to_worker, _) in &workers {
             // A dead thread receives nothing: `join` shows its panic just below.
@@ -582,6 +591,35 @@ mod tests {
             places,
             [("a/z.gd", 2), ("a/z.gd", 3), ("b.gd", 2), ("b.gd", 3)]
         );
+    }
+
+    /// Godot follows a link to a folder and gdrigor does not: what is there is unknown.
+    #[cfg(unix)]
+    #[test]
+    fn a_linked_folder_silences_the_scene_rules() {
+        let scene = "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://a.gd\" id=\"1\"]\n\
+            [node name=\"R\" type=\"Node\"]\nscript = ExtResource(\"1\")\n\
+            [connection signal=\"ready\" from=\".\" to=\".\" method=\"_on_ready\"]\n";
+        let folder = TempFolder::new(
+            "link",
+            &[
+                ("game/project.godot", b"".as_slice()),
+                ("game/a.gd", b"extends Base\nfunc f():\n\t$Gone.show()\n"),
+                ("game/a.tscn", scene.as_bytes()),
+                ("lib/base.gd", b"class_name Base\n"),
+            ],
+        );
+        let root = folder.0.join("game");
+        let rules: Vec<_> = rules::all()
+            .filter(|r| r.name.starts_with("missing-") && r.name != "missing-uid")
+            .collect();
+        let count = || {
+            let sources = Sources::read(&root, Settings::default());
+            run(&root, &sources, &rules).diagnostics.len()
+        };
+        assert_eq!(count(), 2);
+        std::os::unix::fs::symlink(folder.0.join("lib"), root.join("lib")).unwrap();
+        assert_eq!(count(), 0);
     }
 
     #[test]

@@ -110,7 +110,9 @@ fn parse_all(files: &[&(String, String)]) -> Vec<Option<Scene>> {
             parsed.push((index, parse(path, text)));
         }
     };
-    let count = thread::available_parallelism().map_or(1, NonZero::get);
+    let cores = thread::available_parallelism().map_or(1, NonZero::get);
+    // A thread costs more than a few scenes.
+    let count = cores.min(files.len().div_ceil(32));
     let mut parsed: Vec<_> = thread::scope(|scope| {
         let workers: Vec<_> = (0..count).map(|_| scope.spawn(work)).collect();
         let done = |w: thread::ScopedJoinHandle<_>| {
@@ -308,6 +310,10 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
                     typed: field("type").is_some(),
                     ..Node::default()
                 };
+                // Deeper than any game: looking up its paths would take seconds.
+                if below.len() > 4096 {
+                    return None;
+                }
                 scene.nodes.insert(below.clone(), node);
                 node_path = Some(below);
             }
@@ -429,21 +435,18 @@ impl Scenes {
     }
 
     /// The path of `%name` for the script of `node`: in its scene, then in what the scene
-    /// inherits and what the node instances. `Err` when a part cannot be read.
+    /// inherits and what the node and its parents instance. `Err` when a part cannot be read.
     pub fn unique(&self, scene: usize, node: &str, name: &str) -> Result<Option<String>, ()> {
-        let found = self.unique_in(scene, name, 0);
-        if !matches!(found, Ok(None)) || node == "." {
-            return found;
-        }
-        let below = self.list.get(scene).and_then(|s| s.nodes.get(node));
-        let Some(instance) = below.and_then(|n| n.instance.as_ref()) else {
-            return Ok(None);
-        };
-        let found = self.unique_in(self.index(instance).ok_or(())?, name, 0)?;
-        Ok(found.and_then(|path| join(node, &path)))
+        self.unique_below(scene, node, name, 0)
     }
 
-    fn unique_in(&self, scene: usize, name: &str, depth: usize) -> Result<Option<String>, ()> {
+    fn unique_below(
+        &self,
+        scene: usize,
+        node: &str,
+        name: &str,
+        depth: usize,
+    ) -> Result<Option<String>, ()> {
         let scene = self
             .list
             .get(scene)
@@ -454,10 +457,27 @@ impl Scenes {
         if let Some((path, _)) = scene.nodes.iter().find(named) {
             return Ok(Some(path.clone()));
         }
-        let root = scene.nodes.get(".").and_then(|n| n.instance.as_ref());
-        root.map_or(Ok(None), |base| {
-            self.unique_in(self.index(base).ok_or(())?, name, depth + 1)
-        })
+        let mut above = node;
+        loop {
+            let instance = scene.nodes.get(above).and_then(|n| n.instance.as_ref());
+            if let Some(instance) = instance {
+                let rest = if above == "." {
+                    node
+                } else {
+                    node.strip_prefix(above).unwrap_or_default()
+                };
+                let rest = rest.trim_start_matches('/');
+                let rest = if rest.is_empty() { "." } else { rest };
+                let inner = self.index(instance).ok_or(())?;
+                if let Some(found) = self.unique_below(inner, rest, name, depth + 1)? {
+                    return Ok(join(above, &found));
+                }
+            }
+            if above == "." {
+                return Ok(None);
+            }
+            above = above.rsplit_once('/').map_or(".", |(parent, _)| parent);
+        }
     }
 }
 
