@@ -25,8 +25,13 @@ pub const RULE: Rule = Rule {
     check,
 };
 
-/// The nodes of each script: scene, path from its root.
-pub type Users = BTreeMap<String, Vec<(usize, String)>>;
+/// What is computed once for the whole project, by script path.
+pub struct Users {
+    /// The nodes that have the script: scene, path from its root.
+    nodes: BTreeMap<String, Vec<(usize, String)>>,
+    /// The scripts that extend it directly.
+    children: BTreeMap<String, Vec<String>>,
+}
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let project = cx.project;
@@ -38,10 +43,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         return;
     };
     let users = project.node_users.get_or_init(|| users(project));
-    let family = family(project, script);
+    let family = family(project, script, users);
     let nodes: Vec<_> = family
         .iter()
-        .filter_map(|s| users.get(&s.path))
+        .filter_map(|s| users.nodes.get(&s.path))
         .flatten()
         .collect();
     if nodes.is_empty() {
@@ -205,18 +210,15 @@ fn made_by_code(project: &Project, name: &str) -> bool {
 }
 
 /// The script and those that extend it.
-fn family<'a>(project: &'a Project, script: &'a Script) -> Vec<&'a Script> {
+fn family<'a>(project: &'a Project, script: &'a Script, users: &Users) -> Vec<&'a Script> {
     let mut family = vec![script];
     let mut next = 0;
     while let Some(parent) = family.get(next).copied() {
         next += 1;
-        for child in project.scripts.iter().filter(|s| s.extends.is_some()) {
-            let base = project.base_of(&child.path, child.extends.as_deref());
-            if !child.dotted_extends
-                && matches!(base, Base::Script(b) if b.path == parent.path)
-                && !family.iter().any(|s| s.path == child.path)
-            {
-                family.push(child);
+        for child in users.children.get(&parent.path).into_iter().flatten() {
+            // Two scripts that extend each other do not load, but must not hang.
+            if !family.iter().any(|s| &s.path == child) {
+                family.extend(project.script(child));
             }
         }
     }
@@ -225,12 +227,6 @@ fn family<'a>(project: &'a Project, script: &'a Script) -> Vec<&'a Script> {
 
 /// Every node that gets one of these scripts is in `users`.
 fn is_known(project: &Project, family: &[&Script], users: &Users) -> bool {
-    let has_children = |parent: &Script| {
-        family.iter().any(|child| {
-            let base = project.base_of(&child.path, child.extends.as_deref());
-            matches!(base, Base::Script(b) if b.path == parent.path)
-        })
-    };
     family.iter().all(|script| {
         let file = script.path.rsplit('/').next().unwrap_or(&script.path);
         let uid = project.uid_of(&script.path);
@@ -240,7 +236,7 @@ fn is_known(project: &Project, family: &[&Script], users: &Users) -> bool {
         };
         let class = script.class_name.as_ref();
         // Without a scene of its own, only an abstract parent is sure.
-        (users.contains_key(&script.path) || has_children(script))
+        (users.nodes.contains_key(&script.path) || users.children.contains_key(&script.path))
             && !project.scripts.iter().any(|s| {
                 class.is_some_and(|c| s.used_as_value.contains(c))
                     || s.loads.iter().any(|l| names(l))
@@ -268,7 +264,14 @@ fn is_known(project: &Project, family: &[&Script], users: &Users) -> bool {
 
 /// See `Users`.
 fn users(project: &Project) -> Users {
-    let mut users = Users::new();
+    let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for child in project.scripts.iter().filter(|s| !s.dotted_extends) {
+        if let Base::Script(parent) = project.base_of(&child.path, child.extends.as_deref()) {
+            let known = children.entry(parent.path.clone()).or_default();
+            known.push(child.path.clone());
+        }
+    }
+    let mut nodes: BTreeMap<String, Vec<_>> = BTreeMap::new();
     for (index, scene) in project.scenes.list.iter().enumerate() {
         // A node of an instance may only be named as a parent.
         let mut paths = BTreeSet::new();
@@ -284,12 +287,12 @@ fn users(project: &Project) -> Users {
             if let Found::Node(Some(Attached::File(external))) = project.scenes.find(index, path)
                 && let Some(script) = project.script_at(external)
             {
-                let nodes = users.entry(script.path.clone()).or_default();
-                nodes.push((index, path.to_string()));
+                let known = nodes.entry(script.path.clone()).or_default();
+                known.push((index, path.to_string()));
             }
         }
     }
-    users
+    Users { nodes, children }
 }
 
 #[cfg(test)]

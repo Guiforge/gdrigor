@@ -2,8 +2,9 @@
 //! cannot be read for sure is `Unknown`, which keeps the rules quiet.
 
 use std::collections::{BTreeMap, HashMap};
-
-use gdsyntax::resource::{self, AstNode, Section, Value};
+use std::num::NonZero;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
 
 /// A file named by `[ext_resource]`: Godot finds it by its uid, or else by its path.
 #[derive(Debug, Clone, Default)]
@@ -95,12 +96,134 @@ pub fn join(base: &str, path: &str) -> Option<String> {
     })
 }
 
-/// `None` for a file Godot would not load.
-fn parse(path: &str, text: &str) -> Option<Scene> {
-    let tree = resource::parse(text);
-    if !tree.errors().is_empty() {
-        return None;
+/// `parse` for each file, on every core: a large game has megabytes of scenes, and the other threads
+/// wait for them.
+fn parse_all(files: &[&(String, String)]) -> Vec<Option<Scene>> {
+    let next = AtomicUsize::new(0);
+    let work = || {
+        let mut parsed = Vec::new();
+        loop {
+            let index = next.fetch_add(1, Ordering::Relaxed);
+            let Some((path, text)) = files.get(index) else {
+                return parsed;
+            };
+            parsed.push((index, parse(path, text)));
+        }
+    };
+    let count = thread::available_parallelism().map_or(1, NonZero::get);
+    let mut parsed: Vec<_> = thread::scope(|scope| {
+        let workers: Vec<_> = (0..count).map(|_| scope.spawn(work)).collect();
+        let done = |w: thread::ScopedJoinHandle<_>| {
+            w.join()
+                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+        };
+        workers.into_iter().flat_map(done).collect()
+    });
+    parsed.sort_by_key(|(index, _)| *index);
+    parsed.into_iter().map(|(_, scene)| scene).collect()
+}
+
+/// The brackets and the strings left open in a text.
+#[derive(Default)]
+struct Open {
+    depth: u32,
+    quoted: bool,
+    escaped: bool,
+}
+
+impl Open {
+    fn read(&mut self, byte: u8) {
+        if self.quoted {
+            self.quoted = self.escaped || byte != b'"';
+            self.escaped = !self.escaped && byte == b'\\';
+            return;
+        }
+        match byte {
+            b'"' => self.quoted = true,
+            b'[' | b'(' | b'{' => self.depth += 1,
+            b']' | b')' | b'}' => self.depth = self.depth.saturating_sub(1),
+            _ => {}
+        }
     }
+
+    fn is_closed(&self) -> bool {
+        self.depth == 0 && !self.quoted
+    }
+}
+
+/// The tags, and the few properties the rules read, each with its line: most of a scene is tiles,
+/// meshes and positions, which are only skipped. `None` when a string or a bracket stays open.
+fn statements(text: &str) -> Option<Vec<(usize, &str)>> {
+    let text = text.trim_start_matches('\u{feff}');
+    let mut found = Vec::new();
+    let mut open = Open::default();
+    let (mut start, mut end, mut first_line) = (0, 0, 1);
+    for (number, line) in (1..).zip(text.split_inclusive('\n')) {
+        if open.is_closed() {
+            (start, first_line) = (end, number);
+        }
+        end += line.len();
+        // A comment may hold a quote.
+        if !(open.is_closed() && line.trim_start().starts_with(';')) {
+            line.bytes().for_each(|byte| open.read(byte));
+        }
+        if open.is_closed() {
+            let statement = text.get(start..end)?.trim();
+            let wanted = ["[", "script", "unique_name_in_owner"];
+            if wanted.iter().any(|w| statement.starts_with(w)) {
+                found.push((first_line, statement));
+            }
+        }
+    }
+    open.is_closed().then_some(found)
+}
+
+/// The tag and the `name=value` fields of `[tag name=value ...]`.
+fn header(statement: &str) -> Option<(&str, HashMap<&str, &str>)> {
+    let inside = statement.strip_prefix('[')?.strip_suffix(']')?;
+    let (tag, mut rest) = inside.split_once(' ').unwrap_or((inside, ""));
+    let mut fields = HashMap::new();
+    while let Some((name, after)) = rest.split_once('=') {
+        let mut open = Open::default();
+        let end = after.bytes().position(|byte| {
+            let ends = open.is_closed() && byte.is_ascii_whitespace();
+            open.read(byte);
+            ends
+        });
+        let (value, next) = after.split_at_checked(end.unwrap_or(after.len()))?;
+        fields.insert(name.trim(), value);
+        rest = next;
+    }
+    Some((tag, fields))
+}
+
+/// The text of `"a \"b\""` or `&"name"`.
+fn string(value: &str) -> Option<String> {
+    let value = value.strip_prefix('&').unwrap_or(value);
+    let inside = value.strip_prefix('"')?.strip_suffix('"')?;
+    let mut text = String::with_capacity(inside.len());
+    let mut chars = inside.chars();
+    while let Some(c) = chars.next() {
+        text.push(match c {
+            '\\' => match chars.next()? {
+                'n' => '\n',
+                't' => '\t',
+                other => other,
+            },
+            c => c,
+        });
+    }
+    Some(text)
+}
+
+/// The id of `ExtResource("1_a")`, or of `ExtResource( 1 )` before Godot 4.
+fn reference<'a>(value: &'a str, kind: &str) -> Option<&'a str> {
+    let inside = value.strip_prefix(kind)?.strip_prefix('(')?;
+    Some(inside.strip_suffix(')')?.trim().trim_matches('"'))
+}
+
+/// `None` for a file that is cut or broken.
+fn parse(path: &str, text: &str) -> Option<Scene> {
     let mut scene = Scene {
         path: path.to_string(),
         uid: None,
@@ -109,93 +232,97 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
         nodes: BTreeMap::new(),
         connections: Vec::new(),
     };
-    let mut externals = HashMap::new();
+    let mut externals: HashMap<&str, External> = HashMap::new();
     let mut scripts = Vec::new();
-    let mut built_in = HashMap::new();
-    let id = |v: Option<Value>| {
-        let v = v?;
-        v.as_str().or_else(|| v.as_int().map(|id| id.to_string()))
-    };
-    for section in tree.file().sections() {
-        let field = |name| section.field_str(name);
-        match section.name()?.as_str() {
-            "gd_scene" => scene.uid = field("uid"),
+    let mut built_in: HashMap<&str, String> = HashMap::new();
+    // The sub-resource or the node that the next properties belong to.
+    let (mut sub_resource, mut node_path) = (None, None);
+    for (line, statement) in statements(text)? {
+        if !statement.starts_with('[') {
+            let (key, value) = statement.split_once('=')?;
+            let (key, value) = (key.trim_end(), value.trim_start());
+            if key == "script/source"
+                && let Some(id) = sub_resource
+            {
+                built_in.insert(id, string(value)?);
+            }
+            let node = node_path.as_ref().and_then(|p| scene.nodes.get_mut(p));
+            let Some(node) = node else { continue };
+            if key == "unique_name_in_owner" {
+                node.unique = value == "true";
+            } else if key == "script" {
+                node.script = Some(if let Some(id) = reference(value, "ExtResource") {
+                    scripts.retain(|s| *s != id);
+                    let external = externals.get(id).cloned();
+                    external.map_or(Attached::Unknown, Attached::File)
+                } else if let Some(id) = reference(value, "SubResource") {
+                    let source = built_in.get(id).cloned();
+                    source.map_or(Attached::Unknown, Attached::BuiltIn)
+                } else if value == "null" {
+                    Attached::None
+                } else {
+                    Attached::Unknown
+                });
+            }
+            continue;
+        }
+        let (tag, fields) = header(statement)?;
+        let field = |name: &str| fields.get(name).copied();
+        let text = |name| field(name).and_then(string);
+        // Godot 3 wrote ids as numbers.
+        let id = field("id").map(|id| id.trim_matches('"'));
+        (sub_resource, node_path) = (None, None);
+        match tag {
+            "gd_scene" => scene.uid = text("uid"),
             "ext_resource" => {
-                let id = id(section.field("id"))?;
+                let id = id?;
                 let external = External {
-                    path: project_path(path, &field("path").unwrap_or_default()),
-                    uid: field("uid"),
+                    path: project_path(path, &text("path").unwrap_or_default()),
+                    uid: text("uid"),
                 };
-                if field("type").is_some_and(|t| t.ends_with("Script")) {
-                    scripts.push(id.clone());
+                if text("type").is_some_and(|t| t.ends_with("Script")) {
+                    scripts.push(id);
                 }
                 externals.insert(id, external);
             }
             "sub_resource" => {
-                if field("type").as_deref() == Some("GDScript")
-                    && let Some(source) = section.property("script/source")
-                {
-                    built_in.insert(id(section.field("id"))?, source.as_str()?);
-                }
+                sub_resource = id.filter(|_| text("type").as_deref() == Some("GDScript"));
             }
             "node" => {
-                let name = field("name")?;
-                let node_path = match field("parent") {
-                    None => {
-                        scene.root.clone_from(&name);
-                        ".".to_string()
-                    }
-                    Some(parent) => join(&parent, &name)?,
+                let name = text("name")?;
+                let below = if let Some(parent) = text("parent") {
+                    join(&parent, &name)?
+                } else {
+                    scene.root = name;
+                    ".".to_string()
                 };
-                let script = section.property("script").map(|v| {
-                    if let Some(id) = v.ext_resource_id() {
-                        scripts.retain(|s| *s != id);
-                        externals
-                            .get(&id)
-                            .map_or(Attached::Unknown, |e: &External| Attached::File(e.clone()))
-                    } else if let Some(id) = v.sub_resource_id() {
-                        built_in
-                            .get(&id)
-                            .map_or(Attached::Unknown, |s| Attached::BuiltIn(s.clone()))
-                    } else if v.is_null() {
-                        Attached::None
-                    } else {
-                        Attached::Unknown
-                    }
-                });
-                let instance = section.field("instance").map(|v| {
-                    let external = v.ext_resource_id().and_then(|id| externals.get(&id));
-                    external.cloned().unwrap_or_default()
+                let instance = field("instance").map(|value| {
+                    let id = reference(value, "ExtResource");
+                    id.and_then(|id| externals.get(id))
+                        .cloned()
+                        .unwrap_or_default()
                 });
                 let node = Node {
-                    script,
                     instance,
-                    placeholder: section.field("instance_placeholder").is_some(),
-                    typed: section.field("type").is_some(),
-                    unique: is_unique(&section),
+                    placeholder: field("instance_placeholder").is_some(),
+                    typed: field("type").is_some(),
+                    ..Node::default()
                 };
-                scene.nodes.insert(node_path, node);
+                scene.nodes.insert(below.clone(), node);
+                node_path = Some(below);
             }
-            "connection" => {
-                let start = section.header()?.syntax().text_range().start();
-                scene.connections.push(Connection {
-                    signal: field("signal")?,
-                    to: field("to")?,
-                    method: field("method")?,
-                    line: tree.position(start.into()).line,
-                });
-            }
+            "connection" => scene.connections.push(Connection {
+                signal: text("signal")?,
+                to: text("to")?,
+                method: text("method")?,
+                line,
+            }),
             _ => {}
         }
     }
     let loose = scripts.iter().filter_map(|id| externals.get(id));
     scene.loose_scripts = loose.cloned().collect();
     Some(scene)
-}
-
-fn is_unique(section: &Section) -> bool {
-    let value = section.property("unique_name_in_owner");
-    value.and_then(|v| v.as_bool()) == Some(true)
 }
 
 /// What is at a node path.
@@ -227,8 +354,9 @@ impl Scenes {
                 .extension()
                 .is_some_and(|e| e == "tscn")
         };
-        for (path, text) in files.iter().filter(|(path, _)| is_scene(path)) {
-            match parse(path, text) {
+        let files: Vec<_> = files.iter().filter(|(path, _)| is_scene(path)).collect();
+        for ((_, text), parsed) in files.iter().zip(parse_all(&files)) {
+            match parsed {
                 Some(scene) => scenes.list.push(scene),
                 None => scenes.unreadable.push(text.clone()),
             }
@@ -330,5 +458,29 @@ impl Scenes {
         root.map_or(Ok(None), |base| {
             self.unique_in(self.index(base).ok_or(())?, name, depth + 1)
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_what_the_rules_need() {
+        let text = "\u{feff}[gd_scene format=3 uid=\"uid://s\"]\r\n; a \"comment\r\n\
+            [ext_resource type=\"Script\" path=\"res://a.gd\" id=1]\r\n\
+            [node name=\"A \\\"b\\\"\" type=\"Node\" groups=[\"x y]\"]]\r\nscript = ExtResource( 1 )\r\n\
+            metadata/x = {\r\n\"[node name=\": 1\r\n}\r\n[editable path=\".\"]\r\n\
+            [connection signal=\"s\" from=\".\" to=\".\" method=\"_on_s\"]\r\n";
+        let scene = parse("b.tscn", text).unwrap();
+        assert_eq!(
+            (scene.uid.as_deref(), scene.root.as_str()),
+            (Some("uid://s"), "A \"b\"")
+        );
+        let script = scene.nodes["."].script.as_ref();
+        assert!(matches!(script, Some(Attached::File(e)) if e.path == "a.gd"));
+        assert_eq!((scene.nodes.len(), scene.connections[0].line), (1, 10));
+        assert!(parse("b.tscn", "[gd_scene\n").is_none());
+        assert!(parse("b.tscn", "a = \"\n").is_none());
     }
 }
