@@ -104,6 +104,9 @@ mod tests {
         assert_eq!(lines("\tfor s in l:\n\t\ts = \"x\"\n"), [3]);
         assert_eq!(lines("\tfor s in l:\n\t\tg(s)\n\t\ts += 1\n"), [4]);
         assert_eq!(lines("\tfor s in l:\n\t\ts = 1\n\t\ts = 2\n"), [3, 4]);
+        // Once, for the inner loop: its `s` hides the outer one.
+        let inner = "\tfor s in l:\n\t\tfor s in m:\n\t\t\ts = 1\n";
+        assert_eq!(lines(inner), [4]);
     }
 
     #[test]
@@ -124,7 +127,6 @@ mod tests {
             "\tfor s in l:\n\t\ts.x = 1\n\t\ts[0] = 1\n",
             "\tfor s in l:\n\t\twhile s > 0:\n\t\t\ts -= 1\n",
             "\tfor s in l:\n\t\tvar g = func(s): s = 1\n",
-            "\tfor s in l:\n\t\tfor s in m:\n\t\t\ts = 1\n\t\t\tg(s)\n",
             "\tfor s in l:\n\t\tother = s\n",
         ];
         for source in clean {

@@ -82,7 +82,8 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tl.sort_custom(func(a, b): return a.v < b.v)\n\
                       \tl.sort_custom(func(a, b): return a.v > b.v or a.n <= 2)\n\
-                      \tl.sort_custom(by_value)\n\tl.filter(func(a): return a <= 1)\n";
+                      \tl.sort_custom(by_value)\n\tl.filter(func(a): return a <= 1)\n\
+                      \tl.sort_custom(func(a, b): return a.l.any(func(x): return x <= 1) < b.v)\n";
         assert_eq!(findings(&RULE, source), []);
     }
 

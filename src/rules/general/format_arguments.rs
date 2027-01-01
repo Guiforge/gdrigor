@@ -70,12 +70,8 @@ mod tests {
     use super::*;
     use crate::testing::findings;
 
-    fn lines(expressions: &[&str]) -> usize {
-        let body: String = expressions
-            .iter()
-            .map(|e| format!("\tvar _a = {e}\n"))
-            .collect();
-        findings(&RULE, &format!("func f():\n{body}")).len()
+    fn is_reported(expression: &str) -> bool {
+        !findings(&RULE, &format!("func f():\n\tvar _a = {expression}\n")).is_empty()
     }
 
     #[test]
@@ -95,7 +91,9 @@ mod tests {
             r#""100 %" % [a]"#,
             r#""100 %" % a"#,
         ];
-        assert_eq!(lines(&faulty), faulty.len());
+        for expression in faulty {
+            assert!(is_reported(expression), "{expression}");
+        }
     }
 
     #[test]
@@ -112,6 +110,8 @@ mod tests {
             "7 % 2",
             r#""%c %v %x %X %o %-s %.s %5%" % [a, b, c, d, e, f, g]"#,
         ];
-        assert_eq!(lines(&clean), 0);
+        for expression in clean {
+            assert!(!is_reported(expression), "{expression}");
+        }
     }
 }

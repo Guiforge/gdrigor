@@ -42,17 +42,20 @@ mod tests {
 
     #[test]
     fn reports() {
-        let source = "func f(a):\n\tcheck(a, \"one\")\n\tcheck(a, \"two\")\n\tChecks.check(a, \"one\")\n\
-                      \tcheck(a, \"%d\" % a)\n\tcheck(a, \"%d\" % a)\n";
-        assert_eq!(
-            project_findings(
-                &RULE,
-                &[
-                    ("test_a.gd", source),
-                    ("test_b.gd", "func g(a):\n\tcheck(a, \"one\")\n")
-                ]
-            ),
-            [("test_a.gd".to_string(), 4)]
-        );
+        let source =
+            "func f(a):\n\tcheck(a, \"one\")\n\tcheck(a, \"two\")\n\tChecks.check(a, \"one\")\n";
+        let found = project_findings(&RULE, &[("test_a.gd", source)]);
+        assert_eq!(found, [("test_a.gd".to_string(), 4)]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        // Computed names, a check without a name, another function, another file, the game.
+        let source = "func f(a):\n\tcheck(a, \"one\")\n\tcheck(a, \"%d\" % a)\n\tcheck(a, \"%d\" % a)\n\
+                      \tcheck(a)\n\tcheck(a)\n\tg(a, \"one\")\n";
+        let other = "func g(a):\n\tcheck(a, \"one\")\n";
+        let game = "func g(a):\n\tcheck(a, \"one\")\n\tcheck(a, \"one\")\n";
+        let files = [("test_a.gd", source), ("test_b.gd", other), ("a.gd", game)];
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 }

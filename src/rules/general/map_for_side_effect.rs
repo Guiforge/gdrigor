@@ -46,5 +46,8 @@ mod tests {
         let source = "func f():\n\tvar _a = l.map(g)\n\tg(l.map(h))\n\tmap(g)\n\
                       \tgrid.map(a, b)\n\treturn l.map(g)\n";
         assert_eq!(findings(&RULE, source), []);
+        // A project method named `map`.
+        let source = "func f():\n\tgrid.map(g)\nfunc map(g):\n\tpass\n";
+        assert_eq!(findings(&RULE, source), []);
     }
 }

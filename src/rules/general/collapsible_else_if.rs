@@ -60,5 +60,9 @@ mod tests {
     fn stays_quiet_after_return() {
         let source = "func f():\n\tif a:\n\t\treturn 1\n\telse:\n\t\tif b:\n\t\t\treturn 2\n";
         assert_eq!(findings(&RULE, source), []);
+        // The `elif` does not return, so `no-else-return` says nothing.
+        let source =
+            "func f():\n\tif a:\n\t\treturn 1\n\telif c:\n\t\tg()\n\telse:\n\t\tif b:\n\t\t\tg()\n";
+        assert_eq!(findings(&RULE, source), [6]);
     }
 }

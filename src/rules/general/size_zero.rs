@@ -74,12 +74,8 @@ mod tests {
     use super::*;
     use crate::testing::{findings, project_findings};
 
-    fn lines(expressions: &[&str]) -> usize {
-        let body: String = expressions
-            .iter()
-            .map(|e| format!("\tvar _a = {e}\n"))
-            .collect();
-        findings(&RULE, &format!("func f():\n{body}")).len()
+    fn is_reported(expression: &str) -> bool {
+        !findings(&RULE, &format!("func f():\n\tvar _a = {expression}\n")).is_empty()
     }
 
     #[test]
@@ -97,7 +93,9 @@ mod tests {
             "1 <= l.size()",
             "(a.b.size()) == (0)",
         ];
-        assert_eq!(lines(&faulty), faulty.len());
+        for expression in faulty {
+            assert!(is_reported(expression), "{expression}");
+        }
     }
 
     #[test]
@@ -124,6 +122,8 @@ mod tests {
             "l.size() == n",
             "l.length() == 0",
         ];
-        assert_eq!(lines(&clean), 0);
+        for expression in clean {
+            assert!(!is_reported(expression), "{expression}");
+        }
     }
 }

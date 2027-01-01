@@ -49,18 +49,25 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::project_findings;
 
     #[test]
-    fn reports_only_in_tests() {
+    fn reports() {
         let source = "func f(a):\n\tChecks.check(true, \"a\")\n\tcheck((a.x == a.x), \"b\")\n\
-                      \tvar c := Checks.check\n\tc.call(a >= a, \"c\")\n\
-                      \tcheck(false, \"d\")\n\tcheck(a != a, \"e\")\n\tcheck(f(1) == f(1), \"f\")\n\
-                      \tcheck(a.x == a.y, \"g\")\n\tother.call(true, \"h\")\n";
+                      \tvar c := Checks.check\n\tc.call(a >= a, \"c\")\n";
         assert_eq!(
             project_findings(&RULE, &[("test_a.gd", source)]),
             [2, 3, 5].map(|line| ("test_a.gd".to_string(), line))
         );
-        assert_eq!(findings(&RULE, source), [0; 0]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        let source = "func f(a):\n\tcheck(false, \"d\")\n\tcheck(a != a, \"e\")\n\tcheck(f(1) == f(1), \"f\")\n\
+                      \tcheck(a.x == a.y, \"g\")\n\tother.call(true, \"h\")\n";
+        // Outside tests, `check` is an ordinary function.
+        let game = "func f():\n\tcheck(true, \"a\")\n";
+        let files = [("test_a.gd", source), ("a.gd", game)];
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 }

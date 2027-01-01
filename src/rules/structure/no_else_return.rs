@@ -61,6 +61,9 @@ mod tests {
         assert_eq!(findings(&RULE, source), [4]);
         let source = "func f(a, b):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\treturn 2\n\telse:\n\t\treturn 3\n";
         assert_eq!(findings(&RULE, source), [4, 6]);
+        // An annotation alone on its line is not a statement.
+        let source = "func f(a):\n\tif a:\n\t\treturn 1\n\t\t@warning_ignore_restore(\"x\")\n\telse:\n\t\treturn 2\n";
+        assert_eq!(findings(&RULE, source), [5]);
     }
 
     #[test]

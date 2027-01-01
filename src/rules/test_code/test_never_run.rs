@@ -67,4 +67,19 @@ mod tests {
                 .map(|(file, line)| (file.to_string(), line))
         );
     }
+
+    #[test]
+    fn stays_quiet() {
+        let running = "func _ready():\n\trun()\nfunc run():\n\thelp()\nfunc help():\n\tpass\n";
+        // `unused-function` reports a name that nobody writes.
+        let unused = "func alone():\n\tpass\n";
+        // Outside tests.
+        let game = "func f():\n\tg()\nfunc g():\n\tf()\n";
+        let files = [
+            ("test_a.gd", running),
+            ("test_b.gd", unused),
+            ("a.gd", game),
+        ];
+        assert_eq!(project_findings(&RULE, &files), []);
+    }
 }

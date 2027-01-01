@@ -83,11 +83,14 @@ mod tests {
         let c = "func h():\n\tmatch t:\n\t\t\"sword\":\n\t\t\tpass\n";
         let found = project_findings(&RULE, &[("a.gd", a), ("b.gd", b), ("c.gd", c)]);
         assert_eq!(found, [("a.gd".to_string(), 2)]);
+        let d = "func f():\n\tif d.has(\"sword\"): pass\n";
+        let found = project_findings(&RULE, &[("a.gd", a), ("b.gd", b), ("d.gd", d)]);
+        assert_eq!(found, [("a.gd".to_string(), 2)]);
     }
 
     #[test]
     fn stays_quiet() {
-        let a = "func f():\n\tif d.has(\"sword\"): pass\n\tfor k in [\"hover\"]: pass\n";
+        let a = "func f():\n\tif t == \"sword\": pass\n\tfor k in [\"hover\"]: pass\n";
         let with_const = "const SWORD := \"sword\"\n";
         for files in [
             // only two files, or a constant, or a test file
