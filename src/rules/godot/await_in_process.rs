@@ -36,19 +36,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// A variable tested by an `if` and given a new value, both before the wait.
+/// A variable tested by an `if`, then given a new value, then the wait.
 fn is_behind_flag(f: &Func, wait: usize) -> bool {
     descendants_of::<Assignment>(f.syntax())
         // `a = await x.get_a()` only sets `a` after the wait.
         .filter(|a| usize::from(a.syntax().text_range().end()) <= wait)
         .filter(|a| a.op() == Some(AssignOp::Assign))
-        .filter_map(|a| a.target())
-        .any(|flag| {
+        .filter_map(|a| Some((start(a.syntax()), a.target()?)))
+        .any(|(change, flag)| {
             let flag = code(flag.syntax());
             let ifs = descendants_of::<IfStmt>(f.syntax()).filter_map(|i| i.condition());
             let elifs = descendants_of::<ElifClause>(f.syntax()).filter_map(|e| e.condition());
             ifs.chain(elifs)
-                .filter(|c| start(c.syntax()) < wait)
+                .filter(|c| start(c.syntax()) < change)
                 .any(|c| {
                     let mut nodes = c.syntax().descendants();
                     nodes.any(|n| strip_self(&code(&n)) == strip_self(&flag))
@@ -91,6 +91,11 @@ mod tests {
             (
                 "func _process():\n\tif not a:\n\t\ta = await x.get_a()\n",
                 3,
+            ),
+            // `a` changes on every frame: testing it afterwards guards nothing.
+            (
+                "func _process():\n\ta = axis()\n\tif a:\n\t\tpass\n\tawait x.done\n",
+                5,
             ),
             // Switches off the other callback: `_process` keeps running.
             (

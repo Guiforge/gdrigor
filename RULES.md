@@ -971,7 +971,7 @@ func f():
 
 ### await-in-process
 
-`_process` and `_physics_process` are called again before an `await` inside them ends, so the waits pile up. Test a variable in an `if` and change it before waiting, or call `set_process(false)`.
+`_process` and `_physics_process` are called again before an `await` inside them ends, so the waits pile up. Test a variable in an `if`, then change it before waiting, or call `set_process(false)`.
 
 ```gdscript
 # Bad
