@@ -686,7 +686,7 @@ bug = "problem"
 
 | Key | Meaning | Rule |
 | --- | --- | --- |
-| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value), [two-bool-parameters](#two-bool-parameters) |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value), [explicit-variant](#explicit-variant), [two-bool-parameters](#two-bool-parameters) |
 | `check-function` | the function your tests call to check a result | [the rules about tests](#tests) |
 | `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
 | `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
@@ -1379,7 +1379,7 @@ var fights: Array[Fight] = []
 
 ### explicit-variant
 
-`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, one that comes from another `Variant` or is compared with one, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A loop variable is reported only when the type of the list is known. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
+*Off by default.* `Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, one that comes from another `Variant` or is compared with one, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A loop variable is reported only when the type of the list is known. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
 
 ```gdscript
 # Bad

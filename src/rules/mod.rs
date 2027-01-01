@@ -74,6 +74,7 @@ pub const OPT_IN: &[&str] = &[
     "find-child-unowned",
     "repeated-string",
     "variant-dictionary-value",
+    "explicit-variant",
     "two-bool-parameters",
 ];
 
