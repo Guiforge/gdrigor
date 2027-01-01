@@ -37,9 +37,10 @@ jobs:
           missing() { echo "::error::$1 does not say $version"; exit 1; }
           grep -qxF "version = \"$version\"" Cargo.toml || missing Cargo.toml
           grep -qxF "## $version" CHANGELOG.md || missing CHANGELOG.md
-          # Both ways to install. `-w`: v1.0.1 is not v1.0.10.
+          # The three ways to install. `-w`: v1.0.1 is not v1.0.10.
           grep -qwF "rev: $GITHUB_REF_NAME" README.md || missing README.md
           grep -qwF -- "--tag $GITHUB_REF_NAME" README.md || missing README.md
+          grep -qwF "download/$GITHUB_REF_NAME/gdrigor-$GITHUB_REF_NAME" README.md || missing README.md
       - name: Install Rust
         run: rustup toolchain install stable --profile minimal --target ${{ matrix.target }} && rustup default stable
       - run: cargo test --locked

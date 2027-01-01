@@ -336,7 +336,7 @@ mod tests {
     }
 
     fn run_once(root: &Path) -> (Vec<String>, Report) {
-        let active: Vec<_> = rules::all()
+        let active: Vec<_> = crate::rules::all()
             .filter(|r| ["size-zero", "in-keys"].contains(&r.name))
             .collect();
         let mut sources = Sources::read(root, Settings::default());
@@ -371,7 +371,9 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         fs::write(root.join("a.tscn"), "[gd_scene uid=\"uid://a_b\"]\n").unwrap();
         fs::write(root.join("a.gd"), "").unwrap();
-        let active: Vec<_> = rules::all().filter(|r| r.name == "invalid-uid").collect();
+        let active: Vec<_> = crate::rules::all()
+            .filter(|r| r.name == "invalid-uid")
+            .collect();
         let mut sources = Sources::read(&root, Settings::default());
         let mut report = run(&root, &sources, &active);
         let refusals = add_ignores(&root, &mut sources, &active, &mut report);
@@ -426,7 +428,7 @@ mod tests {
         assert!(refusals.is_empty() && report.diagnostics.is_empty());
         assert_eq!(text.matches("ignore=size-zero").count(), 5);
         let (left, _) = testing::run(
-            &rules::all()
+            &crate::rules::all()
                 .filter(|r| r.name == "size-zero")
                 .collect::<Vec<_>>(),
             &[("a.gd", &added)],
