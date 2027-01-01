@@ -2,11 +2,12 @@
 
 use std::path::Path;
 
-use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Const, Literal, NameRef, Var};
+use gdsyntax::ast::{AstNode, AttributeExpr, BinaryExpr, BinaryOp, Const, Literal, NameRef, Var};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, call_with_argument, called_name, code, receiver_code};
+use crate::context::{Context, call_with_argument, called_name, code, nodes, receiver_code};
+use crate::index::Index;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -50,15 +51,25 @@ pub(super) fn full_path(literal: &Literal) -> Option<(String, String)> {
     full.then_some((text, path))
 }
 
-/// The file asks somewhere whether this path exists, or creates it: here, with the same text, or
+/// The project asks somewhere whether this path exists, or creates it: with the same text, or
 /// through the variable that holds it.
 fn is_handled(cx: &Context, literal: &Literal) -> bool {
     let text = code(literal.syntax());
-    let holder = literal.syntax().parent().and_then(|p| {
-        let constant = Const::cast(p.clone()).and_then(|c| c.name());
-        constant.or_else(|| Var::cast(p)?.name())
+    let mut ancestors = literal.syntax().ancestors();
+    // `var PATH: get: return "res://a.tres" if x else y`
+    let getter = ancestors.find(|a| a.kind() == SyntaxKind::GETTER);
+    let property = getter.and_then(|g| g.ancestors().find(|a| a.kind() == SyntaxKind::VAR));
+    let holder = property
+        .or_else(|| literal.syntax().parent())
+        .and_then(|p| {
+            let constant = Const::cast(p.clone()).and_then(|c| c.name());
+            constant.or_else(|| Var::cast(p)?.name())
+        });
+    let in_project = cx.project.scripts.iter().any(|s| {
+        let named =
+            |place: &String| *place == text || holder.as_ref().is_some_and(|h| h.text() == place);
+        s.optional_paths.iter().any(named)
     });
-    let same_text = |l: Literal| code(l.syntax()) == text && may_be_missing(l.syntax());
     let same_name = |n: NameRef| {
         let is_holder = n
             .name()
@@ -66,7 +77,18 @@ fn is_handled(cx: &Context, literal: &Literal) -> bool {
             .is_some_and(|(n, h)| n.text() == h.text());
         is_holder && may_be_missing(n.syntax())
     };
-    cx.nodes(SyntaxKind::LITERAL).any(same_text) || cx.nodes(SyntaxKind::NAME_REF).any(same_name)
+    in_project || cx.nodes(SyntaxKind::NAME_REF).any(same_name)
+}
+
+/// The texts that a script tests or writes as a path, and the `b` of each `a.b` that it does so with.
+pub fn optional_paths(index: &Index) -> Vec<String> {
+    let texts = nodes::<Literal>(index, SyntaxKind::LITERAL)
+        .filter(|l| may_be_missing(l.syntax()))
+        .map(|l| code(l.syntax()));
+    let members = nodes::<AttributeExpr>(index, SyntaxKind::ATTRIBUTE)
+        .filter(|a| may_be_missing(a.syntax()))
+        .filter_map(|a| Some(a.name()?.text().to_string()));
+    texts.chain(members).collect()
 }
 
 /// Asking whether a missing file exists is the right thing to do, and so is creating it.
@@ -89,7 +111,7 @@ fn may_be_missing(node: &SyntaxNode) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     #[test]
     fn reports() {
@@ -120,6 +142,17 @@ mod tests {
             "const A := \"res://absent.cfg\"\nfunc f():\n\tif FileAccess.file_exists(A):\n\t\tg(A)\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+        // Another script saves it, by its text or through the variable that holds it.
+        for source in [
+            "var a = \"res://absent.tres\"\n",
+            "const OPTIONS := \"res://absent.cfg\"\n",
+            "var OPTIONS:\n\tget:\n\t\treturn \"res://absent.cfg\" if x else y\n",
+        ] {
+            let other = "func f():\n\tResourceSaver.save(r, \"res://absent.tres\")\n\
+                         \tFileAccess.file_exists(Paths.OPTIONS)\n";
+            let files = [("a.gd", source), ("b.gd", other)];
+            assert_eq!(project_findings(&RULE, &files), [], "{source}");
         }
     }
 }

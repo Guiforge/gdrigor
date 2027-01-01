@@ -5,7 +5,7 @@ use gdsyntax::SyntaxNode;
 use crate::context::{Context, start};
 use crate::suppression;
 
-mod conventions;
+pub mod conventions;
 #[cfg(test)]
 mod docs_test;
 pub mod general;

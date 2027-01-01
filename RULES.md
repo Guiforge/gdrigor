@@ -836,7 +836,7 @@ func _process(_delta):
 
 ### missing-res-path
 
-*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path that the same file tests or writes elsewhere, as in `if ResourceLoader.exists(path):`.
+*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path that the project tests or writes elsewhere, as in `if ResourceLoader.exists(path):` or `ResourceSaver.save(options, Paths.OPTIONS)`.
 
 ```gdscript
 # Bad

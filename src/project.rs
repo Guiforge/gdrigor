@@ -12,6 +12,7 @@ use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
 use crate::context::{code, nodes, string_content};
 use crate::index::{Index, words};
+use crate::rules::conventions::missing_res_path;
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
@@ -94,6 +95,8 @@ pub struct Script {
     pub enumerated: Vec<String>,
     /// Each `X` of `X.erase(...)`, `X.clear()`..., for `await-in-live-iteration`.
     pub shrunk: Vec<String>,
+    /// See `missing_res_path::optional_paths`.
+    pub optional_paths: Vec<String>,
     /// See `walked::walked_parameters`.
     pub walked_parameters: HashSet<(String, usize)>,
     /// Name, count in code, count in strings. Moved into `Project`.
@@ -154,6 +157,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         strings,
         enumerated: enumerated(tree.source(), index),
         shrunk: called_on(tree.source(), index, await_in_live_iteration::REMOVALS).collect(),
+        optional_paths: missing_res_path::optional_paths(index),
         walked_parameters: walked::walked_parameters(index),
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,

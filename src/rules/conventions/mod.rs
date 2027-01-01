@@ -13,7 +13,7 @@ mod copied_color;
 mod copied_name;
 mod global_random;
 mod hardcoded_user_path;
-mod missing_res_path;
+pub mod missing_res_path;
 mod missing_uid;
 mod off_scale_spacing;
 mod small_font;
