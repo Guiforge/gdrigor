@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use crate::context::{Context, strip_parens};
+use crate::context::{Context, is_inferred, strip_parens};
 use crate::rules::{Finding, Rule, keep, report_fix};
 
 pub const RULE: Rule = Rule {
@@ -28,8 +28,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if method.name().is_some_and(|n| n.text() == "keys") && call.arguments().next().is_none() {
+            // `var a := k in d.keys()` loads with an untyped `d`, `var a := k in d` does not.
             let fix = match (test.rhs(), method.base()) {
-                (Some(rhs), Some(base)) => keep(rhs.syntax(), base.syntax(), "", ""),
+                (Some(rhs), Some(base)) if !is_inferred(test.syntax()) => {
+                    keep(rhs.syntax(), base.syntax(), "", "")
+                }
                 _ => Vec::new(),
             };
             report_fix(

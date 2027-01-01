@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AstNode, BinaryOp, Expr, IfStmt, Stmt, Suite, TernaryExpr, UnaryOp};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, bool_value, called_name, strip_parens};
+use crate::context::{Context, bool_value, called_name, is_inferred, strip_parens};
 use crate::rules::{Edit, Finding, Rule, keep, report_fix};
 
 pub const RULE: Rule = Rule {
@@ -66,21 +66,6 @@ fn rewrite(node: &SyntaxNode, c: &Expr, yes: Option<bool>, prefix: &str) -> Vec<
         _ => ("not (", ")"),
     };
     keep(node, c.syntax(), &format!("{prefix}{open}"), close)
-}
-
-/// The value of a `:=`: Godot infers the type of `true if c else false`, not always that of `c`.
-fn is_inferred(node: &SyntaxNode) -> bool {
-    use SyntaxKind::{COLON, CONST, EQUAL, PARAM, VAR};
-    node.ancestors()
-        .filter(|a| matches!(a.kind(), VAR | CONST | PARAM))
-        .any(|declaration| {
-            let mut kinds = declaration
-                .children_with_tokens()
-                .map(|e| e.kind())
-                .filter(|kind| !kind.is_trivia());
-            let mut previous = None;
-            kinds.any(|kind| previous.replace(kind) == Some(COLON) && kind == EQUAL)
-        })
 }
 
 /// What to write instead of an `if` made of two boolean `return`s.

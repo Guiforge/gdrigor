@@ -3,6 +3,7 @@
 ## 0.4.0
 
 - The Linux programs of the releases are several times faster. They now need glibc 2.35 or later (Ubuntu 22.04, Debian 12): on older or musl systems, build with `cargo install`.
+- `--fix` no longer turns `var a := k in d.keys()` into a line Godot refuses to load when `d` has no type.
 - Each published program is started on its system before the release goes out.
 
 ## 0.3.0

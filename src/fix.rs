@@ -176,10 +176,14 @@ mod tests {
         (text, refusals)
     }
 
-    fn run_once(root: &Path) -> (usize, Vec<String>) {
-        let active: Vec<_> = rules::all()
+    fn active() -> Vec<&'static Rule> {
+        rules::all()
             .filter(|r| !rules::OPT_IN.contains(&r.name))
-            .collect();
+            .collect()
+    }
+
+    fn run_once(root: &Path) -> (usize, Vec<String>) {
+        let active = active();
         let mut sources = Sources::read(root, Settings::default());
         let mut report = run(root, &sources, &active);
         fix(root, &mut sources, &active, &mut report)
@@ -316,6 +320,8 @@ mod tests {
             &[
                 // Godot may not infer the type of the condition alone.
                 "var x := true if a == b else false\nprint(x)",
+                // Godot infers a type from `d.keys()` that it does not infer from `d`.
+                "var x := k in d.keys()\nprint(x)",
                 // Nothing says that the call returns a boolean.
                 "n = true if d.has(k) else false",
                 // `and` does not take every type, and the block would move.
@@ -349,6 +355,42 @@ mod tests {
             "\u{feff}# gdrigor: ignore=in-keys (r)\r\nfunc f(l):\r\n\t# gdrigor: ignore=in-keys (r)\r\n\treturn l.size() == 0\r\n",
         );
         assert_eq!(text, "\u{feff}func f(l):\r\n\treturn l.is_empty()\r\n");
+    }
+
+    /// `--fix` on a program that prints what it computes, then Godot must print the same.
+    #[test]
+    #[ignore = "needs `godot` in the PATH"]
+    fn godot_prints_the_same() {
+        let root = std::env::temp_dir().join(format!("gdrigor-godot-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("project.godot"), "").unwrap();
+        let file = root.join("a.gd");
+        fs::write(&file, include_str!("fix_godot.gd")).unwrap();
+        let godot = || {
+            let mut command = std::process::Command::new("godot");
+            command.args(["--headless", "--path"]).arg(&root);
+            let output = command.args(["-s", "a.gd"]).output().expect("`godot`");
+            let errors = String::from_utf8_lossy(&output.stderr).into_owned();
+            assert!(!errors.contains("SCRIPT ERROR"), "{errors}");
+            String::from_utf8(output.stdout).unwrap()
+        };
+        let before = godot();
+        let fixable: BTreeSet<_> = run(&root, &Sources::read(&root, Settings::default()), &active())
+            .diagnostics
+            .iter()
+            .filter(|d| !d.fix.is_empty())
+            .map(|d| d.rule)
+            .collect();
+        assert_eq!(fixable.len(), 6, "a rule is not covered: {fixable:?}");
+        assert!(run_once(&root).0 > 50);
+        let text = fs::read_to_string(&file).unwrap();
+        let after = godot();
+        fs::remove_dir_all(&root).unwrap();
+        for (line, (a, b)) in before.lines().zip(after.lines()).enumerate() {
+            assert_eq!(a, b, "output line {line}, in\n{text}");
+        }
+        assert_eq!(before, after);
+        assert!(before.lines().count() > 50, "{before}");
     }
 
     #[test]

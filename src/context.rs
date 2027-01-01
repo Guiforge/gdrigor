@@ -240,6 +240,22 @@ pub fn is_only_written(node: &SyntaxNode) -> bool {
     })
 }
 
+/// In the value of a `:=`: Godot infers a type there, and does not infer it from every way of
+/// writing the same value.
+pub fn is_inferred(node: &SyntaxNode) -> bool {
+    use SyntaxKind::{COLON, CONST, EQUAL, PARAM, VAR};
+    node.ancestors()
+        .filter(|a| matches!(a.kind(), VAR | CONST | PARAM))
+        .any(|declaration| {
+            let mut kinds = declaration
+                .children_with_tokens()
+                .map(|e| e.kind())
+                .filter(|kind| !kind.is_trivia());
+            let mut previous = None;
+            kinds.any(|kind| previous.replace(kind) == Some(COLON) && kind == EQUAL)
+        })
+}
+
 /// The closest function or lambda, `None` for a class member.
 pub fn enclosing_function(node: &SyntaxNode) -> Option<SyntaxNode> {
     node.ancestors()

@@ -472,7 +472,7 @@ func f(a):
 
 ### in-keys
 
-`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own. *Fixed by `--fix`.*
+`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own. *Fixed by `--fix`.* Not in the value of a `:=`.
 
 ```gdscript
 # Bad
