@@ -470,6 +470,8 @@ pub struct Project {
     pub other_references: OnceLock<HashSet<String>>,
     /// Computed by the first rule that needs it, once for all files.
     pub reachability: OnceLock<Reachability>,
+    /// The scripts that only tests extend, for `only-used-by-tests`.
+    pub test_bases: OnceLock<HashSet<String>>,
     pub scenes: Scenes,
     /// The scripts that `.tres` resources refer to: code may put them on a node.
     pub resource_references: HashSet<String>,
@@ -601,6 +603,7 @@ impl Project {
             other_files,
             other_references: OnceLock::new(),
             reachability: OnceLock::new(),
+            test_bases: OnceLock::new(),
         }
     }
 
