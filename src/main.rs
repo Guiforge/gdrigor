@@ -67,6 +67,8 @@ struct Report {
     /// Files or folders that could not be read or parsed.
     errors: usize,
     silenced: usize,
+    /// The files `--fix` or `--add-ignores` wrote, with how many alerts each one lost.
+    changed: Vec<(String, usize)>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -176,10 +178,8 @@ fn lint() -> ExitCode {
     let mut sources = Sources::read(&cli.folder, cli.settings);
     let mut report = run(&cli.folder, &sources, &cli.active);
     let mut refusals = Vec::new();
-    let mut fixed = None;
     if cli.fix {
-        let (count, left) = fix::fix(&cli.folder, &mut sources, &cli.active, &mut report);
-        (fixed, refusals) = (Some(count), left);
+        refusals = fix::fix(&cli.folder, &mut sources, &cli.active, &mut report).1;
     }
     if cli.add_ignores {
         refusals = add_ignores::add_ignores(&cli.folder, &mut sources, &cli.active, &mut report);
@@ -216,8 +216,8 @@ fn lint() -> ExitCode {
     for refusal in &refusals {
         let _ = writeln!(stderr, "left as is: {refusal}");
     }
-    if let Some(fixed) = fixed {
-        let _ = writeln!(stderr, "{fixed} fixed");
+    if cli.fix || cli.add_ignores {
+        let _ = stderr.write_all(changes(&report.changed, cli.fix).as_bytes());
     }
     let millis = started.elapsed().as_millis();
     let _ = stderr.write_all(summary(&report, millis).as_bytes());
@@ -227,6 +227,20 @@ fn lint() -> ExitCode {
 /// "1 file", "2 files".
 fn count(n: usize, word: &str) -> String {
     format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// What `--fix` or `--add-ignores` wrote.
+fn changes(changed: &[(String, usize)], is_fix: bool) -> String {
+    let what = if is_fix { "fixed" } else { "silenced" };
+    let mut text = String::new();
+    let mut total = 0;
+    for (file, n) in changed {
+        let _ = writeln!(text, "changed {file}: {n} {what}");
+        total += n;
+    }
+    let (files, alerts) = (count(changed.len(), "file"), count(total, "alert"));
+    let _ = writeln!(text, "{files} changed, {alerts} {what}");
+    text
 }
 
 /// What goes to stderr after the alerts: the counts, and what to do next.
@@ -589,6 +603,7 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
         files: sources.files.iter().filter(|f| !f.excluded).count(),
         errors: diagnostics.iter().filter(|d| d.rule == READ_ERROR).count(),
         silenced,
+        changed: Vec::new(),
         diagnostics,
     }
 }
@@ -798,6 +813,7 @@ mod tests {
             files: 1,
             errors: 0,
             silenced: 0,
+            changed: Vec::new(),
             diagnostics: Vec::new(),
         };
         assert_eq!(
@@ -818,6 +834,34 @@ mod tests {
         let lines: Vec<_> = text.lines().skip(1).collect();
         assert_eq!(lines[..3], ["3 alerts:", "  size-zero: 2", "  in-keys: 1"]);
         assert!(lines[3].contains("--explain RULE") && lines[3].contains("--add-ignores"));
+    }
+
+    #[test]
+    fn says_which_files_changed() {
+        let folder = TempFolder::new(
+            "changed",
+            &[("a.gd", TWO_FINDINGS), ("b.gd", b"func f():\n\tpass\n")],
+        );
+        let mut sources = Sources::read(&folder.0, Settings::default());
+        let mut report = run(&folder.0, &sources, &size_zero());
+        add_ignores::add_ignores(&folder.0, &mut sources, &size_zero(), &mut report);
+        assert_eq!(
+            changes(&report.changed, false),
+            "changed a.gd: 2 silenced\n1 file changed, 2 alerts silenced\n"
+        );
+        fs::write(
+            folder.0.join("a.gd"),
+            "func f():\n\tvar a = 1\n\ta = a + 1\n",
+        )
+        .unwrap();
+        let active: Vec<_> = rules::all()
+            .filter(|r| r.name == "non-augmented-assignment")
+            .collect();
+        let mut sources = Sources::read(&folder.0, Settings::default());
+        let mut report = run(&folder.0, &sources, &active);
+        fix::fix(&folder.0, &mut sources, &active, &mut report);
+        assert_eq!(report.changed, [("a.gd".to_string(), 1)]);
+        assert_eq!(changes(&[], true), "0 files changed, 0 alerts fixed\n");
     }
 
     #[test]

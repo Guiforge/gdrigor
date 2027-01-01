@@ -83,6 +83,8 @@ pub fn add_ignores(
             Err(reason) => refusals.push(format!("{}: {reason}", file.relative)),
         }
     }
+    let lost = |file: &str| report.diagnostics.iter().filter(|d| d.file == file).count();
+    report.changed = written.iter().map(|f| (f.to_string(), lost(f))).collect();
     let before = report.diagnostics.len();
     report
         .diagnostics

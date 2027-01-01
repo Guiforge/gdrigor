@@ -82,6 +82,7 @@ pub fn fix(
         *report = run(folder, sources, active);
     }
     let mut total = 0;
+    let mut changed = Vec::new();
     for file in &mut sources.files {
         let (Some(new), Some((original, count))) =
             (file.text.take(), originals.get(&file.relative))
@@ -92,13 +93,19 @@ pub fn fix(
             continue;
         }
         match replace_file(&file.path, original, &new) {
-            Ok(()) => total += count,
+            Ok(()) => {
+                total += count;
+                changed.push((file.relative.clone(), *count));
+            }
             Err(e) => refusals.push(format!("{}: {e}", file.relative)),
         }
     }
     if !originals.is_empty() {
         *report = run(folder, sources, active);
     }
+    // `files` are the largest first.
+    changed.sort();
+    report.changed = changed;
     (total, refusals)
 }
 
