@@ -104,7 +104,8 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
 /// The engine, or a library such as a logger, calls this function and expects this shape.
 fn is_format_of_a_caller(statement: &ReturnStmt) -> bool {
     let function = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
-    function.is_some_and(|n| n.text() == "to_pretty" || n.text().starts_with("_to_"))
+    // `to_pretty` is what the logger `Log.gd` calls.
+    function.is_some_and(|n| n.text() == "to_pretty")
         || enclosing_loose_virtual(statement.syntax()).is_some()
 }
 
@@ -185,12 +186,14 @@ mod tests {
     }
     #[test]
     fn stays_quiet_when_a_caller_outside_chose_the_format() {
-        for name in ["to_pretty", "_to_entry", "_get_property_list"] {
+        for name in ["to_pretty", "_get_property_list"] {
             let source = format!("func {name}():\n\treturn [1, \"a\"]\n");
             assert_eq!(findings(&TUPLE_RETURN, &source), [], "{name}");
             let source = format!("func {name}():\n\treturn {{\"a\": x, \"b\": 1}}\n");
             assert_eq!(findings(&DICTIONARY_RETURN, &source), [], "{name}");
         }
+        let source = "func _to_entry():\n\treturn [1, \"a\"]\n";
+        assert_eq!(findings(&TUPLE_RETURN, source), [2]);
         let source = "func to_entry():\n\treturn {\"a\": x, \"b\": 1}\n";
         assert_eq!(findings(&DICTIONARY_RETURN, source), [2]);
     }

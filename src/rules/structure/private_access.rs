@@ -31,7 +31,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !name.text().starts_with('_') || matches!(base, Expr::SelfExpr(_)) {
             continue;
         }
-        if hides_a_method_of_object(&access) {
+        if hides_a_method_of_object(cx, &access) {
             continue;
         }
         // `super` parses as an ordinary name.
@@ -61,8 +61,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// `U._connect(a, b)`: the `_` only avoids the name of `Object.connect`, it hides nothing.
-fn hides_a_method_of_object(access: &AttributeExpr) -> bool {
+/// `U._connect(a, b)`, a static function: the `_` only avoids the name of `Object.connect`.
+fn hides_a_method_of_object(cx: &Context, access: &AttributeExpr) -> bool {
     let node = access.syntax();
     let is_called = node
         .parent()
@@ -75,7 +75,18 @@ fn hides_a_method_of_object(access: &AttributeExpr) -> bool {
             && n.text()
                 .strip_prefix('_')
                 .is_some_and(|name| OBJECT_METHODS.contains(&name))
+            && is_static_only(cx, n.text())
     })
+}
+
+/// The project declares this function as `static` only: a utility, not the state of an object.
+fn is_static_only(cx: &Context, name: &str) -> bool {
+    let mut declared = cx
+        .project
+        .declarations_of(name)
+        .filter(|(_, d)| d.kind == Kind::Function)
+        .peekable();
+    declared.peek().is_some() && declared.all(|(script, _)| script.statics.contains(name))
 }
 
 fn name_text(e: &Expr) -> Option<String> {
@@ -324,7 +335,14 @@ mod tests {
     fn stays_quiet_when_the_underscore_only_avoids_a_method_of_object() {
         let lines = |call: &str| {
             let source = format!("func f(u, s):\n\t{call}\n");
-            findings(&RULE, &source)
+            let util = "static func _connect(a):\n\tpass\nstatic func _emit_signal(a):\n\tpass\n";
+            let files = [("a.gd", source.as_str()), ("u.gd", util)];
+            let found = project_findings(&RULE, &files);
+            found
+                .into_iter()
+                .filter(|(f, _)| f == "a.gd")
+                .map(|(_, line)| line)
+                .collect::<Vec<_>>()
         };
         assert_eq!(lines("u._connect(s)"), []);
         assert_eq!(lines("u._emit_signal(s)"), []);
@@ -332,5 +350,13 @@ mod tests {
         for call in ["u._set(s, 1)", "u._connection(s)", "print(u._connect)"] {
             assert_eq!(lines(call), [2], "{call}");
         }
+    }
+    #[test]
+    fn reports_a_private_method_that_is_not_static() {
+        let files = [
+            ("a.gd", "func f(net):\n\tnet._disconnect()\n"),
+            ("net.gd", "func _disconnect():\n\tpass\n"),
+        ];
+        assert_eq!(project_findings(&RULE, &files).len(), 1);
     }
 }

@@ -159,22 +159,16 @@ const ENGINE_KEYS: &[&str] = &[
     "usage",
 ];
 
-/// A property or a method as the engine describes it. `name` and `type` alone could be anyone's.
+/// A property or a method as the engine describes it: one key that says so, or two that may.
 fn are_engine_keys(keys: &[String]) -> bool {
-    const TELLING: &[&str] = &[
-        "class_name",
-        "default_args",
-        "flags",
-        "hint",
-        "hint_string",
-        "usage",
-    ];
+    let count = |among: &[&str]| keys.iter().filter(|k| among.contains(&k.as_str())).count();
     keys.iter().all(|k| ENGINE_KEYS.contains(&k.as_str()))
-        && keys.iter().any(|k| TELLING.contains(&k.as_str()))
+        && (count(&["default_args", "hint_string", "usage"]) > 0
+            || count(&["class_name", "flags", "hint"]) > 1)
 }
 
 /// `list.filter(f)`, `list.map(func(d): ...)`: the list decides what the parameter is.
-fn is_run_by_a_list(cx: &Context, function: &SyntaxNode) -> bool {
+fn is_run_by_a_list(cx: &Context, function: &SyntaxNode, p: &Param) -> bool {
     const METHODS: &[&str] = &[
         "all",
         "any",
@@ -192,14 +186,19 @@ fn is_run_by_a_list(cx: &Context, function: &SyntaxNode) -> bool {
     let Some(name) = Func::cast(function.clone()).and_then(|f| f.name()) else {
         return false;
     };
-    // `f`, `self.f` or `f.bind(x)`.
+    // `f`, `self.f`, or `f.bind(x)` whose last parameters come from `bind`, not from the list.
+    let siblings = p.syntax().siblings(Direction::Next).skip(1);
+    let after = siblings.filter_map(Param::cast).count();
     let is_ours = |e: Expr| {
         let bound = match &e {
-            Expr::Call(c) if is_call_to(c, &["bind"]) => receiver(c),
+            Expr::Call(c) if is_call_to(c, &["bind"]) => Some((receiver(c), c.arguments().count())),
             _ => None,
         };
-        let written = code(bound.unwrap_or(e).syntax());
-        strip_self(&written) == name.text()
+        let (function, count) = match bound {
+            Some((function, count)) => (function, count),
+            None => (Some(e), 0),
+        };
+        after >= count && function.is_some_and(|f| strip_self(&code(f.syntax())) == name.text())
     };
     cx.calls(METHODS).any(|c| c.arguments().any(is_ours))
 }
@@ -229,7 +228,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let name = name.text();
         if is_comparator(&function)
-            || is_run_by_a_list(cx, &function)
+            || is_run_by_a_list(cx, &function, &p)
             || are_engine_keys(&keys)
             || is_foreign_callback(cx, &function)
             || is_type_inherited(cx, &p)
@@ -316,11 +315,7 @@ mod tests {
     #[test]
     fn stays_quiet_when_the_caller_of_a_callback_chooses_the_dictionary() {
         let body = "\tprint(d[\"a\"], d[\"b\"])\n\treturn true\n";
-        for call in [
-            "l.filter(keep)",
-            "l.map(self.keep)",
-            "l.sort_custom(keep.bind(1))",
-        ] {
+        for call in ["l.filter(keep)", "l.map(self.keep)", "l.sort_custom(keep)"] {
             let source = format!("func keep(d: Dictionary):\n{body}func f(l):\n\t{call}\n");
             assert_eq!(findings(&RULE, &source), [], "{call}");
         }
@@ -338,7 +333,7 @@ mod tests {
         let source = |a: &str, b: &str| format!("func f(d):\n\tprint(d[\"{a}\"], d[\"{b}\"])\n");
         for (a, b) in [
             ("name", "usage"),
-            ("class_name", "type"),
+            ("class_name", "flags"),
             ("default_args", "name"),
         ] {
             assert_eq!(findings(&RULE, &source(a, b)), [], "{a} {b}");
@@ -346,6 +341,49 @@ mod tests {
         // `name` and `type` alone could be anyone's, and another key is not the engine's.
         for (a, b) in [("name", "type"), ("usage", "price")] {
             assert_eq!(findings(&RULE, &source(a, b)), [1], "{a} {b}");
+        }
+    }
+    #[test]
+    fn a_namesake_that_cannot_take_the_call_does_not_count() {
+        let state = "func enter(ctx: Dictionary):\n\tprint(ctx.a, ctx.b)\n";
+        let lines = |namesake: &str| {
+            let files = [
+                ("a.gd", state),
+                ("b.gd", namesake),
+                ("c.gd", "func go(s):\n\ts.enter({})\n"),
+            ];
+            let found = project_findings(&RULE, &files);
+            found.iter().filter(|(file, _)| file == "a.gd").count()
+        };
+        assert_eq!(lines("func enter():\n\tpass\n"), 1);
+        assert_eq!(lines("func enter(a, b):\n\tpass\n"), 1);
+        assert_eq!(lines("func enter(a, b = 1):\n\tpass\n"), 0);
+    }
+
+    #[test]
+    fn reports_the_bound_parameters_of_a_callback() {
+        let lines = |params: &str, call: &str| {
+            let source = format!(
+                "func keep({params}):\n\tprint(c[\"a\"], c[\"b\"])\nfunc f(l, x):\n\t{call}\n"
+            );
+            findings(&RULE, &source)
+        };
+        assert_eq!(lines("v, c: Dictionary", "l.filter(keep.bind(x))"), [1]);
+        assert_eq!(lines("c: Dictionary, v", "l.filter(keep.bind(x))"), [0; 0]);
+        assert_eq!(lines("v, c: Dictionary", "l.filter(keep)"), [0; 0]);
+    }
+
+    #[test]
+    fn reports_keys_the_engine_may_not_have_chosen() {
+        let lines = |a: &str, b: &str| {
+            let source = format!("func f(d):\n\tprint(d[\"{a}\"], d[\"{b}\"])\n");
+            findings(&RULE, &source)
+        };
+        for (a, b) in [("class_name", "name"), ("flags", "id"), ("hint", "type")] {
+            assert_eq!(lines(a, b), [1], "{a} {b}");
+        }
+        for (a, b) in [("class_name", "hint"), ("hint_string", "type")] {
+            assert_eq!(lines(a, b), [0; 0], "{a} {b}");
         }
     }
 }

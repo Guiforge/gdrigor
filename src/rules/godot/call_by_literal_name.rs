@@ -32,7 +32,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     // No script of the game has it, or several unrelated ones: no type to test.
                     || owners(cx, &name) != 1)
             // `if x.has_method("hook"): x.call("hook")`, for a method nobody in the game has.
-            || owners(cx, &name) == 0 && is_guarded(cx, &name)
+            || owners(cx, &name) == 0 && is_guarded(cx, &call, &name)
             || receiver_code(&call).is_some_and(|r| !matches!(r.as_str(), "self" | "super"))
                 && unknown_methods_are_errors(cx)
         {
@@ -79,10 +79,17 @@ fn is_method(cx: &Context, name: &str) -> bool {
     known && declared.all(|(_, d)| matches!(d.kind, Kind::Function | Kind::Signal))
 }
 
-/// The file asks `has_method` for this name.
-fn is_guarded(cx: &Context, name: &str) -> bool {
-    cx.calls(&["has_method"])
-        .any(|c| c.arguments().next().and_then(string_value).as_deref() == Some(name))
+/// The same function asks the same object `has_method` for this name.
+fn is_guarded(cx: &Context, call: &CallExpr, name: &str) -> bool {
+    let place = |c: &CallExpr| {
+        let object = receiver_code(c).filter(|r| r != "self");
+        let function = enclosing_named_function(c.syntax()).map(|f| f.syntax().text_range());
+        (object, function)
+    };
+    cx.calls(&["has_method"]).any(|c| {
+        c.arguments().next().and_then(string_value).as_deref() == Some(name)
+            && place(&c) == place(call)
+    })
 }
 
 /// Godot then refuses `x.method()` when the type of `x` does not have it: the name has to be text.
@@ -337,5 +344,15 @@ mod tests {
         for call in ["x.member.call(\"update\")", "Global.call(\"update\")"] {
             assert_eq!(lines(call), [4], "{call}");
         }
+    }
+    #[test]
+    fn a_guard_covers_its_own_object_and_function() {
+        let lines = |source: &str| findings(&RULE, source);
+        let other = "func f(x, y):\n\tif x.has_method(\"hook\"):\n\t\ty.call(\"hook\")\n";
+        assert_eq!(lines(other), [3]);
+        let elsewhere = "func f(x):\n\tx.has_method(\"hook\")\nfunc g(x):\n\tx.call(\"hook\")\n";
+        assert_eq!(lines(elsewhere), [4]);
+        let same = "func f():\n\tif has_method(\"hook\"):\n\t\tself.call(\"hook\")\n";
+        assert_eq!(lines(same), [0; 0]);
     }
 }

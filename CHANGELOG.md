@@ -11,7 +11,7 @@ Fewer wrong alerts:
 - `tween-without-kill` is now off by default: whether two tweens overlap often depends on timing, which the code does not show. Add it to `enable` to keep it.
 - `parameter-read-by-keys` is now off by default too: it still takes too much real data, such as JSON, for an object.
 - `parameter-read-by-keys` and `untyped-dictionary` skip a method name that several scripts declare and that is called on an object.
-- `tuple-return` and `dictionary-return` skip `to_pretty` and `_to_...` functions.
+- `tuple-return` and `dictionary-return` skip `to_pretty`.
 - `dictionary-as-object` follows data into `JSON.stringify` through `append` and `=`, and skips a dictionary whose keys a `for` reads.
 - `private-access` skips calls like `_connect`, named after a method of `Object`.
 - `call-by-literal-name` skips a hook that no script of the game has, guarded by `has_method`.
@@ -25,6 +25,7 @@ More solid:
 
 - The Linux programs of the releases are several times faster. They now need glibc 2.35 or later (Ubuntu 22.04, Debian 12): on older or musl systems, build with `cargo install`.
 - `--fix` no longer turns `var a := k in d.keys()` into a line Godot refuses to load when `d` has no type.
+- `--add-ignores` leaves a file with an ignore comment that silences nothing: run `gdrigor --fix` first, it removes such comments.
 - `--add-ignores` no longer takes minutes on a very long file with thousands of alerts.
 - Tested on several hundred thousand damaged projects: no crash, no broken file.
 - Each published program is started on its system before the release goes out.

@@ -581,4 +581,29 @@ func f(v, bare: Dictionary) -> void:
         let kept = source.replace("result.items = list", "result.items = other");
         assert_eq!(findings(&RULE, &kept), [3]);
     }
+    #[test]
+    fn a_namesake_that_walks_does_not_speak_for_the_callee() {
+        let walker = "func apply(p):\n\tfor key in p:\n\t\tset(key, p[key])\n";
+        let reader = "func apply(p):\n\tprint(p.a)\n";
+        let lines = |a: &str, files: &[(&str, &str)]| {
+            let mut all = vec![("a.gd", a), ("b.gd", walker)];
+            all.extend_from_slice(files);
+            let found = project_findings(&RULE, &all);
+            found.into_iter().filter(|(f, _)| f == "a.gd").count()
+        };
+        let literal = "{\"a\": x, \"b\": y}";
+        // The callee is known: this script, `self`, or a class.
+        let own = format!(
+            "func apply(p):\n\tprint(p.a)\nfunc f():\n\tapply({literal})\n\tself.apply({literal})\n"
+        );
+        assert_eq!(lines(&own, &[]), 2);
+        let typed =
+            format!("func f(r: Reader):\n\tr.apply({literal})\n\tReader.apply({literal})\n");
+        let class = format!("class_name Reader\n{reader}");
+        assert_eq!(lines(&typed, &[("c.gd", &class)]), 2);
+        // Unknown: quiet only if all of them walk.
+        let unknown = format!("func f(r):\n\tr.apply({literal})\n");
+        assert_eq!(lines(&unknown, &[]), 0);
+        assert_eq!(lines(&unknown, &[("c.gd", reader)]), 1);
+    }
 }

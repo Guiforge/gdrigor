@@ -14,7 +14,7 @@ use crate::context::{
     is_call_to, nodes, receiver,
 };
 use crate::index::Index;
-use crate::project::Script;
+use crate::project::{Kind, Script};
 
 /// Which of the two sets of `walked_parameters` of a script to read.
 pub type Parameters = fn(&Script) -> &HashSet<(String, usize)>;
@@ -116,10 +116,46 @@ fn is_given_to_walker(cx: &Context, node: &SyntaxNode, parameters: Parameters) -
     };
     let position = call.arguments().position(|a| a.syntax() == argument);
     position.is_some_and(|position| {
-        let parameter = (name, position);
-        let mut scripts = cx.project.scripts.iter();
-        scripts.any(|script| parameters(script).contains(&parameter))
+        let parameter = (name.clone(), position);
+        let walks = |script: &Script| parameters(script).contains(&parameter);
+        let declares = |script: &Script| {
+            let mut all = script.declarations.iter();
+            all.any(|d| d.kind == Kind::Function && d.name == name)
+        };
+        // The callee, if the code shows it. Else all its namesakes must walk.
+        if let Some(script) = known_callee(cx, &call).filter(|script| declares(script)) {
+            return walks(script);
+        }
+        let scripts = cx.project.scripts.iter().filter(|s| !s.is_test);
+        let mut namesakes = scripts.filter(|s| declares(s)).peekable();
+        namesakes.peek().is_some() && namesakes.all(walks)
     })
+}
+
+/// The script of `f()`, `self.f()`, `City.f()`, or `city.f()` where `city` is declared as a `City`.
+fn known_callee<'a>(cx: &Context<'a>, call: &CallExpr) -> Option<&'a Script> {
+    let Some(object) = receiver(call) else {
+        return cx.project.script(cx.file);
+    };
+    let name = match &object {
+        Expr::SelfExpr(_) => return cx.project.script(cx.file),
+        Expr::Name(n) => n.name()?,
+        _ => return None,
+    };
+    let declared = |node: &SyntaxNode| {
+        let (found, t) = match node.kind() {
+            SyntaxKind::VAR => Var::cast(node.clone()).map(|v| (v.name(), v.declared_type()))?,
+            SyntaxKind::PARAM => {
+                Param::cast(node.clone()).map(|p| (p.name(), p.declared_type()))?
+            }
+            _ => return None,
+        };
+        (found?.text() == name.text()).then_some(t?)
+    };
+    let typed = cx.tree.root().descendants().find_map(|n| declared(&n));
+    let class = typed.map_or_else(|| name.text().to_string(), |t| type_code(&t));
+    let mut scripts = cx.project.scripts.iter();
+    scripts.find(|s| s.class_name.as_deref() == Some(class.as_str()))
 }
 
 /// The dictionaries and lists that hold this node, the closest first.

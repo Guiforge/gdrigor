@@ -48,6 +48,8 @@ pub struct Declaration {
     pub declared_type: Option<String>,
     /// The written type of each parameter of a function, empty for anything else.
     pub parameters: Vec<Option<String>>,
+    /// How many of them have no default value.
+    pub required: usize,
     /// Has an `@export...` annotation: the editor and the scenes use it.
     pub exported: bool,
     /// The written value of an enum member.
@@ -114,8 +116,9 @@ pub struct Script {
     pub shrunk: Vec<String>,
     /// See `missing_res_path::optional_paths`.
     pub optional_paths: Vec<String>,
-    /// The `x.f(...)` that it calls, `self`, `super` and classes aside: `x` may have any type.
-    pub called_on_objects: HashSet<String>,
+    /// Name and number of arguments of each `x.f(...)` that it calls, `self`, `super` and classes
+    /// aside: `x` may have any type.
+    pub called_on_objects: HashSet<(String, usize)>,
     /// See `walked::walked_parameters`.
     pub walked_parameters: HashSet<(String, usize)>,
     /// Those of them that a `for` walks.
@@ -213,7 +216,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
 }
 
 /// See `Script::called_on_objects`.
-fn called_on_objects(index: &Index) -> HashSet<String> {
+fn called_on_objects(index: &Index) -> HashSet<(String, usize)> {
     nodes::<CallExpr>(index, SyntaxKind::CALL)
         .filter_map(|call| {
             let Expr::Attribute(callee) = call.callee()? else {
@@ -222,7 +225,8 @@ fn called_on_objects(index: &Index) -> HashSet<String> {
             let base = code(callee.base()?.syntax());
             let is_object = !matches!(base.as_str(), "self" | "super")
                 && !base.starts_with(|c: char| c.is_ascii_uppercase());
-            is_object.then(|| callee.name().map(|n| n.text().to_string()))?
+            let name = callee.name().filter(|_| is_object)?.text().to_string();
+            Some((name, call.arguments().count()))
         })
         .collect()
 }
@@ -341,6 +345,7 @@ impl Members {
             parent: parent.map(str::to_string),
             declared_type,
             parameters: Vec::new(),
+            required: 0,
             exported: false,
             value: None,
         });
@@ -357,6 +362,9 @@ impl Members {
                     let params = f.params();
                     let params = params.iter().flat_map(ParamList::params);
                     if let Some(added) = self.declarations.last_mut() {
+                        let all = f.params();
+                        let all = all.iter().flat_map(ParamList::params);
+                        added.required = all.filter(|p| p.default_value().is_none()).count();
                         added.parameters = params.map(|p| p.declared_type().map(written)).collect();
                     }
                 }

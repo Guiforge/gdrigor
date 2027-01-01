@@ -55,11 +55,16 @@ fn is_ignored_addon(project: &Project, path: &str) -> bool {
     let (Some("addons"), Some(addon)) = (parts.next(), parts.next()) else {
         return false;
     };
-    !project.root.join("addons").join(addon).exists()
-        && fs::read_to_string(project.root.join(".gitignore")).is_ok_and(|text| {
-            let mut lines = text.lines().map(str::trim);
-            lines.any(|l| !l.starts_with(['#', '!']) && l.contains("addons"))
-        })
+    let folder = format!("addons/{addon}");
+    let leaves_out = |line: &str| {
+        let line = line.trim();
+        let pattern = line.strip_prefix('/').unwrap_or(line);
+        ["addons", "addons/", "addons/*"].contains(&pattern)
+            || pattern.trim_end_matches('*').trim_end_matches('/') == folder
+    };
+    !project.root.join(&folder).exists()
+        && fs::read_to_string(project.root.join(".gitignore"))
+            .is_ok_and(|text| text.lines().any(leaves_out))
 }
 
 /// The autoloads, main scene, icon and splash image of `project.godot`. Other settings may name
@@ -263,5 +268,35 @@ mod tests {
         // The add-on is there, or nothing says that add-ons stay out of the repository.
         assert_eq!(lines("addons/*\n", "addons/menu"), [1, 2]);
         assert_eq!(lines("# addons\n*.log\n", ""), [1, 2]);
+    }
+    #[test]
+    fn reports_when_gitignore_leaves_out_something_else() {
+        let source = "var a = \"res://addons/menu/a.tscn\"\n";
+        let count = |ignore: &str| {
+            let name = format!("gdrigor-ignore2-{}", std::process::id());
+            let root = std::env::temp_dir().join(name);
+            fs::create_dir_all(&root).unwrap();
+            fs::write(root.join(".gitignore"), ignore).unwrap();
+            let found = run(&[&RULE], &[("a.gd", source)], &root).0;
+            fs::remove_dir_all(&root).unwrap();
+            found.len()
+        };
+        for ignore in [
+            "addons/*/bin/\n",
+            "addons/gut/\n",
+            "*.addons.log\n",
+            "addons/menu/tmp\n",
+        ] {
+            assert_eq!(count(ignore), 1, "{ignore}");
+        }
+        for ignore in [
+            "addons\n",
+            "/addons/\n",
+            "addons/*\n",
+            "addons/menu\n",
+            "/addons/menu/\n",
+        ] {
+            assert_eq!(count(ignore), 0, "{ignore}");
+        }
     }
 }

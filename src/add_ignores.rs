@@ -12,7 +12,7 @@ use gdsyntax::{Position, SyntaxKind, SyntaxTree};
 use crate::context::{Context, start};
 use crate::index::Index;
 use crate::project::Project;
-use crate::rules::{self, Diagnostic, Rule};
+use crate::rules::{self, Diagnostic, Rule, UNUSED_IGNORE};
 use crate::settings::Settings;
 use crate::suppression::{file_list_end, first_function, statement_lines};
 use crate::{Report, Sources, run};
@@ -63,7 +63,12 @@ pub fn add_ignores(
         };
         let left = after.diagnostics.iter().find(|d| d.file == file.relative);
         let result = if let Some(d) = left {
-            Err(format!("line {}, {}: {}", d.line, d.rule, d.message))
+            let first = if d.rule == UNUSED_IGNORE {
+                ", run `--fix` first"
+            } else {
+                ""
+            };
+            Err(format!("line {}, {}: {}{first}", d.line, d.rule, d.message))
         } else if !same_code(original, new) {
             Err("the comments would change the code".to_string())
         } else {
@@ -455,6 +460,7 @@ mod tests {
             refusals[0].starts_with("a.gd: line 3, unused-ignore"),
             "{refusals:?}"
         );
+        assert!(refusals[0].contains("run `--fix` first"), "{refusals:?}");
         assert_eq!((report.diagnostics.len(), report.code()), (2, 1));
     }
 
