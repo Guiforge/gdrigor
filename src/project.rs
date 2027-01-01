@@ -15,6 +15,7 @@ use crate::index::{Index, words};
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
+use crate::rules::typing::walked;
 use crate::rules::unused::{unknown_input_action, unused_script};
 use crate::settings::Settings;
 
@@ -93,6 +94,8 @@ pub struct Script {
     pub enumerated: Vec<String>,
     /// Each `X` of `X.erase(...)`, `X.clear()`..., for `await-in-live-iteration`.
     pub shrunk: Vec<String>,
+    /// See `walked::walked_parameters`.
+    pub walked_parameters: HashSet<(String, usize)>,
     /// Name, count in code, count in strings. Moved into `Project`.
     mentions: Vec<(String, usize, usize)>,
     /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
@@ -149,6 +152,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         strings,
         enumerated: enumerated(tree.source(), index),
         shrunk: called_on(tree.source(), index, await_in_live_iteration::REMOVALS).collect(),
+        walked_parameters: walked::walked_parameters(index),
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,
         actions: unknown_input_action::added_names(index, "add_action"),
@@ -455,6 +459,29 @@ impl Project {
     pub fn declares_function(&self, name: &str) -> bool {
         self.declarations_of(name)
             .any(|(_, d)| d.kind == Kind::Function)
+    }
+
+    /// The function of this name in the closest script of the project that this one extends.
+    pub fn overridden(&self, path: &str, function: &str) -> Option<&Declaration> {
+        let mut script = self.script(path)?;
+        // Two scripts that extend each other do not load, but must not hang.
+        for _ in 0..self.scripts.len() {
+            let parent = script.extends.as_deref()?;
+            script = if let Some(path) = parent.strip_prefix("res://") {
+                self.script(path)?
+            } else {
+                let mut classes = self.declarations_of(parent);
+                let is_class = |d: &Declaration| d.kind == Kind::Class && d.parent.is_none();
+                classes.find(|(_, d)| is_class(d))?.0
+            };
+            let mut functions = script.declarations.iter();
+            let found = functions
+                .find(|d| d.kind == Kind::Function && d.parent.is_none() && d.name == function);
+            if found.is_some() {
+                return found;
+            }
+        }
+        None
     }
 
     /// The type that every function of this name returns, `None` when they differ.

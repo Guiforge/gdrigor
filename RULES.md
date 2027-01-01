@@ -636,7 +636,7 @@ func f(n):
 
 ### repeated-string
 
-*Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file.
+*Off by default. Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file. The files may mean different things by it: then leave it. Looking for a part of a `String`, as in `"offset" in title`, does not count.
 
 ```gdscript
 # file: b.gd
@@ -684,7 +684,7 @@ bug = "problem"
 
 | Key | Meaning | Rule |
 | --- | --- | --- |
-| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned) |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value) |
 | `check-function` | the function your tests call to check a result | [the rules about tests](#tests) |
 | `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
 | `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
@@ -874,7 +874,7 @@ extends Node
 
 ### objects-from-file
 
-*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts and `.cfg` files in `res://` are safe.
+*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts, `.cfg` files in `res://`, and a text that starts as a value, like `"Color" + text`, are safe.
 
 ```gdscript
 # Bad
@@ -1326,6 +1326,8 @@ An `Array` without an element type accepts anything, and the mistake appears far
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
+Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`.
+
 The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`.
 
 ```gdscript
@@ -1339,7 +1341,7 @@ var ranks: Array[int] = [1, 2]
 
 ### untyped-dictionary
 
-A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine.
+A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json` or `set_config`: it reads data that has no types yet.
 
 ```gdscript
 # Bad
@@ -1350,7 +1352,7 @@ var prices: Dictionary[String, int] = {}
 
 ### variant-dictionary-value
 
-`Dictionary[K, Variant]` only types the keys. If the values have different types, it is really an object: write a small class.
+*Off by default.* `Dictionary[K, Variant]` only types the keys. If the values have different types, it is really an object: write a small class.
 
 ```gdscript
 # Bad
@@ -1361,7 +1363,7 @@ var city: City
 
 ### untyped-nested-container
 
-In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
+In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
 
 ```gdscript
 # Bad
@@ -1372,7 +1374,7 @@ var fights: Array[Fight] = []
 
 ### explicit-variant
 
-`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)`. No alert either when the engine decides: the result of its methods, like `JSON.parse_string`, the parameter of a function connected to one of its signals, like `meta_clicked`, or a value passed on to a method that takes anything, like `set_value`.
+`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
 
 ```gdscript
 # Bad
@@ -1383,7 +1385,7 @@ var goal: Vector2i = plan.goal
 
 ### dictionary-return
 
-`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine.
+`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine. So are saved data, as for [dictionary-as-object](#dictionary-as-object), and a method that overrides one declared `-> Dictionary`, since Godot refuses a class there.
 
 ```gdscript
 # Bad
@@ -1411,6 +1413,8 @@ func fight() -> FightResult:
 
 A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
+Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)` or `p.has("x")`, and in functions named `deserialize`, `from_dict`, `from_json` or `set_config`. So is an override whose parent types the parameter: change the parent.
+
 ```gdscript
 # Bad
 func f(result: Dictionary):
@@ -1423,6 +1427,8 @@ func f(result: FightResult):
 ### dictionary-as-object
 
 *Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable or a list: the engine chose that format. In a list of similar objects, only the first one is reported.
+
+Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`.
 
 ```gdscript
 # Bad

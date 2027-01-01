@@ -73,7 +73,7 @@ class Inner:
 
 
 # The list becomes JSON.
-func save(file: FileAccess) -> void:
+func publish(file: FileAccess) -> void:
 	var saved := []
 	var kept := []
 	saved.append({"a": 1, "b": 2})

@@ -5,6 +5,8 @@ use gdsyntax::ast::{AstNode, CallExpr, DictExpr, NameRef};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::expected_type::name_and_type;
+use super::serialization::is_saved;
+use super::walked::is_walked;
 use super::{
     common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
 };
@@ -50,7 +52,7 @@ const GIVEN_BACK: &[&str] = &[
 ];
 
 /// Calls that turn a dictionary into data.
-pub const EXPORTS: &[&str] = &[
+const EXPORTS: &[&str] = &[
     "put_var",
     "query_string_from_dict",
     "store_var",
@@ -152,6 +154,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if is_returned(d.syntax())
             || !is_object(cx, &d)
             || is_imposed(cx, &d)
+            || is_saved(cx, &d)
             || follows_another(cx, &d)
         {
             continue;
@@ -170,6 +173,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|t| format!("Dictionary[String, {t}]"))
             .map(|t| format!(", or if it is a table, declare `{t}`{}", or_fractions(&t)))
             .unwrap_or_default();
+        // `generate(image, {"color": c, "width": w})`: a class cannot replace it, a table can.
+        if table.is_empty() && is_walked(cx, d.syntax()) {
+            continue;
+        }
         findings.push(Finding {
             offset: start(d.syntax()),
             message: format!(
@@ -224,6 +231,40 @@ mod tests {
         // The variable of another function.
         let source = "func f():\n\tvar d := {\"a\": 1, \"b\": 2}\n\tsend(d)\nfunc g(d):\n\tJSON.stringify(d)\n";
         assert_eq!(findings(&RULE, source), [2]);
+    }
+
+    #[test]
+    fn stays_quiet_when_the_keys_are_walked() {
+        // `handle` walks the keys, `generate` only hands the dictionary over.
+        let shader = r#"class_name Shaders
+func generate(image, params: Dictionary) -> void:
+	handle(params)
+func handle(params: Dictionary) -> void:
+	for key in params:
+		material.set_shader_parameter(key, params[key])
+func all(items) -> void:
+	for item in items:
+		pass
+"#;
+        let lines = |body: &str| -> Vec<usize> {
+            let source = format!("func f(s):\n\t{body}\n");
+            let source = source.replace('L', "{\"a\": s.a, \"b\": s.b}");
+            let found = project_findings(&RULE, &[("a.gd", &source), ("b.gd", shader)]);
+            found.into_iter().map(|(_, line)| line).collect()
+        };
+        for body in [
+            "s.handle(L)",
+            "s.generate(1, L)",
+            "var p := L\n\ts.generate(1, p)",
+            "var p := L\n\tfor k in p:\n\t\tset(k, p[k])",
+            "var p := L\n\tfor k in p.keys():\n\t\tset(k, p[k])",
+        ] {
+            assert_eq!(lines(body), [], "{body}");
+        }
+        // Another parameter, a list of objects, and a table whose precise type can be written.
+        assert_eq!(lines("s.generate(L, 1)"), [2]);
+        assert_eq!(lines("s.all([L])"), [2]);
+        assert_eq!(lines("s.handle({\"a\": 1, \"b\": 2})"), [2]);
     }
 
     #[test]

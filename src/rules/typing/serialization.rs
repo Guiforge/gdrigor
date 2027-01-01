@@ -1,18 +1,80 @@
 //! The passage between a class and its data: `from_data(d) -> Report` and `to_data()`. There the
-//! dictionary is the saved format, not an object in disguise. Shapes decide, never function names.
+//! dictionary is the saved format, not an object in disguise.
 
 use gdsyntax::ast::{AstNode, Class, DictExpr, Expr, Func, NameRef, Param};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{is_returned, text_key, type_name};
-use crate::context::{Context, called_name, enclosing_function, is_local, receiver, strip_parens};
+use crate::context::{
+    Context, called_name, enclosing_function, enclosing_named_function, is_call_to, is_local,
+    receiver, strip_parens,
+};
+use crate::project::Declaration;
 
-/// The static function around the node, if it returns its own class.
+/// The usual names, without a leading `_`, of functions that write a class as data.
+const SAVERS: &[&str] = &[
+    "get_config",
+    "get_save_data",
+    "save",
+    "serialize",
+    "to_data",
+    "to_dict",
+    "to_dictionary",
+    "to_json",
+];
+
+/// The same for functions that read it back.
+const LOADERS: &[&str] = &[
+    "deserialize",
+    "from_data",
+    "from_dict",
+    "from_dictionary",
+    "from_json",
+    "set_config",
+];
+
+/// The dictionary is written as data, or returned by an override: its parent returns a
+/// `Dictionary`, and Godot refuses a class there.
+pub fn is_saved(cx: &Context, d: &DictExpr) -> bool {
+    let is_saver = |f: &Func| {
+        f.name().is_some_and(|name| {
+            let name = name.text().trim_start_matches('_');
+            SAVERS.contains(&name) || name.starts_with("save_")
+        })
+    };
+    let is_text = |value: Expr| matches!(strip_parens(value), Expr::Call(call) if is_call_to(&call, &["var_to_str"]));
+    let parent = || overridden(cx, d.syntax())?.declared_type.as_deref();
+    enclosing_named_function(d.syntax()).is_some_and(|f| is_saver(&f))
+        || d.entries().filter_map(|e| e.value()).any(is_text)
+        || is_returned(d.syntax()) && parent().is_some_and(|t| t.starts_with("Dictionary"))
+}
+
+/// The method of a parent script that the function around the node overrides.
+pub fn overridden<'a>(cx: &Context<'a>, node: &SyntaxNode) -> Option<&'a Declaration> {
+    let function = enclosing_function(node).and_then(Func::cast)?;
+    // The methods of an inner class override those of another parent.
+    if function
+        .syntax()
+        .ancestors()
+        .any(|a| a.kind() == SyntaxKind::CLASS)
+    {
+        return None;
+    }
+    cx.project.overridden(cx.file, function.name()?.text())
+}
+
+/// The function around the node, if it reads data: a static one that returns its own class, or one
+/// of the usual names.
 pub fn enclosing_loader(cx: &Context, node: &SyntaxNode) -> Option<Func> {
-    let function = enclosing_function(node)
-        .and_then(Func::cast)
-        .filter(Func::is_static)?;
+    let function = enclosing_function(node).and_then(Func::cast)?;
+    let name = function.name()?;
+    if LOADERS.contains(&name.text().trim_start_matches('_')) {
+        return Some(function);
+    }
+    if !function.is_static() {
+        return None;
+    }
     let class_name = match function.syntax().ancestors().find_map(Class::cast) {
         Some(c) => c.name(),
         None => cx.tree.file().class_name()?.name(),
@@ -106,7 +168,7 @@ mod tests {
     use crate::rules::typing::{
         annotations, dictionary_as_object, parameter_read_by_keys, returns,
     };
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     #[test]
     fn loading() {
@@ -124,8 +186,8 @@ mod tests {
         assert_eq!(findings(&parameter_read_by_keys::RULE, &loader), []);
         // Not static, or not its own class.
         for header in [
-            "func from_data(d: Dictionary) -> Report",
-            "static func from_data(d: Dictionary) -> City",
+            "func read(d: Dictionary) -> Report",
+            "static func read(d: Dictionary) -> City",
         ] {
             assert_eq!(
                 findings(&parameter_read_by_keys::RULE, &source(header)),
@@ -150,7 +212,7 @@ static func from_data(d: Dictionary, c: String) -> Report:
 var o: Report
 func other(o: Report) -> Array[int]:
 	return l
-func to_data(x: int) -> Dictionary:
+func report(x: int) -> Dictionary:
 	return {{{values}}}
 "#
             )
@@ -184,5 +246,87 @@ func g() -> Dictionary:
 "#;
         assert_eq!(findings(&dictionary_as_object::RULE, source), [4]);
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, source), [5, 6]);
+    }
+
+    #[test]
+    fn functions_named_after_saving() {
+        let source = |name: &str| {
+            format!(
+                r#"func {name}():
+	l.append({{"a": x.a, "b": x.b}})
+	return {{"a": x.a, "b": 1}}
+"#
+            )
+        };
+        for name in ["serialize", "_to_dict", "get_config", "save", "save_game"] {
+            let source = source(name);
+            assert_eq!(findings(&dictionary_as_object::RULE, &source), [], "{name}");
+            assert_eq!(findings(&returns::DICTIONARY_RETURN, &source), [], "{name}");
+        }
+        for name in ["serializer", "saved_places"] {
+            let source = source(name);
+            assert_eq!(findings(&dictionary_as_object::RULE, &source), [2]);
+            assert_eq!(findings(&returns::DICTIONARY_RETURN, &source), [3]);
+        }
+        // `var_to_str` writes data, whatever the function is called.
+        let source = "func f():\n\treturn {\"a\": var_to_str(x.a), \"b\": 1}\n";
+        assert_eq!(findings(&returns::DICTIONARY_RETURN, source), []);
+    }
+
+    #[test]
+    fn functions_named_after_loading() {
+        for name in ["deserialize", "_from_json", "set_config"] {
+            let source = format!("func {name}(d: Dictionary):\n\ta = d.a\n\tb = d.b\n");
+            for rule in [
+                &parameter_read_by_keys::RULE,
+                &annotations::UNTYPED_DICTIONARY,
+            ] {
+                assert_eq!(findings(rule, &source), [], "{name} {}", rule.name);
+            }
+        }
+    }
+
+    #[test]
+    fn optional_keys_are_data() {
+        let reads = |body: &str| {
+            let source = format!("func f(d: Dictionary):\n\t{body}\n");
+            assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, &source), []);
+            findings(&parameter_read_by_keys::RULE, &source)
+        };
+        assert_eq!(reads("g(d.get(\"a\", 1), d.get(\"b\", 2), d.c)"), []);
+        assert_eq!(
+            reads("if d.has(\"a\") and d.has(\"b\"):\n\t\tg(d.a, d.b)"),
+            []
+        );
+        assert_eq!(reads("g(d.get(\"a\", 1), d.b)"), [1]);
+        assert_eq!(reads("g(d.get(\"a\"), d.get(\"b\"))"), [1]);
+    }
+
+    /// Godot refuses an override that takes or returns a class instead of a `Dictionary`.
+    #[test]
+    fn overrides() {
+        let base = "class_name Base\nfunc f(p: Dictionary) -> Dictionary:\n\treturn p\nfunc g(p):\n\tpass\n";
+        let middle = "class_name Middle\nextends Base\n";
+        for (parent, returned, read) in [
+            ("Base", vec![], vec![4]),
+            ("Middle", vec![], vec![4]),
+            ("\"res://base.gd\"", vec![], vec![4]),
+            ("Node", vec![3], vec![2, 4]),
+        ] {
+            let source = format!(
+                "extends {parent}\nfunc f(p: Dictionary) -> Dictionary:\n\treturn {{\"a\": p.a, \"b\": p.b}}\nfunc g(p):\n\tprint(p[\"a\"], p[\"b\"])\n"
+            );
+            let files = [
+                ("a.gd", source.as_str()),
+                ("base.gd", base),
+                ("middle.gd", middle),
+            ];
+            let lines = |rule| -> Vec<usize> {
+                let found = project_findings(rule, &files);
+                found.into_iter().map(|(_, line)| line).collect()
+            };
+            assert_eq!(lines(&returns::DICTIONARY_RETURN), returned, "{parent}");
+            assert_eq!(lines(&parameter_read_by_keys::RULE), read, "{parent}");
+        }
     }
 }
