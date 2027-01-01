@@ -3,6 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
 
+use super::shared_resource_mutation::constant_string;
 use crate::context::{Context, bool_value, called_name, code, receiver_code, string_value};
 use crate::rules::{Finding, Rule, report};
 
@@ -67,8 +68,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             "get_var" => !bare && bool_value(argument) == Some(true),
             "load" | "parse" | "load_encrypted" | "load_encrypted_pass" => {
                 receiver_code(&call).is_some_and(|r| config_files.contains(&r))
-                    && !string_value(argument)
-                        .is_some_and(|t| name == "parse" || t.starts_with("res://"))
+                    // `user://settings.cfg`: the game itself wrote it.
+                    && !constant_string(cx, argument).is_some_and(|t| {
+                        name == "parse" || t.starts_with("res://") || t.starts_with("user://")
+                    })
             }
             _ => false,
         };
@@ -153,11 +156,20 @@ mod tests {
                 3,
             ),
             (
-                r#"func f():
+                r#"const FOLDER := "user://"
+func f(name):
 	var c := ConfigFile.new()
-	c.load("user://a.cfg")
+	c.load(FOLDER + name)
 "#,
-                3,
+                4,
+            ),
+            (
+                r#"const PATH := "/tmp/a.cfg"
+func f():
+	var c := ConfigFile.new()
+	c.load(PATH)
+"#,
+                4,
             ),
             (
                 r#"func f():
@@ -207,7 +219,14 @@ mod tests {
 	var c := ConfigFile.new()
 	c.parse("[a]")
 	c.load("res://a.cfg")
+	c.load("user://a.cfg")
 	c.save(path)
+"#,
+            r#"const PATH := "user://a.cfg"
+func f():
+	var c := ConfigFile.new()
+	c.load(PATH)
+	c.load_encrypted_pass(PATH, key)
 "#,
             r#"func f():
 	var a = scene.load(path)

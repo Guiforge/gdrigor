@@ -108,7 +108,7 @@ fn is_loaded_resource(cx: &Context, value: Expr) -> bool {
 }
 
 /// The text of a literal, or of a constant at the top of this file.
-fn constant_string(cx: &Context, e: Expr) -> Option<String> {
+pub(super) fn constant_string(cx: &Context, e: Expr) -> Option<String> {
     let Expr::Name(name) = &e else {
         return string_value(e);
     };
