@@ -8,22 +8,7 @@ The numbers below come from a rough prototype script, not from gdrigor, run on t
 
 **Fewer false alarms.** Aim for less than 10% wrong alerts for any rule that is on by default. Before each release, two versions are compared on the same public games, and every alert that appears or disappears is read.
 
-## Next, data from elsewhere
-
-Version 0.6. Few real cases were found in public projects: these prevent rare but serious mistakes.
-
-- **`objects-from-file`** also covers `JSON.to_native(x, true)` and `allow_object_decoding = true`: both can run code from a received file.
-- **`expression-from-data`**: `Expression.execute` on a text that is not written in the script can run any code.
-- **`archive-path-traversal`**: a file from a zip written without refusing `..` can land outside its folder.
-- **`typed-array-from-map`** also covers `var a: Array[int] = [1] if x else []` and `d.get(k, [])`: the untyped array stops the game.
-- **`strip-characters`**: `lstrip("res://")` removes letters, not a prefix. Use `trim_prefix`.
-- **`or-literal`**: `x == 1 or 2` is always true.
-- **`tr-formatted`**: `tr("Score: %d" % 3)` is never translated. Write `tr("Score: %d") % 3`.
-- **`is-class-script-name`**: `x.is_class("MyClass")` is always false for a class written in a script. Write `x is MyClass`.
-- **`find-as-condition`**: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`.
-- **`negated-operator`**, strict: `not x in y` reads better as `x not in y`, and `--fix` can do it.
-
-## After that, copied code
+## Next, copied code
 
 Version 0.7: **`duplicated-block`**, strict, for the same block of code in two scripts. A rough search found 61 pairs of files in 6 of 12 projects.
 
