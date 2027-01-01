@@ -1045,7 +1045,7 @@ func f(items):
 
 ### string-signal-connect
 
-A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner.
+A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner. Signals made with `add_user_signal` are skipped: only a string can name them.
 
 ```gdscript
 # Bad

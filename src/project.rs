@@ -89,6 +89,8 @@ pub struct Script {
     mentions: Vec<(String, usize, usize)>,
     /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
     pub actions: Vec<String>,
+    /// The signals it makes with `add_user_signal`, for `string-signal-connect`.
+    pub user_signals: Vec<String>,
     /// The scripts its text refers to, see `unused_script::referenced`.
     pub referenced: HashSet<String>,
     /// Who names whom, and the test steps it lists, see `test_code::call_graph`.
@@ -127,7 +129,8 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         enumerated: enumerated(tree.source(), index),
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,
-        actions: unknown_input_action::added_actions(index),
+        actions: unknown_input_action::added_names(index, "add_action"),
+        user_signals: unknown_input_action::added_names(index, "add_user_signal"),
         referenced: unused_script::referenced(tree.source()),
         links: call_graph::links(index),
         steps: call_graph::steps(index),

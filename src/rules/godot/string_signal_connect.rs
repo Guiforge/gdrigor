@@ -17,6 +17,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(signal) = arguments.next().and_then(string_value) else {
             continue;
         };
+        // Only a string can name a signal made while the game runs.
+        let mut scripts = cx.project.scripts.iter();
+        if scripts.any(|s| s.user_signals.contains(&signal)) {
+            continue;
+        }
         let Some(name) = called_name(&call) else {
             continue;
         };
@@ -48,7 +53,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -92,6 +97,14 @@ mod tests {
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }
+    }
+
+    #[test]
+    fn signals_made_while_running() {
+        let source = "func f(o):\n\to.connect(\"made\", g)\n\to.emit_signal(\"other\")\n";
+        let made = "func g(o):\n\to.add_user_signal(\"made\")\n\to.add_user_signal(name)\n";
+        let found = project_findings(&RULE, &[("a.gd", source), ("b.gd", made)]);
+        assert_eq!(found, [("a.gd".to_string(), 3)]);
     }
 
     #[test]

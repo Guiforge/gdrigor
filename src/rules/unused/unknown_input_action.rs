@@ -67,13 +67,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// The names given to `InputMap.add_action`, `*` for a computed one.
-pub fn added_actions(index: &Index) -> Vec<String> {
-    if !index.names.contains_key("add_action") {
+/// The first argument of each call to this method, `*` for a computed one.
+pub fn added_names(index: &Index, method: &str) -> Vec<String> {
+    if !index.names.contains_key(method) {
         return Vec::new();
     }
     nodes::<CallExpr>(index, SyntaxKind::CALL)
-        .filter(|c| is_call_to(c, &["add_action"]))
+        .filter(|c| is_call_to(c, &[method]))
         .map(|c| {
             c.arguments()
                 .next()
