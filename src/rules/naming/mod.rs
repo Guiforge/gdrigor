@@ -7,6 +7,7 @@ use gdsyntax::{SyntaxKind, SyntaxToken};
 
 use super::{Finding, Rule};
 use crate::context::{Context, is_call_to};
+use crate::project::{Declaration, Kind};
 
 const FUNCTION: Rule = Rule {
     name: "function-name",
@@ -68,7 +69,7 @@ pub const RULES: &[Rule] = &[
 
 fn function(cx: &Context, findings: &mut Vec<Finding>) {
     for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        judge(findings, f.name(), snake, |name| {
+        judge(cx, findings, f.name(), snake, |name| {
             let scene = if cx.project.mentions(name).scenes > 0 {
                 ", and in the scene that connects it"
             } else {
@@ -81,7 +82,7 @@ fn function(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn class(cx: &Context, findings: &mut Vec<Finding>) {
     for c in cx.nodes::<ClassName>(SyntaxKind::CLASS_NAME) {
-        judge(findings, c.name(), pascal, |name| {
+        judge(cx, findings, c.name(), pascal, |name| {
             format!("class `{name}`: name it in PascalCase")
         });
     }
@@ -89,7 +90,7 @@ fn class(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn signal(cx: &Context, findings: &mut Vec<Finding>) {
     for s in cx.nodes::<Signal>(SyntaxKind::SIGNAL) {
-        judge(findings, s.name(), snake, |name| {
+        judge(cx, findings, s.name(), snake, |name| {
             format!("signal `{name}`: name it in snake_case")
         });
     }
@@ -98,6 +99,7 @@ fn signal(cx: &Context, findings: &mut Vec<Finding>) {
 fn variable(cx: &Context, findings: &mut Vec<Finding>) {
     for v in cx.nodes::<Var>(SyntaxKind::VAR) {
         judge(
+            cx,
             findings,
             v.name(),
             |name| snake(name) || pascal(name) && holds_class(v.initializer()),
@@ -114,7 +116,7 @@ fn argument(cx: &Context, findings: &mut Vec<Finding>) {
         }
         for p in f.params().iter().flat_map(ParamList::params) {
             if !p.is_rest() {
-                judge(findings, p.name(), snake, |name| {
+                judge(cx, findings, p.name(), snake, |name| {
                     format!("argument `{name}`: name it in snake_case")
                 });
             }
@@ -125,7 +127,7 @@ fn argument(cx: &Context, findings: &mut Vec<Finding>) {
 fn loop_variable(cx: &Context, findings: &mut Vec<Finding>) {
     for for_stmt in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {
         // A lone `_` needs no exception: Godot refuses `for _ in`.
-        judge(findings, for_stmt.variable(), snake, |name| {
+        judge(cx, findings, for_stmt.variable(), snake, |name| {
             format!("loop variable `{name}`: name it in snake_case")
         });
     }
@@ -134,6 +136,7 @@ fn loop_variable(cx: &Context, findings: &mut Vec<Finding>) {
 fn enumeration(cx: &Context, findings: &mut Vec<Finding>) {
     for e in cx.nodes::<Enum>(SyntaxKind::ENUM) {
         judge(
+            cx,
             findings,
             e.name(),
             |name| pascal(name.trim_start_matches('_')),
@@ -144,7 +147,7 @@ fn enumeration(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn enum_member(cx: &Context, findings: &mut Vec<Finding>) {
     for v in cx.nodes::<EnumValue>(SyntaxKind::ENUM_VALUE) {
-        judge(findings, v.name(), constant_case, |name| {
+        judge(cx, findings, v.name(), constant_case, |name| {
             format!("enum member `{name}`: name it in CONSTANT_CASE")
         });
     }
@@ -153,6 +156,7 @@ fn enum_member(cx: &Context, findings: &mut Vec<Finding>) {
 fn constant(cx: &Context, findings: &mut Vec<Finding>) {
     for c in cx.nodes::<Const>(SyntaxKind::CONST) {
         judge(
+            cx,
             findings,
             c.name(),
             |name| {
@@ -166,6 +170,7 @@ fn constant(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// Reports the name if `is_valid` refuses it, where it is written.
 fn judge(
+    cx: &Context,
     findings: &mut Vec<Finding>,
     token: Option<SyntaxToken>,
     is_valid: impl Fn(&str) -> bool,
@@ -174,10 +179,34 @@ fn judge(
     if let Some(token) = token
         && !is_valid(token.text())
     {
+        let offset = token.text_range().start().into();
+        // Local names are not declarations.
+        let member = cx.declarations().iter().find(|d| d.offset == offset);
+        if member.is_some_and(|d| is_reached_by_name(cx, d)) {
+            return;
+        }
         findings.push(Finding {
-            offset: token.text_range().start().into(),
+            offset,
             message: message(token.text()),
         });
+    }
+}
+
+/// Renaming this member may break, without an error, code that does not show its type:
+/// `o.get("Speed")`, the `Speed = 3` of a scene, or `shape.name` for several shapes.
+fn is_reached_by_name(cx: &Context, d: &Declaration) -> bool {
+    match d.kind {
+        Kind::Class | Kind::Enum => false,
+        Kind::EnumMember => cx.project.is_in_data(&d.name),
+        // Nobody reads a constant by a string, and a private member belongs to one class.
+        _ => {
+            d.kind != Kind::Constant && cx.project.is_in_data(&d.name)
+                || !d.name.starts_with('_')
+                    && cx
+                        .project
+                        .script(cx.file)
+                        .is_some_and(|s| cx.project.is_shared(s, d))
+        }
     }
 }
 
@@ -261,6 +290,48 @@ mod tests {
         let (found, _) = run(&[&FUNCTION], &files, Path::new(""));
         let mentions_scene = found.iter().map(|d| d.message.contains("in the scene"));
         assert_eq!(mentions_scene.collect::<Vec<_>>(), [true, false]);
+    }
+
+    /// Renaming it breaks what reaches it by its name, without an error.
+    #[test]
+    fn members_reached_by_name() {
+        let source = "@export var Speed := 1\nfunc f():\n\tvar Speed := 2\n";
+        for (path, text, lines) in [
+            ("b.gd", "var x = o.get(\"Speed\")\n", vec![3]),
+            ("b.gd", "var x = {&\"Speed\": 1}\n", vec![3]),
+            ("b.tscn", "[node name=\"A\"]\nSpeed = 3\n", vec![3]),
+            ("b.gd", "var x = \"Speed of light\"\n", vec![1, 3]),
+            ("b.tscn", "[node name=\"Speed\"]\n", vec![1, 3]),
+        ] {
+            let (found, _) = run(
+                &[&VARIABLE],
+                &[("a.gd", source), (path, text)],
+                Path::new(""),
+            );
+            let found: Vec<_> = found.into_iter().map(|d| d.line).collect();
+            assert_eq!(found, lines, "{text}");
+        }
+    }
+
+    /// `shape.name` reads either class.
+    #[test]
+    fn constants_shared_by_sibling_classes() {
+        let base = ("base.gd", "class_name Shape\nextends RefCounted\n");
+        let line = ("line.gd", "extends Shape\nconst name = \"line\"\n");
+        for (sibling, count) in [
+            ("extends Shape\nvar name: String\n", 0),
+            ("extends RefCounted\nvar name: String\n", 1),
+            ("extends Shape\nvar title: String\n", 1),
+            ("var x := \"name\"\n", 1),
+        ] {
+            let files = [base, line, ("other.gd", sibling)];
+            let (found, _) = run(&[&CONSTANT], &files, Path::new(""));
+            assert_eq!(found.len(), count, "{sibling}");
+        }
+        let inner = "class Line:\n\tconst name = 1\nclass Arc:\n\tconst name = 2\n";
+        assert_eq!(findings(&CONSTANT, inner), []);
+        let handlers = "class A:\n\tfunc _on_B():\n\t\tpass\nclass B:\n\tfunc _on_B():\n\t\tpass\n";
+        assert_eq!(findings(&FUNCTION, handlers), [2, 5]);
     }
 
     #[test]

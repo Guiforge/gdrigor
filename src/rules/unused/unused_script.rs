@@ -5,8 +5,12 @@ use std::fs;
 use std::io::Read;
 use std::path::Path;
 
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{Expr, Literal};
+
 use super::is_script_class;
-use crate::context::Context;
+use crate::context::{Context, nodes, string_value};
+use crate::index::Index;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -71,12 +75,35 @@ pub fn is_referenced(cx: &Context) -> bool {
     let keys = keys(cx);
     let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(k));
     let mut others = project.scripts.iter().filter(|s| s.path != cx.file);
+    let lists = |folder: &String| {
+        let rest = cx.file.strip_prefix(folder.as_str());
+        rest.is_some_and(|rest| rest.starts_with('/'))
+    };
     refers(&project.scene_references)
-        || others.any(|s| refers(&s.referenced))
+        || others.any(|s| refers(&s.referenced) || s.listed_folders.iter().any(lists))
         || refers(project.other_references.get_or_init(|| {
             let texts = project.other_files.iter().filter_map(|path| text_of(path));
             texts.flat_map(|text| referenced(&text)).collect()
         }))
+}
+
+/// The folders written in a script that lists files, `benchmarks` for `"res://benchmarks/"`: it may
+/// load what it finds there.
+pub fn listed_folders(index: &Index) -> Vec<String> {
+    if !index.names.contains_key("DirAccess") {
+        return Vec::new();
+    }
+    nodes::<Literal>(index, SyntaxKind::LITERAL)
+        .filter_map(|l| string_value(Expr::Literal(l)))
+        .filter_map(|text| {
+            Some(
+                text.strip_prefix("res://")?
+                    .trim_end_matches('/')
+                    .to_string(),
+            )
+        })
+        .filter(|folder| !folder.is_empty())
+        .collect()
 }
 
 /// `None` for an image, a sound or any other binary file, and for a large text, such as a 3D model.
@@ -155,6 +182,15 @@ mod tests {
         let inner = ("a.gd", "class Inner:\n\tpass\n");
         let user = ("b.gd", "extends SceneTree\nvar x: Inner\n");
         assert_eq!(reported(&[inner, user]), [inner.0]);
+        // A folder that nobody lists, the whole project, or another folder.
+        for text in [
+            "var d := \"res://view/\"\n",
+            "var d := DirAccess.open(\"res://\")\n",
+            "var d := DirAccess.open(\"res://vie\")\n",
+        ] {
+            let found = reported(&[DEAD, ("b.gd", text)]);
+            assert!(found.contains(&DEAD.0.to_string()), "{text}");
+        }
         // A test file that holds no test.
         assert_eq!(
             reported(&[("test_a.gd", "func a():\n\tpass\n")]),
@@ -171,6 +207,11 @@ mod tests {
         let template = ("script_templates/Node/a.gd", "extends Node\n");
         assert!(reported(&[template]).is_empty());
         for (path, text) in [
+            ("b.gd", "var d := DirAccess.open(\"res://view/\")\n"),
+            (
+                "b.gd",
+                "const D = \"res://view\"\nvar d := DirAccess.open(D)\n",
+            ),
             ("b.gd", "var x: Dead\n"),
             ("b.gd", "var x := preload(\"res://view/dead.gd\")\n"),
             ("b.gd", "extends \"dead.gd\"\n"),

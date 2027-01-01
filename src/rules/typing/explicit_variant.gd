@@ -10,12 +10,28 @@ func passed_on(b: Variant) -> Variant:
 
 
 # Testing another name, or comparing with something else than `null`, says nothing.
-func not_tested(list, e) -> void:
+func not_tested(list, e, typed: Array[int], table: Dictionary[int, City]) -> void:
 	var a: Variant = list[0] # reported
 	if a == 1 or e is int or is_instance_valid(e):
 		pass
-	for b: Variant in list: # reported
+	for b: Variant in typed: # reported
 		print(b)
+	for c: Variant in [1, 2]: # reported
+		print(c)
+	for d: Variant in table.keys(): # reported
+		print(d)
+
+
+# The source says nothing of its elements.
+func untyped_sources(list, table: Dictionary, any: Array[Variant]) -> void:
+	for a: Variant in list:
+		print(a)
+	for b: Variant in table:
+		print(b)
+	for c: Variant in any:
+		print(c)
+	for d: Variant in table.values():
+		print(d)
 
 
 func is_type_tested(v: Variant) -> Variant:
@@ -70,6 +86,7 @@ func results(d, c, o) -> void:
 	var e: Variant = o.segment_intersects_segment(1)
 	var f: Variant = JSON.parse_string(d)
 	var g: Variant = returns_variant()
+	var awaited: Variant = await returns_variant()
 	var h: Variant = returns_int() # reported
 	var copy: Variant = o.duplicate() # reported
 	var city: Variant = City.new() # reported

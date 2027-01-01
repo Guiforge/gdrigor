@@ -54,7 +54,7 @@ const GIVEN_BACK: &[&str] = &[
 ];
 
 /// Calls that turn a dictionary into data.
-const EXPORTS: &[&str] = &[
+pub const EXPORTS: &[&str] = &[
     "put_var",
     "query_string_from_dict",
     "store_var",
@@ -258,6 +258,13 @@ mod tests {
             let source = format!("func send(t):\n\tpass\nfunc f(p, file):\n\t{body}\n");
             let source = source.replace('L', "{\"a\": 1, \"b\": 2}");
             assert_eq!(findings(&RULE, &source), [], "{body}");
+        }
+        // The function that builds it gives it to `JSON.stringify`.
+        let source = "func f():\n\tvar d := {\"x\": L, \"y\": 1}\n\treturn d\nfunc g():\n\tsend(JSON.stringify(FUN(1)))\n";
+        let source = source.replace('L', "{\"a\": 1, \"b\": 2}");
+        for (call, lines) in [("f", vec![]), ("self.f", vec![]), ("h", vec![2, 2])] {
+            let source = source.replace("FUN", call);
+            assert_eq!(findings(&RULE, &source), lines, "{call}");
         }
         // The variable of another function.
         let source = "func f():\n\tvar d := {\"a\": 1, \"b\": 2}\n\tsend(d)\nfunc g(d):\n\tJSON.stringify(d)\n";

@@ -76,7 +76,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
 }
 
 /// The value serves without its name: it holds a place before values in use, as in the enum of a
-/// menu, or a function takes any value of the enum, such as the index of a button.
+/// menu, or a function takes any value of the enum, such as the index of a button. Or every value
+/// is written, as in a file format: the enum documents numbers chosen elsewhere.
 fn is_a_number(cx: &Context, d: &Declaration) -> bool {
     let Some(name) = &d.parent else { return false };
     let holds_a_place = || {
@@ -87,9 +88,12 @@ fn is_a_number(cx: &Context, d: &Declaration) -> bool {
                 o.parent == d.parent && (mentions.by_game() || mentions.by_tests())
             })
     };
+    let mut values = cx.declarations().iter().filter(|o| o.parent == d.parent);
     let is_enum = |t: &Option<String>| t.as_ref().is_some_and(|t| is_enum_type(t, name));
     let mut functions = cx.project.scripts.iter().flat_map(|s| &s.declarations);
-    holds_a_place() || functions.any(|f| f.parameters.iter().any(is_enum))
+    holds_a_place()
+        || values.all(|o| o.value.is_some())
+        || functions.any(|f| f.parameters.iter().any(is_enum))
 }
 
 /// The next value of the enum is this one plus one, and a saved file may hold that number.
@@ -251,6 +255,32 @@ mod tests {
             ];
             assert_eq!(project_findings(&FUNCTION, &files), [], "{usage}");
         }
+
+        // A runner lists the methods and keeps those that start with a prefix.
+        let runner = "func _ready():\n\tfor m in o.get_method_list():\n\t\tcheck(m.name, p)\n";
+        for (prefix, lines) in [
+            ("bench_", vec![]),
+            ("benchmark_", vec![1]),
+            ("be_", vec![1]),
+        ] {
+            let prefix = format!("const P = {{\"prefix\": \"{prefix}\"}}\n");
+            let source =
+                "func bench_sort():\n\tpass\nconst USED = 1\nfunc _init():\n\tprint(USED)\n";
+            let files = [("a.gd", source), ("b.gd", runner), ("c.gd", &prefix)];
+            let found = project_findings(&FUNCTION, &files);
+            let found: Vec<_> = found.into_iter().filter(|(f, _)| f == "a.gd").collect();
+            let found: Vec<_> = found.into_iter().map(|(_, line)| line).collect();
+            assert_eq!(found, lines, "{prefix}");
+        }
+
+        // `RichTextEffect` reads the name of its tag.
+        let effect = "extends RichTextEffect\nvar bbcode := \"accent\"\n";
+        assert_eq!(findings(&MEMBER, effect), []);
+        assert_eq!(findings(&MEMBER, "var bbcode := \"accent\"\n"), [1]);
+
+        // The values of a file format: they say what the numbers mean.
+        let format = "enum Wave { PCM = 1, FLOAT = 3 }\nvar x := Wave.PCM\n";
+        assert_eq!(findings(&ENUM_MEMBER, format), []);
 
         let loaded_by_path = [
             ("view/title.gd", "class_name Title\n"),

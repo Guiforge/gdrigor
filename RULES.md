@@ -184,6 +184,8 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 
 These nine rules have the same names as in the linter of [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter), by GDQuest, and accept a little more: accented letters, and `PascalCase` for a variable or a constant that holds a class. A leading `_` is fine, except for classes and enum members.
 
+A new name can break, without an error, code that reaches a member by its name. So these rules skip a function, a signal, a class variable or an enum member whose exact name is also a whole string in a script, like `get("Speed")`, or is set in a scene. They also skip a public member declared by several classes that extend the same class of the project, or that are in the same file: `shape.name` may read any of them.
+
 ### function-name
 
 Functions are written in `snake_case`, like those of Godot. Lambdas are not checked. When a scene connects a signal to the function, change the name there too.
@@ -384,7 +386,7 @@ func f():
 
 ### unused-argument
 
-A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed. A function whose body is only `pass` is skipped, and so is one under `@warning_ignore("unused_parameter")`.
+A parameter that is never read misleads whoever calls the function. Rename it `_name`, or remove it if you write every call: the message says so when it is sure. An override or a function given to `connect` needs all its parameters. A function whose body is only `pass` is skipped. So is one that only returns a constant when another function has the same name, as in a base class, and one under `@warning_ignore("unused_parameter")`.
 
 ```gdscript
 # Bad
@@ -1377,7 +1379,7 @@ var fights: Array[Fight] = []
 
 ### explicit-variant
 
-`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, one that comes from another `Variant` or is compared with one, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
+`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, one that comes from another `Variant` or is compared with one, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A loop variable is reported only when the type of the list is known. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
 
 ```gdscript
 # Bad
@@ -1429,7 +1431,7 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable or a list: the engine chose that format. In a list of similar objects, only the first one is reported.
+*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable, a list or the function that builds it: the engine chose that format. In a list of similar objects, only the first one is reported.
 
 Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`. A function that declares its parameter as a `Dictionary`, or calls `has` or `erase` on it, accepts nothing else: change that parameter first. And a function that returns a `Dictionary` may add optional keys to it under an `if`.
 
@@ -1680,7 +1682,7 @@ Nothing calls this function, in the game or in its tests. A function that only c
 
 In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
 
-A script may call a name that it builds: `menu.call("create_menu_" + name)` uses every function that starts with `create_menu_`. Short parts like `get_` are not trusted.
+A script may call a name that it builds: `menu.call("create_menu_" + name)` uses every function that starts with `create_menu_`. Short parts like `get_` are not trusted. In a project that calls `get_method_list()` or `get_script_method_list()`, a string such as `"benchmark_"` uses every function that starts with it.
 
 ```gdscript
 # Bad
@@ -1725,7 +1727,7 @@ func _ready():
 
 ### unused-member
 
-Nothing reads or writes this class variable. Delete it.
+Nothing reads or writes this class variable. Delete it. The `bbcode` of a `RichTextEffect` is skipped: Godot reads it.
 
 ```gdscript
 # Bad
@@ -1754,7 +1756,7 @@ var options := Options.new()
 
 ### unused-enum-member
 
-Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()`, `Place.values()` or `Place[name]`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
+Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter, and enums where every value is written, as for a file format. Enums read as a whole, with `Place.keys()`, `Place.values()` or `Place[name]`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
 
 ```gdscript
 # Bad
@@ -1829,7 +1831,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any text file of the project: scripts, scenes, `.json`... `.md`, `.po` and `.pot` files do not count, nor do files above 128 KB. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd
