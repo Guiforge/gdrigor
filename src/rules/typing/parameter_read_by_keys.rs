@@ -1,7 +1,7 @@
 //! A parameter read by several hard-coded keys is an object in disguise: a misspelled key only
 //! fails at run time.
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr, LambdaExpr, Param, SubscriptExpr};
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Func, LambdaExpr, Param, SubscriptExpr};
 use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
@@ -10,8 +10,8 @@ use super::{
     type_code, type_name,
 };
 use crate::context::{
-    Context, call_with_argument, called_name, enclosing_function, is_call_to, is_name,
-    is_only_written, receiver, string_value,
+    Context, call_with_argument, called_name, code, enclosing_function, is_call_to, is_name,
+    is_only_written, receiver, string_value, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -144,6 +144,66 @@ fn are_optional(function: &SyntaxNode, name: &str, keys: &[String]) -> bool {
     keys.iter().filter(|key| optional.contains(key)).count() * 2 > keys.len()
 }
 
+/// Keys of `get_property_list()` and `get_method_list()`.
+const ENGINE_KEYS: &[&str] = &[
+    "args",
+    "class_name",
+    "default_args",
+    "flags",
+    "hint",
+    "hint_string",
+    "id",
+    "name",
+    "return",
+    "type",
+    "usage",
+];
+
+/// A property or a method as the engine describes it. `name` and `type` alone could be anyone's.
+fn are_engine_keys(keys: &[String]) -> bool {
+    const TELLING: &[&str] = &[
+        "class_name",
+        "default_args",
+        "flags",
+        "hint",
+        "hint_string",
+        "usage",
+    ];
+    keys.iter().all(|k| ENGINE_KEYS.contains(&k.as_str()))
+        && keys.iter().any(|k| TELLING.contains(&k.as_str()))
+}
+
+/// `list.filter(f)`, `list.map(func(d): ...)`: the list decides what the parameter is.
+fn is_run_by_a_list(cx: &Context, function: &SyntaxNode) -> bool {
+    const METHODS: &[&str] = &[
+        "all",
+        "any",
+        "bsearch_custom",
+        "filter",
+        "find_custom",
+        "map",
+        "reduce",
+        "rfind_custom",
+        "sort_custom",
+    ];
+    if function.kind() == SyntaxKind::LAMBDA {
+        return call_with_argument(function).is_some_and(|c| is_call_to(&c, METHODS));
+    }
+    let Some(name) = Func::cast(function.clone()).and_then(|f| f.name()) else {
+        return false;
+    };
+    // `f`, `self.f` or `f.bind(x)`.
+    let is_ours = |e: Expr| {
+        let bound = match &e {
+            Expr::Call(c) if is_call_to(c, &["bind"]) => receiver(c),
+            _ => None,
+        };
+        let written = code(bound.unwrap_or(e).syntax());
+        strip_self(&written) == name.text()
+    };
+    cx.calls(METHODS).any(|c| c.arguments().any(is_ours))
+}
+
 /// `list.sort_custom(func(a, b): ...)`, or a lambda that compares two values: the list decides what
 /// they are.
 fn is_comparator(function: &SyntaxNode) -> bool {
@@ -169,6 +229,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let name = name.text();
         if is_comparator(&function)
+            || is_run_by_a_list(cx, &function)
+            || are_engine_keys(&keys)
             || is_foreign_callback(cx, &function)
             || is_type_inherited(cx, &p)
             || shares_its_name(cx, p.syntax())
@@ -250,5 +312,40 @@ mod tests {
         let files = [("a.gd", plain), ("b.gd", "func go(s):\n\ts.enter({})\n")];
         let dictionary = &crate::rules::typing::annotations::UNTYPED_DICTIONARY;
         assert_eq!(project_findings(dictionary, &files).len(), 1);
+    }
+    #[test]
+    fn stays_quiet_when_the_caller_of_a_callback_chooses_the_dictionary() {
+        let body = "\tprint(d[\"a\"], d[\"b\"])\n\treturn true\n";
+        for call in [
+            "l.filter(keep)",
+            "l.map(self.keep)",
+            "l.sort_custom(keep.bind(1))",
+        ] {
+            let source = format!("func keep(d: Dictionary):\n{body}func f(l):\n\t{call}\n");
+            assert_eq!(findings(&RULE, &source), [], "{call}");
+        }
+        let source = "func f(l):\n\tl.map(func(d): return [d[\"a\"], d[\"b\"]])\n";
+        assert_eq!(findings(&RULE, source), []);
+        // Called by name, or stored.
+        for call in ["keep(l)", "l.append(keep)", "l.filter(other)"] {
+            let source = format!("func keep(d: Dictionary):\n{body}func f(l):\n\t{call}\n");
+            assert_eq!(findings(&RULE, &source), [1], "{call}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_on_the_keys_of_the_engine() {
+        let source = |a: &str, b: &str| format!("func f(d):\n\tprint(d[\"{a}\"], d[\"{b}\"])\n");
+        for (a, b) in [
+            ("name", "usage"),
+            ("class_name", "type"),
+            ("default_args", "name"),
+        ] {
+            assert_eq!(findings(&RULE, &source(a, b)), [], "{a} {b}");
+        }
+        // `name` and `type` alone could be anyone's, and another key is not the engine's.
+        for (a, b) in [("name", "type"), ("usage", "price")] {
+            assert_eq!(findings(&RULE, &source(a, b)), [1], "{a} {b}");
+        }
     }
 }

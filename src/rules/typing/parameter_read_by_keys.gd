@@ -55,7 +55,7 @@ func only_written(r: Dictionary) -> void:
 # The list decides the type of `a` and `b`.
 func sort(list) -> Callable:
 	list.sort_custom(func(a: Dictionary, b: Dictionary): return a.x < b.x if a.y == b.y else a.y < b.y)
-	list.filter(func(a: Dictionary) -> bool: return a.x < a.y) # reported
+	list.filter(func(a: Dictionary) -> bool: return a.x < a.y)
 	return func(a: Dictionary, b: Dictionary) -> bool: return a.x < b.x if a.y == b.y else a.y < b.y
 
 
