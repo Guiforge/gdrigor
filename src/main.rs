@@ -1,5 +1,5 @@
 //! `gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]`: always the whole
-//! project.
+//! project. `--explain RULE` only prints what a rule is about.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -16,6 +16,7 @@ use gdsyntax::{Position, SyntaxTree};
 
 mod add_ignores;
 mod context;
+mod explain;
 mod fix;
 mod index;
 mod project;
@@ -31,7 +32,7 @@ use project::{Project, Script};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] | --explain RULE | --version | --help";
 
 struct Report {
     files: usize,
@@ -93,6 +94,9 @@ fn main() -> ExitCode {
     if !answer.is_empty() {
         let _ = writeln!(std::io::stdout(), "{answer}");
         return ExitCode::SUCCESS;
+    }
+    if env::args_os().nth(1).is_some_and(|a| a == "--explain") {
+        return explain_rule(env::args_os().nth(2).as_deref());
     }
     let cli = match arguments(env::args_os().skip(1)) {
         Ok(cli) => cli,
@@ -159,6 +163,17 @@ fn main() -> ExitCode {
         }
     }
     ExitCode::from(report.code())
+}
+
+fn explain_rule(name: Option<&OsStr>) -> ExitCode {
+    let name = name.map(OsStr::to_string_lossy).unwrap_or_default();
+    if let Some(text) = explain::section(&name) {
+        let _ = writeln!(std::io::stdout(), "{text}");
+        ExitCode::SUCCESS
+    } else {
+        let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{USAGE}");
+        ExitCode::from(2)
+    }
 }
 
 fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
