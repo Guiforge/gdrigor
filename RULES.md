@@ -1295,7 +1295,7 @@ Take care when you add a type: an untyped container cannot be assigned to a type
 
 Virtual methods of Godot, like `_get_property_list` or `_can_drop_data`, keep the signature that the engine imposes. They are not reported. Neither are the parameters of a lambda given to a call, as in `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: give `list` a type first.
 
-Parsed JSON has no content type, so a bare `Dictionary` or `Array` is fine there: for the result of `JSON.parse_string`, for `json.data`, and for any value tested with `is`. Test the value, because a damaged file gives `null`:
+Parsed JSON has no content type, so a bare `Dictionary` or `Array` is fine there: for the result of `JSON.parse_string`, for `json.data`, and for any value tested with `is`. What a function gives to `JSON.stringify` or `store_var` is fine too. Test the value, because a damaged file gives `null`:
 
 ```gdscript
 func load_game(text: String) -> void:
@@ -1422,7 +1422,7 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable: the engine chose that format. In a list of similar objects, only the first one is reported.
+*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable or a list: the engine chose that format. In a list of similar objects, only the first one is reported.
 
 ```gdscript
 # Bad

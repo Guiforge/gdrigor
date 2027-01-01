@@ -62,5 +62,11 @@ func another_function(b) -> void:
 	b.resize(Mesh.ARRAY_MAX)
 
 
+func exported(file: FileAccess) -> void:
+	var saved := []
+	saved.append(1)
+	file.store_line(JSON.stringify({"saved": saved}))
+
+
 func sorted_by_first(lists) -> void:
 	lists.sort_custom(func(a: Array, b: Array): return a[0] < b[0])

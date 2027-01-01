@@ -1,14 +1,16 @@
 //! A dictionary with hard-coded keys is an object in disguise: a misspelled key only fails at run
 //! time.
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, CallExpr, DictExpr};
+use gdsyntax::ast::{AstNode, CallExpr, DictExpr, NameRef};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::expected_type::name_and_type;
 use super::{
     common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
 };
-use crate::context::{Context, called_name, code, enclosing_function, start};
+use crate::context::{
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start,
+};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -60,8 +62,52 @@ pub const EXPORTS: &[&str] = &[
 /// The engine or a plugin chose the format: `text.format({...})`, `JSON.stringify({...})`, or
 /// `var data := {...}` followed by `file.store_var(data)`.
 fn is_imposed(cx: &Context, d: &DictExpr) -> bool {
-    // What an imposed dictionary or list holds is imposed too.
-    let parent = d.syntax().ancestors().find(|a| {
+    let Some(parent) = outside_literals(d.syntax()) else {
+        return false;
+    };
+    if parent.kind() != SyntaxKind::ARG_LIST {
+        return is_exported(cx, &parent);
+    }
+    let Some(call) = parent.parent().and_then(CallExpr::cast) else {
+        return false;
+    };
+    // `saved.append({...})`, then `JSON.stringify(saved)`.
+    let fills_exported = || {
+        is_call_to(&call, &["append", "push_back"])
+            && receiver_code(&call).is_some_and(|list| is_name_exported(cx, d.syntax(), &list))
+    };
+    called_name(&call)
+        .is_some_and(|n| !GIVEN_BACK.contains(&n.as_str()) && !cx.project.declares_function(&n))
+        || fills_exported()
+}
+
+/// The variable becomes data in its function: `JSON.stringify(data)`, or
+/// `file.store_var({"items": items})`.
+pub fn is_exported(cx: &Context, holder: &SyntaxNode) -> bool {
+    name_and_type(holder).is_some_and(|(name, _)| is_name_exported(cx, holder, name.text()))
+}
+
+fn is_name_exported(cx: &Context, place: &SyntaxNode, name: &str) -> bool {
+    let function = enclosing_function(place);
+    function.is_some()
+        && cx
+            .calls(EXPORTS)
+            .filter(|call| enclosing_function(call.syntax()) == function)
+            .any(|call| {
+                let mut names = call.syntax().descendants().filter_map(NameRef::cast);
+                names.any(|n| {
+                    code(n.syntax()) == name
+                        && outside_literals(n.syntax())
+                            .and_then(|list| list.parent())
+                            .as_ref()
+                            == Some(call.syntax())
+                })
+            })
+}
+
+/// The first parent that is not a dictionary or a list: what an imposed one holds is imposed too.
+fn outside_literals(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.ancestors().skip(1).find(|a| {
         !matches!(
             a.kind(),
             SyntaxKind::DICT
@@ -70,28 +116,7 @@ fn is_imposed(cx: &Context, d: &DictExpr) -> bool {
                 | SyntaxKind::PAREN_EXPR
                 | SyntaxKind::TERNARY_EXPR
         )
-    });
-    match parent {
-        Some(list) if list.kind() == SyntaxKind::ARG_LIST => list
-            .parent()
-            .and_then(CallExpr::cast)
-            .and_then(|call| called_name(&call))
-            .is_some_and(|n| {
-                !GIVEN_BACK.contains(&n.as_str()) && !cx.project.declares_function(&n)
-            }),
-        Some(holder) => {
-            let (Some((name, _)), Some(function)) =
-                (name_and_type(&holder), enclosing_function(&holder))
-            else {
-                return false;
-            };
-            cx.calls(EXPORTS).any(|call| {
-                enclosing_function(call.syntax()).as_ref() == Some(&function)
-                    && call.arguments().any(|a| code(a.syntax()) == name.text())
-            })
-        }
-        None => false,
-    }
+    })
 }
 
 /// A list or a table of similar objects is one mistake: only its first object is reported.

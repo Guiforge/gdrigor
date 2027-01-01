@@ -8,7 +8,7 @@ use gdsyntax::literal::LiteralValue;
 use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::dictionary_as_object::EXPORTS;
+use super::dictionary_as_object::{EXPORTS, is_exported};
 use super::expected_type::name_and_type;
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
@@ -411,6 +411,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
                 && matches!(value.clone().map(strip_parens), Some(Expr::Dict(d)) if is_object(cx, &d))
                 || value.is_some_and(|v| is_type_tested(&v) || is_from_engine(cx, v))
                 || is_array && is_mesh_array(cx, holder)
+                || is_exported(cx, holder)
         }
     }
 }
@@ -477,6 +478,9 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
         let Some(value) = holder.children().find_map(Expr::cast) else {
             continue;
         };
+        if is_exported(cx, &holder) {
+            continue;
+        }
         let (container, general) = match (wanted, strip_parens(value.clone())) {
             (Fault::Array, Expr::Array(_)) if !is_mesh_array(cx, &holder) => {
                 ("Array", "write `: Array[T] =`")

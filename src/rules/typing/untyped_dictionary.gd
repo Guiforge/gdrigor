@@ -52,3 +52,11 @@ func parsed(text: String, json: JSON, o) -> void:
 		var tested_data: Dictionary = json.data
 	var data_of_json: Dictionary = json.data
 	var untested: Dictionary = o.stock # reported
+
+
+# What becomes JSON has values of several types.
+func exported(file: FileAccess) -> void:
+	var data := {}
+	data["hp"] = 1
+	file.store_line(JSON.stringify(data))
+	var kept := {} # reported
