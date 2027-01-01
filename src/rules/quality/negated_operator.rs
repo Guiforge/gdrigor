@@ -28,6 +28,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             // `a + b is T` may not group as it seems: only a simple left side.
             Expr::TypeTest(t)
                 if !t.is_negated()
+                    // `is not` came with Godot 4.3.
+                    && !cx.project.is_before_4(3)
                     && !matches!(
                         t.operand(),
                         Some(Expr::Binary(_) | Expr::Unary(_) | Expr::Cast(_))
@@ -102,6 +104,16 @@ mod tests {
             let source = format!("func f(a, x, y):\n\treturn {test}\n");
             assert_eq!(findings(&RULE, &source), [2], "{test}");
         }
+    }
+
+    /// `is not` came with Godot 4.3.
+    #[test]
+    fn stays_quiet_on_is_before_4_3() {
+        let old = "config/features=PackedStringArray(\"4.2\")\n";
+        let source = "func f(x, y):\n\tvar _a = not x is Node\n\tvar _b = not x in y\n";
+        let files = [("a.gd", source), ("project.godot", old)];
+        let found = crate::testing::project_findings(&RULE, &files);
+        assert_eq!(found, [("a.gd".to_string(), 3)]);
     }
 
     #[test]

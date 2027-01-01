@@ -451,8 +451,8 @@ struct NameUse {
 pub struct Project {
     /// Sorted by path.
     pub scripts: Vec<Script>,
-    /// Typed dictionaries and `.uid` files came with Godot 4.4.
-    pub is_before_4_4: bool,
+    /// The `4.x` of `project.godot`, `None` when it does not say.
+    godot_minor: Option<u32>,
     /// The project folder, where `res://` points.
     pub root: PathBuf,
     pub settings: Settings,
@@ -524,12 +524,11 @@ impl Project {
             .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
             .collect();
         // `config/features=PackedStringArray("4.3", "Mobile")`, in `project.godot`
-        let is_before_4_4 = texts()
+        let godot_minor = texts()
             .flat_map(|text| text.lines())
             .filter(|line| line.starts_with("config/features="))
             .flat_map(|line| line.split('"'))
-            .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok())
-            .is_some_and(|minor| minor < 4);
+            .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok());
         for (script_index, script) in scripts.iter_mut().enumerate() {
             if !script.is_test {
                 for text in script.strings.drain(..) {
@@ -593,7 +592,7 @@ impl Project {
             text_paths: files.iter().map(|(path, _)| path.clone()).collect(),
             file_paths: OnceLock::new(),
             scripts,
-            is_before_4_4,
+            godot_minor,
             root,
             settings,
             names,
@@ -733,6 +732,11 @@ impl Project {
         let scripts = self.tested_strings.get(text).into_iter().flatten();
         let scripts = scripts.filter_map(|&i| self.scripts.get(i));
         scripts.map(|s| s.path.as_str()).collect()
+    }
+
+    /// The project asks for an older Godot than 4.`minor`. Unknown: a recent one.
+    pub fn is_before_4(&self, minor: u32) -> bool {
+        self.godot_minor.is_some_and(|written| written < minor)
     }
 
     /// Every declaration of this name, with its script.

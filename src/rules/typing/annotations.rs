@@ -441,7 +441,7 @@ fn is_covered_return(cx: &Context, f: &SyntaxNode, is_array: bool, may_be_data: 
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
-    if wanted == Fault::Dictionary && cx.project.is_before_4_4 {
+    if wanted == Fault::Dictionary && cx.project.is_before_4(4) {
         return;
     }
     let mut nested = HashSet::new();

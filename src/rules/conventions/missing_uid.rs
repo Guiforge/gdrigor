@@ -17,7 +17,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let root = &cx.project.root;
-    if cx.project.is_before_4_4 {
+    if cx.project.is_before_4(4) {
         return;
     }
     if lacks_uid(&root.join(cx.file)) {

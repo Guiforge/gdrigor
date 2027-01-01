@@ -291,7 +291,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             })
             .collect();
         let table = common_type(d.entries().map(|e| e.value()))
-            .filter(|t| !is_container(t) && !cx.project.is_before_4_4)
+            .filter(|t| !is_container(t) && !cx.project.is_before_4(4))
             .map(|t| format!("Dictionary[String, {t}]"))
             .map(|t| format!(", or if it is a table, declare `{t}`{}", or_fractions(&t)))
             .unwrap_or_default();
