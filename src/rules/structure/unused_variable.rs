@@ -80,15 +80,17 @@ fn is_target(a: &Assignment, node: &SyntaxNode) -> bool {
 }
 
 /// A call that may do something, or `await`: removing the variable must keep it. `Vector2(1, 2)`
-/// only builds a value.
+/// only builds a value, and what a lambda calls runs later, or never.
 fn has_call(value: &SyntaxNode) -> bool {
-    value.descendants().any(|n| match n.kind() {
-        SyntaxKind::AWAIT_EXPR => true,
-        _ => gdsyntax::ast::CallExpr::cast(n).is_some_and(|c| {
-            let builds = called_name(&c).is_some_and(|name| VALUES.contains(&name.as_str()));
-            !builds
-        }),
-    })
+    match value.kind() {
+        SyntaxKind::LAMBDA => return false,
+        SyntaxKind::AWAIT_EXPR => return true,
+        _ => {}
+    }
+    let builds = |name: String| VALUES.contains(&name.as_str());
+    gdsyntax::ast::CallExpr::cast(value.clone())
+        .is_some_and(|c| !called_name(&c).is_some_and(builds))
+        || value.children().any(|child| has_call(&child))
 }
 
 /// `@warning_ignore("unused_variable")` on the statement, the function, or from there on.
@@ -166,6 +168,13 @@ func g():
 \tvar x = 1
 ";
         assert_marked(&RULE, source);
+    }
+
+    /// The call is in the lambda, which nothing runs.
+    #[test]
+    fn a_lambda_is_not_a_call() {
+        let source = "func f():\n\tvar x = func(): return boom()\n";
+        assert!(messages(&RULE, source)[0].ends_with("remove it"));
     }
 
     #[test]
