@@ -1418,7 +1418,7 @@ func fight() -> FightResult:
 
 A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
-Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)` or `p.has("x")`, and in functions named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`. So is a lambda that compares two elements, as for `sort_custom`: type the list first. So is an override whose parent types the parameter: change the parent.
+Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)`, and in functions named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`. So is a lambda that compares two elements, as for `sort_custom`: type the list first. So is an override whose parent types the parameter: change the parent. So is a parameter that the function also uses whole, as in `save(p)`, `p.has("x")` or `p.duplicate()`: other code needs the dictionary.
 
 ```gdscript
 # Bad

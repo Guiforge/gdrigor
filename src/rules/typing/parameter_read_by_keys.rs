@@ -9,8 +9,8 @@ use super::{
     enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
 };
 use crate::context::{
-    Context, call_with_argument, enclosing_function, is_call_to, is_name, is_only_written,
-    receiver, string_value,
+    Context, call_with_argument, called_name, enclosing_function, is_call_to, is_name,
+    is_only_written, receiver, string_value,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -101,15 +101,41 @@ fn is_type_inherited(cx: &Context, p: &Param) -> bool {
         .is_some_and(Option::is_some)
 }
 
-/// Most of these keys may be missing: `d.get("a", 0)` or `d.has("a")`. This is data from a file or a
-/// plugin, and a class always has its fields.
+/// Methods that a small class does not have.
+const DICTIONARY_METHODS: &[&str] = &[
+    "duplicate",
+    "erase",
+    "find_key",
+    "has",
+    "has_all",
+    "is_empty",
+    "keys",
+    "merge",
+    "merged",
+    "size",
+    "values",
+];
+
+/// `save(d)` or `d.duplicate()`: other code needs the dictionary itself.
+fn is_used_whole(function: &SyntaxNode, name: &str) -> bool {
+    let is_ours = |e: Expr| is_name(&e, name);
+    let mut calls = function.descendants().filter_map(CallExpr::cast);
+    calls.any(|call| {
+        let is_log = called_name(&call).is_some_and(|n| n.starts_with("print"));
+        !is_log && call.arguments().any(is_ours)
+            || is_call_to(&call, DICTIONARY_METHODS) && receiver(&call).is_some_and(is_ours)
+    })
+}
+
+/// Most of these keys may be missing: `d.get("a", 0)`. This is data from a file or a plugin, and a
+/// class always has its fields.
 fn are_optional(function: &SyntaxNode, name: &str, keys: &[String]) -> bool {
     let optional: Vec<String> = function
         .descendants()
         .filter_map(CallExpr::cast)
         .filter(|call| {
-            let has_default = call.arguments().count() == 2;
-            (is_call_to(call, &["has"]) || has_default && is_call_to(call, &["get"]))
+            is_call_to(call, &["get"])
+                && call.arguments().count() == 2
                 && receiver(call).is_some_and(|r| is_name(&r, name))
         })
         .filter_map(|call| string_value(call.arguments().next()?))
@@ -144,6 +170,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if is_comparator(&function)
             || is_foreign_callback(cx, &function)
             || is_type_inherited(cx, &p)
+            || is_used_whole(&function, name)
             || are_optional(&function, name, &keys)
         {
             continue;

@@ -15,6 +15,22 @@ func single_key(r) -> void:
 	print(r["a"], r["a"], r[i])
 
 
+# Other code needs a dictionary.
+func passed_on(r: Dictionary) -> void:
+	print(r.a, r.b)
+	save(r)
+
+
+func copied(r: Dictionary) -> void:
+	var copy := r.duplicate()
+	print(r.a, r.b, copy)
+
+
+func partly_passed_on(r: Dictionary) -> void: # reported
+	save(r.a, r.b)
+	print(r)
+
+
 func typed_table(r: Dictionary[String, int]) -> void:
 	print(r["a"], r["b"])
 
