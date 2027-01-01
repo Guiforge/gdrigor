@@ -52,13 +52,26 @@ pub const ENUM_MEMBER: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
     let serves_loaded_code = LazyCell::new(|| unused_script::serves_loaded_code(cx));
+    // Once for all: a file may hold thousands of unused values.
+    let used_values = LazyCell::new(|| -> Vec<&Declaration> {
+        let values = cx
+            .declarations()
+            .iter()
+            .filter(|o| o.kind == Kind::EnumMember);
+        values
+            .filter(|o| {
+                let mentions = cx.project.mentions(&o.name);
+                mentions.by_game() || mentions.by_tests()
+            })
+            .collect()
+    });
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
         // `unused-script` already reports a dead script, whatever its `class_name`.
         let silent = match kind {
             Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
             Kind::Signal => cx.is_warning_ignored("unused_signal", d.offset),
-            Kind::EnumMember => is_a_number(cx, d),
+            Kind::EnumMember => is_a_number(cx, d, &used_values),
             _ => false,
         };
         if !mentions.by_tests() && !silent {
@@ -78,15 +91,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
 /// The value serves without its name: it holds a place before values in use, as in the enum of a
 /// menu, or a function takes any value of the enum, such as the index of a button. Or every value
 /// is written, as in a file format: the enum documents numbers chosen elsewhere.
-fn is_a_number(cx: &Context, d: &Declaration) -> bool {
+fn is_a_number(cx: &Context, d: &Declaration, used_values: &[&Declaration]) -> bool {
     let Some(name) = &d.parent else { return false };
     let holds_a_place = || {
-        let mut following = cx.declarations().iter().filter(|o| o.offset > d.offset);
-        renumbers(cx, d)
-            && following.any(|o| {
-                let mentions = cx.project.mentions(&o.name);
-                o.parent == d.parent && (mentions.by_game() || mentions.by_tests())
-            })
+        let mut following = used_values.iter().filter(|o| o.offset > d.offset);
+        renumbers(cx, d) && following.any(|o| o.parent == d.parent)
     };
     let mut values = cx.declarations().iter().filter(|o| o.parent == d.parent);
     let is_enum = |t: &Option<String>| t.as_ref().is_some_and(|t| is_enum_type(t, name));
