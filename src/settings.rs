@@ -6,6 +6,24 @@ use crate::rules::quality::{file_too_long, functions};
 
 pub const FILE_NAME: &str = "gdrigor.toml";
 
+/// Every key outside of the sections.
+const KEYS: [&str; 12] = [
+    "strict",
+    "disable",
+    "enable",
+    "exclude",
+    "tests",
+    "godot-version",
+    "check-function",
+    "names",
+    "palette",
+    "spacings",
+    "user-root",
+    "min-font-size",
+];
+
+const SECTIONS: [&str; 3] = ["ignore-in", "limits", "banned-words"];
+
 /// The rules that count something, and the most they accept unless `[limits]` says otherwise.
 pub const LIMITS: [(&str, usize); 5] = [
     (functions::TOO_LONG.name, functions::MAX_LINES),
@@ -91,9 +109,7 @@ impl Settings {
         for (line, entry) in entries(text)? {
             let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
             let (key, value) = match entry {
-                Entry::Section(name)
-                    if ["banned-words", "ignore-in", "limits"].contains(&name.as_str()) =>
-                {
+                Entry::Section(name) if SECTIONS.contains(&name.as_str()) => {
                     section = name;
                     continue;
                 }
@@ -139,6 +155,10 @@ impl Settings {
                     .push((key.to_lowercase(), replacement));
                 continue;
             }
+            // So that no key is accepted without being listed, and documented.
+            if !KEYS.contains(&key.as_str()) {
+                return fail(&format!("unknown setting `{key}`"));
+            }
             match (key.as_str(), value) {
                 ("disable", Value::List(l)) => {
                     if let Some(n) = l.iter().find(|n| !is_known(n)) {
@@ -183,13 +203,7 @@ impl Settings {
                     };
                     settings.godot_minor = Some(minor);
                 }
-                (
-                    "disable" | "strict" | "enable" | "exclude" | "tests" | "names"
-                    | "check-function" | "palette" | "spacings" | "user-root" | "min-font-size"
-                    | "godot-version",
-                    _,
-                ) => return fail(&format!("wrong type of value for `{key}`")),
-                _ => return fail(&format!("unknown setting `{key}`")),
+                _ => return fail(&format!("wrong type of value for `{key}`")),
             }
         }
         // A rule that is on by default is only worth naming to bring it back out of its family.
@@ -534,6 +548,50 @@ mod tests {
             ("x/a.gd", "class-name", false),
         ] {
             assert_eq!(settings.ignores(path, rule), ignored, "{path} {rule}");
+        }
+    }
+
+    /// `SETTINGS.md` lists what the program accepts, and its example is read without an error.
+    #[test]
+    fn documented() {
+        const DOC: &str = include_str!("../SETTINGS.md");
+        // The names in the first column of the tables under a heading.
+        let listed = |heading: &str| {
+            let section = DOC.split_once(&format!("\n## {heading}\n")).unwrap().1;
+            let section = section.split("\n## ").next().unwrap();
+            let mut names: Vec<_> = section
+                .lines()
+                .filter_map(|line| line.strip_prefix("| `")?.split_once('`'))
+                .map(|(name, _)| name.trim_matches(['[', ']']))
+                .collect();
+            names.sort_unstable();
+            names
+        };
+        let sorted = |mut names: Vec<&'static str>| {
+            names.sort_unstable();
+            names
+        };
+        assert_eq!(listed("Keys"), sorted([&KEYS[..], &SECTIONS[..]].concat()));
+        assert_eq!(
+            listed("Limits"),
+            sorted(LIMITS.map(|(rule, _)| rule).to_vec())
+        );
+        let families = rules::FAMILIES.iter().map(|&(family, _)| family);
+        assert_eq!(listed("Families"), sorted(families.collect()));
+
+        let example = DOC.split_once("```toml\n").unwrap().1;
+        let example = example.split_once("```").unwrap().0;
+        Settings::read(example).unwrap();
+        let wrote = |start: String| example.lines().any(|line| line.starts_with(&start));
+        for key in KEYS {
+            assert!(wrote(format!("{key} = ")), "{key}");
+        }
+        for section in SECTIONS {
+            assert!(wrote(format!("[{section}]")), "{section}");
+        }
+        for (rule, default) in LIMITS {
+            assert!(wrote(format!("{rule} = ")), "{rule}");
+            assert!(DOC.contains(&format!("| `{rule}` | {default} |")), "{rule}");
         }
     }
 

@@ -8,7 +8,7 @@
 
 [![CI](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Guiforge/gdrigor?color=d9622b)](https://github.com/Guiforge/gdrigor/releases) ![Godot 4](https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white) ![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-2f5d8a)
 
-[Against AI slop](#against-ai-slop) · [Install](#install) · [Rules](RULES.md) · [Settings](#settings) · [Contribute](CONTRIBUTING.md)
+[Against AI slop](#against-ai-slop) · [Install](#install) · [Rules](RULES.md) · [Settings](SETTINGS.md) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -47,7 +47,7 @@ AI writes GDScript that looks right, runs, and leaves a mess. I know: this linte
 | --- | --- |
 | Helpers written, then forgotten | [`unused-function`](RULES.md#unused-function), [`unused-script`](RULES.md#unused-script), [`unused-constant`](RULES.md#unused-constant) |
 | Names that do not exist | [`missing-node-path`](RULES.md#missing-node-path), [`missing-signal-method`](RULES.md#missing-signal-method), [`missing-res-path`](RULES.md#missing-res-path) |
-| Tests that prove nothing | [`test-without-check`](RULES.md#test-without-check), [`always-true-check`](RULES.md#always-true-check), [`test-never-run`](RULES.md#test-never-run) (once [`check-function`](RULES.md#conventions) is set) |
+| Tests that prove nothing | [`test-without-check`](RULES.md#test-without-check), [`always-true-check`](RULES.md#always-true-check), [`test-never-run`](RULES.md#test-never-run) (once [`check-function`](SETTINGS.md#keys) is set) |
 | Dictionaries where a type should be | [`untyped-dictionary`](RULES.md#untyped-dictionary) (strict), [`dictionary-as-object`](RULES.md#dictionary-as-object) (optional) |
 | Old code kept in comments, functions that never end | [`commented-out-code`](RULES.md#commented-out-code), [`function-too-long`](RULES.md#function-too-long) (strict) |
 
@@ -130,13 +130,18 @@ var empty := items.size() == 0 # gdrigor: ignore=size-zero (shown in the tutoria
 None are needed. To change something, write a `gdrigor.toml` next to `project.godot`:
 
 ```toml
-strict = true               # also typing, naming, style and size, off by default
-disable = ["nested-ternary"]  # wins over the rest
-enable = ["global-random"]  # one of the fourteen optional rules, or one strict rule alone
-exclude = ["addons"]        # read, but never judged
+strict = true                  # also typing, naming, style and size, off by default
+disable = ["naming"]           # rules or whole families
+enable = ["global-random"]     # one of the fourteen optional rules, or a strict one alone
+
+[ignore-in]
+"levels/*" = ["function-too-long"]
+
+[limits]
+file-too-long = 1500
 ```
 
-Ten rules wait for a setting of their own, such as your palette or your banned words: see [RULES.md](RULES.md#conventions).
+[SETTINGS.md](SETTINGS.md) has them all, and `gdrigor --show-settings` says which rules run, and why.
 
 ## Compared with other linters
 
@@ -180,6 +185,7 @@ src/
 ├── index.rs         one walk over each script, shared by all rules
 ├── context.rs       what a rule receives
 ├── settings.rs      gdrigor.toml
+├── show_settings.rs --show-settings
 ├── suppression.rs   the ignore comments
 ├── fix.rs           --fix
 ├── explain.rs       --explain

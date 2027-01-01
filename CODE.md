@@ -14,7 +14,8 @@ For humans and AI agents alike. Short on purpose: read all of it once.
 | File | Job |
 | --- | --- |
 | `main.rs` | command line, reading files, threads, output |
-| `settings.rs` | `gdrigor.toml` |
+| `settings.rs` | `gdrigor.toml`, described in `SETTINGS.md` |
+| `show_settings.rs` | `--show-settings` |
 | `index.rs` | one walk over a syntax tree, so that no rule has to walk it again |
 | `project.rs` | what every script declares and mentions |
 | `scene.rs` | what the rules need from each scene, and node paths across scenes |
