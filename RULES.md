@@ -94,6 +94,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [objects-from-file](#objects-from-file) | reading data in a way that can run code |
 | [load-user-resource](#load-user-resource) | `load` on a `user://` file |
 | [expression-from-data](#expression-from-data) | a received text run as code |
+| [archive-path-traversal](#archive-path-traversal) | a file from a zip that can be written outside its folder |
 | [unchecked-file-open](#unchecked-file-open) | a file used without checking that it opened |
 | [await-killable-tween](#await-killable-tween) | waiting for a tween that can be killed |
 | [tween-without-kill](#tween-without-kill) | a tween restarted without killing the old one |
@@ -930,6 +931,23 @@ func f(message):
 func f(message):
 	var e := Expression.new()
 	e.parse("health * 2", ["health"])
+```
+
+### archive-path-traversal
+
+*Not in tests.* A zip can hold a file named `../../save.dat`, and `FileAccess.open` follows the `..`: the file lands outside the folder you chose. Skip such names. No alert in a file that writes `".."` or calls `simplify_path`, when the function gives the name to a function of the project, or for `name.get_file()`.
+
+```gdscript
+# Bad
+func f(zip: ZIPReader):
+	for file in zip.get_files():
+		FileAccess.open("user://mods/" + file, FileAccess.WRITE)
+# Good
+func f(zip: ZIPReader):
+	for file in zip.get_files():
+		if ".." in file:
+			continue
+		FileAccess.open("user://mods/" + file, FileAccess.WRITE)
 ```
 
 ### unchecked-file-open

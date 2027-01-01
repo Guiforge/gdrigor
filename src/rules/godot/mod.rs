@@ -10,6 +10,7 @@ use crate::context::{Context, code, enclosing_function, is_call_to, receiver_cod
 use crate::project::Kind;
 
 mod allocation_in_draw;
+mod archive_path_traversal;
 mod assert_with_side_effect;
 mod await_emitted_signal;
 pub mod await_in_live_iteration;
@@ -42,6 +43,7 @@ pub const RULES: &[Rule] = &[
     objects_from_file::RULE,
     load_user_resource::RULE,
     expression_from_data::RULE,
+    archive_path_traversal::RULE,
     unchecked_file_open::RULE,
     await_killable_tween::RULE,
     tween_without_kill::RULE,
