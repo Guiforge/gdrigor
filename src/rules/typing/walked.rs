@@ -41,7 +41,9 @@ pub fn walked_parameters(index: &Index) -> HashSet<(String, usize)> {
             .filter_map(|call| Some((called_name(&call)?, call)))
             .flat_map(|(name, call)| {
                 let arguments = call.arguments().enumerate();
-                let arguments = arguments.filter(|(i, _)| walked.contains(&(name.clone(), *i)));
+                let arguments = arguments
+                    .filter(|(_, a)| matches!(a, Expr::Name(_)))
+                    .filter(|(i, _)| walked.contains(&(name.clone(), *i)));
                 arguments
                     .filter_map(|(_, a)| parameter(a.syntax()))
                     .collect::<Vec<_>>()
@@ -62,16 +64,16 @@ fn walked_value(f: &ForStmt) -> Option<Expr> {
 
 /// The function around this name, or around the parameter itself, and the position of the parameter.
 fn parameter(node: &SyntaxNode) -> Option<(String, usize)> {
-    let function = enclosing_named_function(node)?;
     let name = match Param::cast(node.clone()) {
-        Some(p) => p.name()?.text().to_string(),
-        None => code(node),
+        Some(p) => p.name()?,
+        None => NameRef::cast(node.clone())?.name()?,
     };
+    let function = enclosing_named_function(node)?;
     let position = function
         .params()
         .iter()
         .flat_map(ParamList::params)
-        .position(|p| p.name().is_some_and(|token| token.text() == name))?;
+        .position(|p| p.name().is_some_and(|token| token.text() == name.text()))?;
     Some((function.name()?.text().to_string(), position))
 }
 
