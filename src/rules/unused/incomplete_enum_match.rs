@@ -2,10 +2,11 @@
 
 use std::collections::HashSet;
 
-use gdsyntax::ast::{AstNode, Expr, MatchStmt, Stmt};
+use gdsyntax::ast::{AstNode, Expr, MatchStmt, ReturnStmt, Stmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, start};
+use super::is_count;
+use crate::context::{Context, enclosing_function, start};
 use crate::project::{Kind, Script};
 use crate::rules::{Finding, Rule};
 
@@ -26,15 +27,24 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(script) = declaring_script(cx, class.as_deref(), &name) else {
             continue;
         };
-        let missing: Vec<&str> = script
-            .declarations
-            .iter()
-            .filter(|d| d.kind == Kind::EnumMember && d.parent.as_deref() == Some(&name))
+        let members = || {
+            let declarations = script.declarations.iter();
+            declarations
+                .filter(|d| d.kind == Kind::EnumMember && d.parent.as_deref() == Some(&name))
+        };
+        // `enum { A, B, FIRST = A }`: another name for `A`.
+        let is_alias = |value: &str| {
+            let last = value.rsplit(' ').next();
+            members().any(|m| Some(m.name.as_str()) == last)
+        };
+        let missing: Vec<&str> = members()
+            .filter(|d| !d.value.as_deref().is_some_and(is_alias))
             .map(|d| d.name.as_str())
-            // `enum { A, B, MAX }`: the last one counts the others.
-            .filter(|member| !covered.contains(*member) && !["MAX", "COUNT"].contains(member))
+            .filter(|member| !covered.contains(*member) && !is_count(member))
             .collect();
-        if !missing.is_empty() {
+        // A `match` that returns nothing and handles few values may only care about these.
+        let forgotten = missing.len() < covered.len() || returns_value(statement.syntax());
+        if !missing.is_empty() && forgotten {
             findings.push(Finding {
                 offset: start(statement.syntax()),
                 message: format!(
@@ -44,6 +54,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             });
         }
     }
+}
+
+fn returns_value(statement: &SyntaxNode) -> bool {
+    let function = enclosing_function(statement);
+    let returns = statement.descendants().filter_map(ReturnStmt::cast);
+    returns
+        .filter(|r| r.value().is_some())
+        .any(|r| enclosing_function(r.syntax()) == function)
 }
 
 /// Nothing runs after the `match` before the function ends. In a loop, the next turn does.
@@ -142,16 +160,19 @@ mod tests {
     #[test]
     fn reports() {
         let map = "class_name Map\nenum Place { HERE, THERE, ELSEWHERE }\n";
-        let source = "func f(x):\n\tif x:\n\t\tmatch x:\n\t\t\tMap.Place.HERE:\n\t\t\t\tpass\n\telse:\n\t\tmatch x:\n\t\t\tPlace.HERE, Place.THERE when x:\n\t\t\t\tpass\n";
+        let source = "func f(x):\n\tif x:\n\t\tmatch x:\n\t\t\tMap.Place.HERE:\n\t\t\t\treturn 1\n\telse:\n\t\tmatch x:\n\t\t\tPlace.HERE, Place.THERE when x:\n\t\t\t\tpass\n";
         assert_eq!(
             project_findings(&RULE, &[("map.gd", map), ("source.gd", source)]),
             [3, 7].map(|l| ("source.gd".to_string(), l))
         );
+        // Most values are handled: one was probably forgotten.
+        let source = "enum E { A, B, C }\nfunc f(x):\n\tmatch x:\n\t\tE.A, E.B:\n\t\t\tpass\n";
+        assert_eq!(findings(&RULE, source), [3]);
     }
 
     #[test]
     fn stays_quiet() {
-        let head = "enum E { A, B }\nfunc f(x):\n";
+        let head = "enum E { A, B }\nfunc f(x):\n\tif not x:\n\t\treturn 0\n";
         for body in [
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\t\tE.B:\n\t\t\tpass\n",
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\t\t_:\n\t\t\tpass\n",
@@ -164,13 +185,20 @@ mod tests {
             let source = format!("{head}{body}");
             assert_eq!(findings(&RULE, &source), [0; 0], "{body}");
         }
-        let counted = "enum E { A, MAX }\nfunc f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\tpass\n";
-        assert_eq!(findings(&RULE, counted), [0; 0]);
+        for other in ["MAX", "E_COUNT", "FIRST = A", "FIRST = E.A"] {
+            let source = format!(
+                "enum E {{ A, {other} }}\nfunc f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n"
+            );
+            assert_eq!(findings(&RULE, &source), [0; 0], "{source}");
+        }
+        // Returns nothing, and only cares about one value.
+        let picky = "enum E { A, B }\nfunc f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn\n";
+        assert_eq!(findings(&RULE, picky), [0; 0]);
         // Two inner classes of the same script.
-        let inner = "class X:\n\tenum E { A, B }\nclass Y:\n\tenum E { C, D }\nfunc f(x):\n\tmatch x:\n\t\tX.E.A, X.E.B:\n\t\t\tpass\n";
+        let inner = "class X:\n\tenum E { A, B }\nclass Y:\n\tenum E { C, D }\nfunc f(x):\n\tmatch x:\n\t\tX.E.A, X.E.B:\n\t\t\treturn 1\n";
         assert_eq!(findings(&RULE, inner), [0; 0]);
         // Two enums of this name elsewhere: no telling which one is meant.
-        let source = "func f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\tpass\n";
+        let source = "func f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n";
         let e = "enum E { A, B }\n";
         let files = [("a.gd", e), ("b.gd", e), ("c.gd", source)];
         assert_eq!(project_findings(&RULE, &files), []);

@@ -1754,7 +1754,9 @@ var current := LIMIT
 
 ### incomplete-enum-match
 
-A `match` on an enum forgets some values and has no `_:` branch. For those values nothing happens, and Godot does not say so. This often follows the addition of a value to the enum.
+A `match` on an enum forgets some values and has no `_:` branch. For those values nothing happens, or the function returns `null`, and Godot does not say so. This often follows the addition of a value to the enum.
+
+A `match` that returns nothing is only reported when it handles more values than it forgets: one that handles few may not care about the others.
 
 The rule stays silent if code follows the `match`, if it is in a loop, or if gdrigor cannot tell which enum is meant.
 
@@ -1765,16 +1767,16 @@ enum Place { PORT, FOREST }
 func describe(place: Place):
 	match place:
 		Place.PORT:
-			print("port")
+			return "port"
 # Good
 enum Place { PORT, FOREST }
 
 func describe(place: Place):
 	match place:
 		Place.PORT:
-			print("port")
+			return "port"
 		_:
-			print("elsewhere")
+			return "elsewhere"
 ```
 
 ### unknown-input-action
