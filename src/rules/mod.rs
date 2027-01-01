@@ -168,6 +168,7 @@ pub const STRICT: &[&str] = &[
     "load-in-process",
     "allocation-in-draw",
     "regex-in-loop",
+    "call-by-literal-name",
     "string-signal-connect",
     "fragile-node-path",
     "misplaced-doc-comment",
