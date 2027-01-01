@@ -1,6 +1,6 @@
 //! `gdrigor [FOLDER] [--strict] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]
 //! [--format text|github|json]`: always the whole
-//! project. `--explain RULE` only prints what a rule is about.
+//! project. `--explain RULE` only prints what a rule is about, `--show-settings` what would run.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -28,6 +28,7 @@ mod project;
 mod rules;
 mod scene;
 mod settings;
+mod show_settings;
 mod suppression;
 #[cfg(test)]
 mod testing;
@@ -39,7 +40,7 @@ use project::{Project, Script, Unread};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,family] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,family] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --show-settings | --version | --help";
 
 struct Report {
     files: usize,
@@ -91,6 +92,7 @@ struct Cli {
     active: Vec<&'static Rule>,
     add_ignores: bool,
     fix: bool,
+    show_settings: bool,
     format: Format,
 }
 
@@ -145,6 +147,11 @@ fn lint() -> ExitCode {
             return ExitCode::from(2);
         }
     };
+    if cli.show_settings {
+        let text = show_settings::show(&cli.folder, &cli.settings);
+        let _ = std::io::stdout().lock().write_all(text.as_bytes());
+        return ExitCode::SUCCESS;
+    }
     let mut sources = Sources::read(&cli.folder, cli.settings);
     let mut report = run(&cli.folder, &sources, &cli.active);
     let mut refusals = Vec::new();
@@ -227,6 +234,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut strict = false;
     let mut add_ignores = None;
     let mut fix = false;
+    let mut show_settings = false;
     let mut format = Format::default();
     while let Some(arg) = args.next() {
         if arg == "--disable" {
@@ -239,6 +247,8 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
             format = name
                 .and_then(|name| Format::parse(&name))
                 .ok_or("`--format` takes `text`, `github` or `json`")?;
+        } else if arg == "--show-settings" {
+            show_settings = true;
         } else if arg == "--fix" {
             fix = true;
         } else if arg == "--add-ignores" {
@@ -256,6 +266,9 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     }
     if fix && add_ignores.is_some() {
         return Err("`--fix` and `--add-ignores` go one at a time".to_string());
+    }
+    if show_settings && (fix || add_ignores.is_some()) {
+        return Err("`--show-settings` changes nothing: run it alone".to_string());
     }
     let folder = folder.unwrap_or_else(|| PathBuf::from("."));
     if !folder.is_dir() {
@@ -297,6 +310,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         active,
         add_ignores: add_ignores.is_some(),
         fix,
+        show_settings,
         format,
     })
 }
@@ -705,6 +719,7 @@ mod tests {
             &[root, "other"],
             &[root, "--fix", "--add-ignores"],
             &[root, "--format"],
+            &[root, "--show-settings", "--fix"],
             &[root, "--format", "xml"],
         ] {
             assert!(parse_arguments(args).is_err(), "{args:?}");
