@@ -110,12 +110,7 @@ Ten rules wait for a setting of their own, such as your palette or your banned w
 
 ## Roadmap
 
-1. Fewer false alarms, before anything else.
-2. Then knowing Godot's own types: nodes, methods, signals.
-3. Then nodes or objects that may be gone after an `await`.
-4. Later, and only if people ask: editor support.
-
-Not planned: a formatter, a cache.
+Fewer false alarms first, then rules that check scenes against scripts, such as a signal connected to a missing method. The [roadmap](ROADMAP.md) says what comes next, and what will not.
 
 ## How it is built
 
