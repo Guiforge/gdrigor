@@ -5,7 +5,7 @@ use gdsyntax::ast::{Annotation, AstNode, Signal};
 
 use super::{is_script_class, unused_by_game};
 use crate::context::{Context, code, start};
-use crate::project::Kind;
+use crate::project::{Declaration, Kind};
 use crate::rules::{Finding, Rule};
 
 pub const FUNCTION: Rule = Rule {
@@ -60,12 +60,29 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             _ => false,
         };
         if !mentions.by_tests() && !silent {
+            let warning = if renumbers(cx, d) {
+                " (this renumbers the values after it)"
+            } else {
+                ""
+            };
             findings.push(Finding {
                 offset: d.offset,
-                message: format!("{problem}: remove `{}`", d.name),
+                message: format!("{problem}: remove `{}`{warning}", d.name),
             });
         }
     }
+}
+
+/// The next value of the enum is this one plus one, and a saved file may hold that number.
+fn renumbers(cx: &Context, d: &Declaration) -> bool {
+    let mut following = cx
+        .declarations()
+        .iter()
+        .skip_while(|o| o.offset <= d.offset);
+    d.kind == Kind::EnumMember
+        && following
+            .next()
+            .is_some_and(|n| n.kind == d.kind && n.parent == d.parent && n.value.is_none())
 }
 
 /// Under `@warning_ignore("unused_signal")`, or after `@warning_ignore_start("unused_signal")`.
@@ -94,7 +111,7 @@ fn is_warning_ignored(cx: &Context, signal: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -117,10 +134,11 @@ mod tests {
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n\n\
                       func _process(_d):\n\tpass\n\nfunc _init():\n\tpass\n\nfunc _lost():\n\tpass\n";
         assert_eq!(findings(&FUNCTION, source), [10]);
-        assert_eq!(
-            findings(&ENUM_MEMBER, "enum Place { HERE, THERE }\n"),
-            [1, 1]
-        );
+        let places = "enum Place { HERE,\n\tTHERE,\n\tFAR = 9 }\n";
+        assert_eq!(findings(&ENUM_MEMBER, places), [1, 2, 3]);
+        let renumbers = messages(&ENUM_MEMBER, places);
+        let renumbers: Vec<_> = renumbers.iter().map(|m| m.contains("renumbers")).collect();
+        assert_eq!(renumbers, [true, false, false]);
         // In a test file, only what the frameworks call is used.
         let suite = "func test_a():\n\tpass\n\nfunc before_each():\n\tpass\n\nfunc lost():\n\tpass\n\n\
                      class TestMove:\n\tpass\n\nclass Lost:\n\tpass\n";
@@ -162,6 +180,19 @@ mod tests {
             ("b.gd", "var x := A.Place.values()\n"),
         ];
         assert_eq!(project_findings(&ENUM_MEMBER, &files), []);
+
+        // The editor lists every value of an exported enum, and scenes store the number.
+        let places = ("a.gd", "class_name A\nenum Place { HERE, THERE }\n");
+        for exported in [
+            "@export var p: A.Place\n",
+            "@export var p := A.Place.HERE\n",
+            "@export var p: Array[A.Place]\n",
+        ] {
+            let files = [places, ("b.gd", exported)];
+            assert_eq!(project_findings(&ENUM_MEMBER, &files), [], "{exported}");
+        }
+        let counts = "enum Place { MAX, COUNT, SIZE, PLACE_MAX, PLACE_COUNT }\n";
+        assert_eq!(findings(&ENUM_MEMBER, counts), []);
 
         for ignored in [
             "@warning_ignore(\"unused_signal\")\nsignal s\n",

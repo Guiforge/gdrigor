@@ -44,6 +44,13 @@ fn called_by_test_framework(function: &str) -> bool {
     function.starts_with("test_") || HOOKS.contains(&function)
 }
 
+/// `enum { A, B, MAX }`: the last one counts the others.
+fn is_count(member: &str) -> bool {
+    matches!(member, "MAX" | "COUNT" | "SIZE")
+        || member.ends_with("_MAX")
+        || member.ends_with("_COUNT")
+}
+
 /// The `class_name` of this script, not an inner class.
 fn is_script_class(cx: &Context, d: &Declaration) -> bool {
     let name = cx.tree.file().class_name().and_then(|c| c.name());
@@ -82,10 +89,13 @@ fn unused_by_game<'a>(
                 }
             }
             // shortcut: `for k in Place:` is not seen, read bare names if a project relies on it.
-            Kind::EnumMember => d.parent.as_ref().is_some_and(|enumeration| {
-                let mut scripts = project.scripts.iter();
-                scripts.any(|s| s.enumerated.contains(enumeration))
-            }),
+            Kind::EnumMember => {
+                is_count(&d.name)
+                    || d.parent.as_ref().is_some_and(|enumeration| {
+                        let mut scripts = project.scripts.iter();
+                        scripts.any(|s| s.enumerated.contains(enumeration))
+                    })
+            }
             _ => false,
         };
         (!used).then_some((d, mentions))

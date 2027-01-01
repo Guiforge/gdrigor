@@ -6,7 +6,7 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use gdsyntax::ast::{AstNode, Literal, Member, ParamList, Type};
+use gdsyntax::ast::{AstNode, Literal, Member, ParamList, Type, Var, code_tokens};
 use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
@@ -44,6 +44,8 @@ pub struct Declaration {
     pub parameters: Vec<Option<String>>,
     /// Has an `@export...` annotation: the editor and the scenes use it.
     pub exported: bool,
+    /// The written value of an enum member.
+    pub value: Option<String>,
 }
 
 /// How many times a name is mentioned. Its declarations do not count, nor does the inside of the
@@ -83,7 +85,8 @@ pub struct Script {
     pub strings: Vec<String>,
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,
-    /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`.
+    /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, and
+    /// the names written in exported variables: the editor lists every value of an enum.
     pub enumerated: Vec<String>,
     /// Name, count in code, count in strings. Moved into `Project`.
     mentions: Vec<(String, usize, usize)>,
@@ -164,7 +167,31 @@ fn mentions(
 
 /// See `Script::enumerated`.
 fn enumerated(source: &str, index: &Index) -> Vec<String> {
-    let mut names: Vec<String> = ["keys", "values", "size", "find_key"]
+    let exported = nodes::<Var>(index, SyntaxKind::VAR).filter(is_exported);
+    let mut names: Vec<String> = exported
+        .flat_map(|v| {
+            code_tokens(v.syntax())
+                .map(|t| t.text().to_string())
+                .collect::<Vec<_>>()
+        })
+        .chain(called_on(
+            source,
+            index,
+            &["keys", "values", "size", "find_key"],
+        ))
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The last name before each `.method`, for these methods.
+fn called_on<'a>(
+    source: &'a str,
+    index: &'a Index,
+    methods: &'a [&str],
+) -> impl Iterator<Item = String> + 'a {
+    methods
         .iter()
         .filter_map(|method| index.names.get(method))
         .flatten()
@@ -175,10 +202,12 @@ fn enumerated(source: &str, index: &Index) -> Vec<String> {
                 .next()
         })
         .map(str::to_string)
-        .collect();
-    names.sort();
-    names.dedup();
-    names
+}
+
+fn is_exported(v: &Var) -> bool {
+    v.annotations()
+        .filter_map(|a| a.name())
+        .any(|name| name.text().trim_start_matches('@').starts_with("export"))
 }
 
 fn contains(range: TextRange, offset: usize) -> bool {
@@ -213,6 +242,7 @@ impl Members {
             declared_type,
             parameters: Vec::new(),
             exported: false,
+            value: None,
         });
     }
 
@@ -249,10 +279,7 @@ impl Members {
                     let own_range = name.text_range();
                     self.add(&name, Kind::Variable, parent, declared_type, own_range);
                     if let Some(added) = self.declarations.last_mut() {
-                        added.exported = v
-                            .annotations()
-                            .filter_map(|a| a.name())
-                            .any(|name| name.text().trim_start_matches('@').starts_with("export"));
+                        added.exported = is_exported(&v);
                     }
                 }
             }
@@ -262,8 +289,12 @@ impl Members {
                     self.add(name, Kind::Enum, parent, None, name.text_range());
                 }
                 let parent = enum_name.as_ref().map_or(parent, |name| Some(name.text()));
-                for name in e.values().filter_map(|v| v.name()) {
+                for v in e.values() {
+                    let Some(name) = v.name() else { continue };
                     self.add(&name, Kind::EnumMember, parent, None, name.text_range());
+                    if let Some(added) = self.declarations.last_mut() {
+                        added.value = v.value().map(|value| code(value.syntax()));
+                    }
                 }
             }
             Member::Class(c) => {
