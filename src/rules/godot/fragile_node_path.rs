@@ -46,23 +46,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// An autoload stays under the root. Reads `project.godot`, so only ask for a `/root/` path.
 fn is_autoload(cx: &Context, name: &str) -> bool {
-    std::fs::read_to_string(cx.project.root.join("project.godot"))
-        .is_ok_and(|p| declares_autoload(&p, name))
-}
-
-fn declares_autoload(project: &str, name: &str) -> bool {
-    project
-        .lines()
-        .skip_while(|l| l.trim() != "[autoload]")
-        .skip(1)
-        .take_while(|l| !l.starts_with('['))
-        .any(|l| l.split('=').next() == Some(name))
+    cx.project.section("[autoload]").iter().any(|a| a == name)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, run};
+    use std::fs;
 
     #[test]
     fn reports() {
@@ -95,9 +86,15 @@ mod tests {
 
     #[test]
     fn autoloads() {
+        let root = std::env::temp_dir().join(format!("gdrigor-autoload-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
         let project = "[application]\nGame=1\n\n[autoload]\n\nSounds=\"*res://sounds.gd\"\n\n[display]\nX=1\n";
-        assert!(declares_autoload(project, "Sounds"));
-        assert!(!declares_autoload(project, "Game"));
-        assert!(!declares_autoload(project, "X"));
+        fs::write(root.join("project.godot"), project).unwrap();
+        let source =
+            "func f():\n\t$\"/root/Sounds/A\".g()\n\t$\"/root/Game\".g()\n\t$\"/root/X\".g()\n";
+        let (found, _) = run(&[&RULE], &[("a.gd", source)], &root);
+        let lines: Vec<_> = found.iter().map(|d| d.line).collect();
+        assert_eq!(lines, [3, 4]);
+        fs::remove_dir_all(&root).unwrap();
     }
 }

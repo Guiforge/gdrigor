@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
-use super::descendants_of;
+use super::{descendants_of, is_load};
 use crate::context::{
     Context, code, enclosing_function, is_call_to, receiver_code, start, string_value, strip_parens,
 };
@@ -83,13 +83,7 @@ fn is_loaded_resource(value: Expr) -> bool {
     }
     let path = match &e {
         Expr::Preload(p) => p.path().and_then(string_value),
-        Expr::Call(a)
-            if is_call_to(a, &["load"])
-                && (matches!(a.callee(), Some(Expr::Name(_)))
-                    || receiver_code(a).as_deref() == Some("ResourceLoader")) =>
-        {
-            a.arguments().next().and_then(string_value)
-        }
+        Expr::Call(c) if is_load(c) => c.arguments().next().and_then(string_value),
         _ => return false,
     };
     !path.is_some_and(|c| [".gd", ".tscn", ".scn"].iter().any(|x| c.ends_with(x)))

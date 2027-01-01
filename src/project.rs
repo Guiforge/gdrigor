@@ -2,6 +2,7 @@
 //! so only this plain data travels.
 
 use std::collections::{HashMap, HashSet};
+use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
@@ -338,6 +339,18 @@ impl Project {
             .binary_search_by(|s| s.path.as_str().cmp(path))
             .ok()?;
         self.scripts.get(index)
+    }
+
+    /// The names set in a section of `project.godot`, such as `[input]`. Reads the file.
+    pub fn section(&self, header: &str) -> Vec<String> {
+        let text = fs::read_to_string(self.root.join("project.godot")).unwrap_or_default();
+        text.lines()
+            .skip_while(|l| l.trim() != header)
+            .skip(1)
+            .take_while(|l| !l.starts_with('['))
+            .filter_map(|l| l.split_once('='))
+            .map(|(name, _)| name.trim().trim_matches('"').to_string())
+            .collect()
     }
 
     /// Zero everywhere for a name that scripts never write.

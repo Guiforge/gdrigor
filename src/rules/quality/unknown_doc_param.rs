@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func, ParamList, Signal};
 
-use crate::context::{Context, start};
+use crate::context::{Context, func_offset, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -15,10 +15,7 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let lines: Vec<&str> = cx.tree.source().lines().map(str::trim).collect();
     for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        // Report on the `func` line: a suppression cannot target a documentation line.
-        let offset = f
-            .func_token()
-            .map_or_else(|| start(f.syntax()), |t| t.text_range().start().into());
+        let offset = func_offset(f.syntax());
         let first_line = cx.tree.position(start(f.syntax())).line;
         judge(&lines, first_line, f.params().as_ref(), offset, findings);
     }

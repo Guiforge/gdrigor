@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::IfStmt;
 
-use crate::context::{Context, code, start};
+use crate::context::{Context, code, may_change, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -21,11 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let mut tested: Vec<String> = Vec::new();
         for condition in conditions {
             let node = condition.syntax();
-            // A call (`f.get_8()`, a random draw) can answer differently the next time.
-            let may_change = node
-                .descendants()
-                .any(|n| matches!(n.kind(), SyntaxKind::CALL | SyntaxKind::AWAIT_EXPR));
-            if may_change {
+            if may_change(node) {
                 continue;
             }
             let text = code(node);

@@ -1,10 +1,10 @@
 //! Rules about Godot practices.
 
-use gdsyntax::ast::{Assignment, AstNode, Func, IfStmt};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Func, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
-use crate::context::{code, enclosing_function};
+use crate::context::{code, enclosing_function, is_call_to, receiver_code};
 
 mod allocation_in_draw;
 mod assert_with_side_effect;
@@ -75,6 +75,16 @@ fn direct_children<N: AstNode>(node: &SyntaxNode) -> impl Iterator<Item = N> {
     node.descendants()
         .filter(move |n| enclosing_function(n).is_none_or(|c| c.kind() != SyntaxKind::LAMBDA))
         .filter_map(N::cast)
+}
+
+fn runs_every_frame(f: &Func) -> bool {
+    f.name()
+        .is_some_and(|n| matches!(n.text(), "_process" | "_physics_process" | "_draw"))
+}
+
+/// `load(...)` or `ResourceLoader.load(...)`: a `load` method of another object is not it.
+fn is_load(call: &CallExpr) -> bool {
+    is_call_to(call, &["load"]) && receiver_code(call).is_none_or(|r| r == "ResourceLoader")
 }
 
 /// Inside an `if` that saw the value missing, so it is only built once.

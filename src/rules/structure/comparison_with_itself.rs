@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp};
 
-use crate::context::{Context, same_code, start};
+use crate::context::{Context, may_change, same_code, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -24,12 +24,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let (Some(left), Some(right)) = (comparison.lhs(), comparison.rhs()) else {
             continue;
         };
-        // Two identical calls can return two different values.
-        let may_change = left
-            .syntax()
-            .descendants()
-            .any(|n| matches!(n.kind(), SyntaxKind::CALL | SyntaxKind::AWAIT_EXPR));
-        if !may_change && same_code(left.syntax(), right.syntax()) {
+        if !may_change(left.syntax()) && same_code(left.syntax(), right.syntax()) {
             findings.push(Finding {
                 offset: start(comparison.syntax()),
                 message: "value compared with itself: fix one side (to test for `NAN`, write `is_nan(x)`)".to_string(),

@@ -7,7 +7,7 @@ use gdsyntax::ast::{AstNode, MatchStmt, code_range};
 use gdsyntax::rowan::TextSize;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, enclosing_function, start};
+use crate::context::{Context, enclosing_function, func_offset, start};
 use crate::rules::{Finding, Rule};
 use crate::suppression::is_ignore_line;
 
@@ -36,13 +36,9 @@ fn functions(cx: &Context) -> impl Iterator<Item = (SyntaxNode, usize)> {
     [SyntaxKind::FUNC, SyntaxKind::LAMBDA]
         .into_iter()
         .flat_map(|kind| cx.nodes::<AnyNode>(kind))
-        .filter_map(|AnyNode(node)| {
-            let keyword = node
-                .children_with_tokens()
-                .filter_map(gdsyntax::SyntaxElement::into_token)
-                .find(|t| t.kind() == SyntaxKind::FUNC_KW)?;
-            let offset = keyword.text_range().start().into();
-            Some((node, offset))
+        .map(|AnyNode(node)| {
+            let offset = func_offset(&node);
+            (node, offset)
         })
 }
 

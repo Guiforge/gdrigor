@@ -2,7 +2,7 @@
 
 use gdsyntax::ast::{self, AstNode, BinaryOp, CallExpr, Expr};
 use gdsyntax::literal::LiteralValue;
-use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
+use gdsyntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 use crate::index::Index;
 use crate::project::{Declaration, Project};
@@ -220,6 +220,21 @@ pub fn is_compared(literal: &SyntaxNode) -> bool {
         }
     }
     false
+}
+
+/// Evaluating this code twice can give two answers: a random draw, `f.get_8()`, a signal.
+pub fn may_change(node: &SyntaxNode) -> bool {
+    node.descendants()
+        .any(|n| matches!(n.kind(), SyntaxKind::CALL | SyntaxKind::AWAIT_EXPR))
+}
+
+/// Where to report a function: on its `func` line, below the annotations, an ignore comment fits.
+pub fn func_offset(function: &SyntaxNode) -> usize {
+    function
+        .children_with_tokens()
+        .filter_map(SyntaxElement::into_token)
+        .find(|t| t.kind() == SyntaxKind::FUNC_KW)
+        .map_or_else(|| start(function), |t| t.text_range().start().into())
 }
 
 /// The offset of the first code token: the node itself may start with blanks.

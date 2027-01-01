@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{direct_children, under_null_guard};
+use super::{direct_children, runs_every_frame, under_null_guard};
 use crate::context::{Context, is_call_to, receiver_code};
 use crate::rules::{Finding, Rule, report};
 
@@ -14,12 +14,7 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        if f.name()
-            .is_none_or(|n| !matches!(n.text(), "_process" | "_physics_process" | "_draw"))
-        {
-            continue;
-        }
+    for f in cx.nodes::<Func>(SyntaxKind::FUNC).filter(runs_every_frame) {
         for call in direct_children::<CallExpr>(f.syntax()) {
             if !is_call_to(&call, &["new"]) {
                 continue;

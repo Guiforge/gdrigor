@@ -1,7 +1,5 @@
 //! An input action that `project.godot` does not know: Godot only says so at run time.
 
-use std::fs;
-
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::CallExpr;
 
@@ -46,7 +44,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let Some(action) = string_value(argument) else {
                 continue;
             };
-            let declared = declared.get_or_insert_with(|| declared_actions(cx));
+            let declared = declared.get_or_insert_with(|| cx.project.section("[input]"));
             let added = |a: &String| *a == action || a == "*";
             if action.starts_with("ui_")
                 || declared.contains(&action)
@@ -69,19 +67,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// The names in the `[input]` section of `project.godot`.
-fn declared_actions(cx: &Context) -> Vec<String> {
-    let project = fs::read_to_string(cx.project.root.join("project.godot")).unwrap_or_default();
-    project
-        .lines()
-        .skip_while(|l| l.trim() != "[input]")
-        .skip(1)
-        .take_while(|l| !l.starts_with('['))
-        .filter_map(|l| l.split_once("={"))
-        .map(|(name, _)| name.trim().trim_matches('"').to_string())
-        .collect()
-}
-
 /// The names given to `InputMap.add_action`, `*` for a computed one.
 pub fn added_actions(index: &Index) -> Vec<String> {
     if !index.names.contains_key("add_action") {
@@ -102,6 +87,7 @@ pub fn added_actions(index: &Index) -> Vec<String> {
 mod tests {
     use super::*;
     use crate::testing::run;
+    use std::fs;
 
     #[test]
     fn reports() {

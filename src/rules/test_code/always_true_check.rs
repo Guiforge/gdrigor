@@ -1,11 +1,10 @@
 //! A check that cannot fail checks nothing.
 
-use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
 use super::checks;
-use crate::context::{Context, same_code, start, strip_parens};
+use crate::context::{Context, may_change, same_code, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -23,12 +22,8 @@ fn is_always_true(condition: &Expr) -> bool {
                 Some(BinaryOp::Equal | BinaryOp::LessEqual | BinaryOp::GreaterEqual)
             );
             // Two identical calls can return two things: `f(1) == f(1)` tests repeatability.
-            let has_call = b
-                .syntax()
-                .descendants()
-                .any(|n| n.kind() == SyntaxKind::CALL);
             accepts_equal
-                && !has_call
+                && !may_change(b.syntax())
                 && matches!((b.lhs(), b.rhs()), (Some(left), Some(right))
                     if same_code(left.syntax(), right.syntax()))
         }

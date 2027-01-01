@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func};
 
-use crate::context::{Context, start};
+use crate::context::{Context, func_offset};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -19,11 +19,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let count = function.params().map_or(0, |p| p.params().count());
         if count > MAXIMUM {
             findings.push(Finding {
-                // The `func` line, below the annotations, so that an ignore comment fits there.
-                offset: function.func_token().map_or_else(
-                    || start(function.syntax()),
-                    |token| token.text_range().start().into(),
-                ),
+                offset: func_offset(function.syntax()),
                 message: format!(
                     "{count} parameters (at most {MAXIMUM}): group those that belong together in a small class"
                 ),

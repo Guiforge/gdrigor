@@ -1,7 +1,7 @@
 //! `_process` runs again every frame, so its coroutines overlap.
 
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
-use gdsyntax::{SyntaxKind, SyntaxNode};
+use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::{descendants_of, direct_children};
 use crate::context::{Context, bool_value, code, start, strip_self};
@@ -15,15 +15,10 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        if f.name()
-            .is_none_or(|n| !matches!(n.text(), "_process" | "_physics_process"))
-        {
-            continue;
-        }
-        let switch_off = if f.name().is_some_and(|n| n.text() == "_process") {
-            "set_process ( false )"
-        } else {
-            "set_physics_process ( false )"
+        let switch_off = match f.name().as_ref().map(SyntaxToken::text) {
+            Some("_process") => "set_process ( false )",
+            Some("_physics_process") => "set_physics_process ( false )",
+            _ => continue,
         };
         for wait in direct_children::<AwaitExpr>(f.syntax()) {
             let offset = start(wait.syntax());

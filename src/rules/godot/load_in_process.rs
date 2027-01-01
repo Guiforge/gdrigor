@@ -1,10 +1,10 @@
 //! Loading or searching every frame costs every frame.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, CallExpr, Expr, Func};
+use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{direct_children, under_null_guard};
-use crate::context::{Context, called_name, receiver_code};
+use super::{direct_children, is_load, runs_every_frame, under_null_guard};
+use crate::context::{Context, is_call_to};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -14,27 +14,16 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        if f.name()
-            .is_none_or(|n| !matches!(n.text(), "_process" | "_physics_process" | "_draw"))
-        {
-            continue;
-        }
+    for f in cx.nodes::<Func>(SyntaxKind::FUNC).filter(runs_every_frame) {
         for call in direct_children::<CallExpr>(f.syntax()) {
-            let message = match called_name(&call).as_deref() {
-                Some("load")
-                    if matches!(call.callee(), Some(Expr::Name(_)))
-                        || receiver_code(&call).as_deref() == Some("ResourceLoader") =>
-                {
-                    "`load` every frame: use `preload` or keep the resource"
-                }
-                Some("find_child") => {
-                    "`find_child` every frame: keep the node in an `@onready` variable"
-                }
-                Some("get_nodes_in_group") => {
-                    "`get_nodes_in_group` every frame: keep the list up to date in a member"
-                }
-                _ => continue,
+            let message = if is_load(&call) {
+                "`load` every frame: use `preload` or keep the resource"
+            } else if is_call_to(&call, &["find_child"]) {
+                "`find_child` every frame: keep the node in an `@onready` variable"
+            } else if is_call_to(&call, &["get_nodes_in_group"]) {
+                "`get_nodes_in_group` every frame: keep the list up to date in a member"
+            } else {
+                continue;
             };
             if !under_null_guard(call.syntax()) {
                 report(findings, call.syntax(), message);

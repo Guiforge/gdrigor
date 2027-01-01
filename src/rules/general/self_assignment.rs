@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode};
 
-use crate::context::{Context, same_code, start};
+use crate::context::{Context, may_change, same_code, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -20,11 +20,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         // Two identical calls can return two different objects.
-        let has_call = target
-            .syntax()
-            .descendants()
-            .any(|n| n.kind() == SyntaxKind::CALL);
-        if !has_call && same_code(target.syntax(), value.syntax()) {
+        if !may_change(target.syntax()) && same_code(target.syntax(), value.syntax()) {
             findings.push(Finding {
                 offset: start(assignment.syntax()),
                 message: "value assigned to itself: fix one side or delete the line".to_string(),
