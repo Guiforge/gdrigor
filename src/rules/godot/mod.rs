@@ -21,6 +21,7 @@ mod expression_from_data;
 mod find_child_unowned;
 mod fragile_node_path;
 mod inexact_float_equality;
+mod is_class_script_name;
 mod load_in_process;
 mod load_user_resource;
 mod misplaced_doc_comment;
@@ -46,6 +47,7 @@ pub const RULES: &[Rule] = &[
     expression_from_data::RULE,
     archive_path_traversal::RULE,
     tr_formatted::RULE,
+    is_class_script_name::RULE,
     unchecked_file_open::RULE,
     await_killable_tween::RULE,
     tween_without_kill::RULE,

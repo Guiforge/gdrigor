@@ -98,6 +98,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [expression-from-data](#expression-from-data) | a received text run as code |
 | [archive-path-traversal](#archive-path-traversal) | a file from a zip that can be written outside its folder |
 | [tr-formatted](#tr-formatted) | a text formatted before it is translated |
+| [is-class-script-name](#is-class-script-name) | `is_class` or `get_class` compared with a `class_name` |
 | [unchecked-file-open](#unchecked-file-open) | a file used without checking that it opened |
 | [await-killable-tween](#await-killable-tween) | waiting for a tween that can be killed |
 | [tween-without-kill](#tween-without-kill) | a tween restarted without killing the old one |
@@ -990,6 +991,21 @@ func f(score):
 # Good
 func f(score):
 	return tr("Score: %d") % score
+```
+
+### is-class-script-name
+
+`is_class` and `get_class` only know the classes of the engine. For a class declared with `class_name`, `x.is_class("Unit")` is always false and `x.get_class()` gives the engine class, such as `Node`. Write `x is Unit`.
+
+```gdscript
+# file: unit.gd
+class_name Unit
+# Bad
+func f(x):
+	return x.is_class("Unit")
+# Good
+func f(x):
+	return x is Unit
 ```
 
 ### unchecked-file-open
