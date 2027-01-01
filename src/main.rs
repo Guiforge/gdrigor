@@ -869,6 +869,31 @@ mod tests {
     }
 
     #[test]
+    fn godot_version_replaces_the_one_of_the_project() {
+        let folder = TempFolder::new(
+            "version",
+            &[
+                (
+                    "project.godot",
+                    b"config/features=PackedStringArray(\"4.5\")\n".as_slice(),
+                ),
+                ("a.gd", b"var a: Dictionary\n"),
+            ],
+        );
+        let rules: Vec<_> = rules::all()
+            .filter(|r| r.name == "untyped-dictionary")
+            .collect();
+        let count = |toml: &str| {
+            let sources = Sources::read(&folder.0, Settings::read(toml).unwrap());
+            run(&folder.0, &sources, &rules).diagnostics.len()
+        };
+        assert_eq!(count(""), 1);
+        // `Dictionary[K, T]` comes with 4.4.
+        assert_eq!(count("godot-version = \"4.3\""), 0);
+        assert_eq!(count("godot-version = \"4.4\""), 1);
+    }
+
+    #[test]
     fn folder_without_project_godot() {
         let folder = TempFolder::new("no-project", &[("a.gd", TWO_FINDINGS)]);
         let message = parse_arguments(&[folder.0.to_str().unwrap()])

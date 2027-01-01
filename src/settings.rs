@@ -45,6 +45,8 @@ pub struct Settings {
     pub ignore_in: Vec<(String, Vec<String>)>,
     /// The limits set in `[limits]`, by rule.
     pub limits: Vec<(String, usize)>,
+    /// The minor version of Godot 4 to check for, instead of the one of `project.godot`.
+    pub godot_minor: Option<u32>,
     /// A word the player must not see, in lowercase, and the word to write instead.
     pub banned_words: Vec<(String, String)>,
 }
@@ -74,6 +76,7 @@ impl Default for Settings {
             banned_words: Vec::new(),
             ignore_in: Vec::new(),
             limits: Vec::new(),
+            godot_minor: None,
         }
     }
 }
@@ -171,9 +174,19 @@ impl Settings {
                 ("spacings", Value::Text(t)) => settings.spacings = Some(t),
                 ("user-root", Value::Text(t)) => settings.user_root = Some(t),
                 ("min-font-size", Value::Integer(n)) => settings.min_font_size = Some(n),
+                ("godot-version", Value::Text(t)) => {
+                    let minor = t
+                        .strip_prefix("4.")
+                        .filter(|m| m.bytes().all(|b| b.is_ascii_digit()));
+                    let Some(minor) = minor.and_then(|m| m.parse().ok()) else {
+                        return fail(&format!("`{t}`: expected a version of Godot 4, like `4.4`"));
+                    };
+                    settings.godot_minor = Some(minor);
+                }
                 (
                     "disable" | "strict" | "enable" | "exclude" | "tests" | "names"
-                    | "check-function" | "palette" | "spacings" | "user-root" | "min-font-size",
+                    | "check-function" | "palette" | "spacings" | "user-root" | "min-font-size"
+                    | "godot-version",
                     _,
                 ) => return fail(&format!("wrong type of value for `{key}`")),
                 _ => return fail(&format!("unknown setting `{key}`")),
@@ -543,6 +556,12 @@ mod tests {
             ("palette = \"a\" spacings = \"b\"", 1),
             ("palette", 1),
             ("[other]", 1),
+            ("\ngodot-version = \"4\"", 2),
+            ("godot-version = \"3.5\"", 1),
+            ("godot-version = \"4.x\"", 1),
+            ("godot-version = \"4.+4\"", 1),
+            ("godot-version = \"4.4.1\"", 1),
+            ("godot-version = 4.4", 1),
             ("[limits]\nfunction-too-long = 0", 2),
             ("[limits]\nfunction-too-long = -1", 2),
             ("[limits]\nfunction-too-long = 1.5", 2),

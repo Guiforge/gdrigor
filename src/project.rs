@@ -518,6 +518,15 @@ pub enum Base<'a> {
     Unknown,
 }
 
+/// The minor version of Godot 4 that `project.godot` asks for.
+pub fn godot_minor(text: &str) -> Option<u32> {
+    // `config/features=PackedStringArray("4.3", "Mobile")`
+    text.lines()
+        .filter(|line| line.starts_with("config/features="))
+        .flat_map(|line| line.split('"'))
+        .find_map(|feature| feature.strip_prefix("4.")?.parse().ok())
+}
+
 impl Project {
     /// `files`: path and text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
     pub fn new(
@@ -535,12 +544,9 @@ impl Project {
         let mut names_in_data: HashSet<String> = scene_lines
             .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
             .collect();
-        // `config/features=PackedStringArray("4.3", "Mobile")`, in `project.godot`
-        let godot_minor = texts()
-            .flat_map(|text| text.lines())
-            .filter(|line| line.starts_with("config/features="))
-            .flat_map(|line| line.split('"'))
-            .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok());
+        let godot_minor = settings
+            .godot_minor
+            .or_else(|| texts().find_map(|text| godot_minor(text)));
         for (script_index, script) in scripts.iter_mut().enumerate() {
             if !script.is_test {
                 for text in script.strings.drain(..) {
