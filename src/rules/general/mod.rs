@@ -9,6 +9,7 @@ use super::unused::VIRTUAL_METHODS;
 mod collapsible_else_if;
 mod duplicate_condition;
 mod duplicate_match_pattern;
+mod find_as_condition;
 mod format_arguments;
 pub(super) mod identical_branches;
 mod ignored_result;
@@ -35,6 +36,7 @@ pub const RULES: &[Rule] = &[
     in_keys::RULE,
     strip_characters::RULE,
     or_literal::RULE,
+    find_as_condition::RULE,
     modified_while_iterating::RULE,
     ignored_result::RULE,
     map_for_side_effect::RULE,

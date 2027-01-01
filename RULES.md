@@ -57,6 +57,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [in-keys](#in-keys) | `k in d.keys()` |
 | [strip-characters](#strip-characters) | `lstrip` or `rstrip` given a prefix or a suffix |
 | [or-literal](#or-literal) | a value alone next to `or` or `and` |
+| [find-as-condition](#find-as-condition) | `find` used as a yes or no |
 | [modified-while-iterating](#modified-while-iterating) | removing from a list while looping over it |
 | [ignored-result](#ignored-result) | a computed result that is thrown away |
 | [map-for-side-effect](#map-for-side-effect) | `map()` used as a loop |
@@ -515,6 +516,19 @@ func f(x):
 # Good
 func f(x):
 	return x in [1, 2]
+```
+
+### find-as-condition
+
+`find` gives a position, or -1. As a condition, -1 is true and 0 is false: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`, or compare the result. `findn`, `rfind` and `rfindn` count too. The rule stays silent if your project declares its own function of that name.
+
+```gdscript
+# Bad
+func f(path: String):
+	return not path.find("/")
+# Good
+func f(path: String):
+	return "/" in path
 ```
 
 ### modified-while-iterating
