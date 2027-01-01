@@ -1179,7 +1179,7 @@ func f():
 
 ### misplaced-doc-comment
 
-Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. The first block of the file documents the script and is always fine.
+Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine.
 
 To ignore an alert, put the ignore comment above the `##` block, never below it.
 
@@ -1633,7 +1633,7 @@ func f(a, b):
 
 ### unknown-doc-param
 
-The `##` documentation of a function or a signal mentions `[param x]`, but there is no parameter `x`. It was probably renamed. The alert is on the declaration.
+The `##` documentation of a function or a signal mentions `[param x]`, but there is no parameter `x`. It was probably renamed. For a piece of code, like `a.size() - 1`, write `[code]` instead. The alert is on the declaration.
 
 ```gdscript
 # Bad

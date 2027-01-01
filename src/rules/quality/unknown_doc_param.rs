@@ -52,10 +52,15 @@ fn judge(
             };
             let name = name.trim();
             if !names.iter().any(|n| n.text() == name) {
+                let fix = if name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                    "fix the name"
+                } else {
+                    "write code as `[code]...[/code]`"
+                };
                 findings.push(Finding {
                     offset,
                     message: format!(
-                        "`[param {name}]` in the documentation is not a parameter: fix the name"
+                        "`[param {name}]` in the documentation is not a parameter: {fix}"
                     ),
                 });
             }
@@ -66,7 +71,7 @@ fn judge(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -75,6 +80,8 @@ mod tests {
                       \n## [param c]\nfunc h():\n\tpass\n\
                       \n## [param d]\n@warning_ignore(\"x\")\nsignal s\n";
         assert_eq!(findings(&RULE, source), [3, 7, 10, 14, 18]);
+        let source = "## Up to [param a.size() - 1].\nfunc f(a):\n\tpass\n";
+        assert!(messages(&RULE, source)[0].contains("`[code]"));
     }
 
     #[test]
