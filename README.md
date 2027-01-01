@@ -79,8 +79,8 @@ var empty := items.size() == 0 # gdrigor: ignore=size-zero (shown in the tutoria
 None are needed. To change something, write a `gdrigor.toml` next to `project.godot`:
 
 ```toml
-disable = ["repeated-string"]
-enable = ["global-random"]  # one of the five rules that are off by default
+disable = ["nested-ternary"]
+enable = ["global-random"]  # one of the seven rules that are off by default
 exclude = ["addons"]        # read, but never judged
 ```
 

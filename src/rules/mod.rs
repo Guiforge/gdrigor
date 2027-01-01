@@ -72,6 +72,8 @@ pub const OPT_IN: &[&str] = &[
     "button-without-focus-none",
     "undocumented-script",
     "find-child-unowned",
+    "repeated-string",
+    "variant-dictionary-value",
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Rule> {

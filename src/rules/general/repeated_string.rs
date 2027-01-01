@@ -1,10 +1,10 @@
 //! A word tested in several files without a constant: a typo only shows when the game runs.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Literal};
+use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, is_compared, start, string_content};
+use crate::context::{Context, code, enclosing_function, is_compared, start, string_content};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -28,7 +28,32 @@ pub fn tested_string(literal: &Literal) -> Option<String> {
         && text
             .bytes()
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
-    is_identifier.then_some(text)
+    (is_identifier && !is_part_of_text(literal)).then_some(text)
+}
+
+/// `"offset" in title`, where `title` is declared as a `String`: a part of a text, not a name.
+fn is_part_of_text(literal: &Literal) -> bool {
+    let list = literal
+        .syntax()
+        .parent()
+        .and_then(BinaryExpr::cast)
+        .filter(|b| matches!(b.op(), Some(BinaryOp::In | BinaryOp::NotIn)))
+        .and_then(|b| b.rhs());
+    let (Some(list), Some(function)) = (list, enclosing_function(literal.syntax())) else {
+        return false;
+    };
+    let name = code(list.syntax());
+    function.descendants().any(|n| {
+        matches!(n.kind(), SyntaxKind::VAR | SyntaxKind::PARAM) && {
+            let declaration = code(&n);
+            let declaration = declaration.trim_start_matches("var ");
+            declaration.strip_prefix(&name).is_some_and(|rest| {
+                rest.starts_with(" : String")
+                    || rest.ends_with(" as String")
+                    || rest.starts_with(" : = \"")
+            })
+        }
+    })
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
@@ -86,6 +111,11 @@ mod tests {
     fn stays_quiet() {
         let a = "func f():\n\tif t == \"sword\": pass\n\tfor k in [\"hover\"]: pass\n";
         let with_const = "const SWORD := \"sword\"\n";
+        let part = r#"func f(a: String, o):
+	var b := o.x as String
+	var c := "swords"
+	return "sword" in a or "sword" in b or "sword" in c
+"#;
         for files in [
             // only two files, or a constant, or a test file
             vec![("a.gd", a), ("b.gd", a)],
@@ -97,6 +127,8 @@ mod tests {
                 ("d.gd", "const SWORD := 'sword'\n"),
             ],
             vec![("a.gd", a), ("b.gd", a), ("test_c.gd", a)],
+            // a part of a text, not a name to look up
+            vec![("a.gd", part), ("b.gd", part), ("c.gd", part)],
         ] {
             assert_eq!(project_findings(&RULE, &files), []);
         }

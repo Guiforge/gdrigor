@@ -636,7 +636,7 @@ func f(n):
 
 ### repeated-string
 
-*Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file.
+*Off by default. Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file. The files may mean different things by it: then leave it. Looking for a part of a `String`, as in `"offset" in title`, does not count.
 
 ```gdscript
 # file: b.gd
@@ -684,7 +684,7 @@ bug = "problem"
 
 | Key | Meaning | Rule |
 | --- | --- | --- |
-| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned) |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value) |
 | `check-function` | the function your tests call to check a result | [the rules about tests](#tests) |
 | `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
 | `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
@@ -1339,7 +1339,7 @@ var prices: Dictionary[String, int] = {}
 
 ### variant-dictionary-value
 
-`Dictionary[K, Variant]` only types the keys. If the values have different types, it is really an object: write a small class.
+*Off by default.* `Dictionary[K, Variant]` only types the keys. If the values have different types, it is really an object: write a small class.
 
 ```gdscript
 # Bad
