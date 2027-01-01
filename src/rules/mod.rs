@@ -233,6 +233,7 @@ pub fn check_project(project: &Project, active: &[&Rule]) -> Vec<Diagnostic> {
     if is_on(godot::missing_signal_method::RULE.name) {
         diagnostics.extend(godot::missing_signal_method::in_scenes(project));
     }
+    diagnostics.retain(|d| !project.settings.ignores(&d.file, d.rule));
     diagnostics
 }
 
@@ -315,7 +316,10 @@ pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
     let is_test = cx.is_test();
     let mut ran = Vec::new();
     let mut findings = Vec::new();
-    for rule in active.iter().filter(|r| !(r.skip_tests && is_test)) {
+    // A rule that does not run here leaves its ignore comments alone.
+    let runs =
+        |r: &&&Rule| !(r.skip_tests && is_test) && !cx.project.settings.ignores(cx.file, r.name);
+    for rule in active.iter().filter(runs) {
         let mut found = Vec::new();
         (rule.check)(cx, &mut found);
         findings.extend(found.into_iter().map(|f| (rule.name, f)));

@@ -29,6 +29,9 @@ pub struct Settings {
     pub user_root: Option<String>,
     /// The smallest font size, in pixels.
     pub min_font_size: Option<i64>,
+    /// Path patterns, written like `tests` or as a plain folder, and the rules or families that
+    /// do not run there.
+    pub ignore_in: Vec<(String, Vec<String>)>,
     /// A word the player must not see, in lowercase, and the word to write instead.
     pub banned_words: Vec<(String, String)>,
 }
@@ -56,6 +59,7 @@ impl Default for Settings {
             user_root: None,
             min_font_size: None,
             banned_words: Vec::new(),
+            ignore_in: Vec::new(),
         }
     }
 }
@@ -64,20 +68,35 @@ impl Settings {
     /// An unknown name is an error: a typo would silently turn a check off.
     pub fn read(text: &str) -> Result<Self, String> {
         let mut settings = Self::default();
-        let mut in_banned_words = false;
+        let mut section = String::new();
         // Checked at the end, when `disable` is known.
         let mut enable_line = 0;
         for (line, entry) in entries(text)? {
             let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
             let (key, value) = match entry {
-                Entry::Section(name) if name == "banned-words" => {
-                    in_banned_words = true;
+                Entry::Section(name) if ["banned-words", "ignore-in"].contains(&name.as_str()) => {
+                    section = name;
                     continue;
                 }
                 Entry::Section(name) => return fail(&format!("unknown section `{name}`")),
                 Entry::Setting(key, value) => (key, value),
             };
-            if in_banned_words {
+            if section == "ignore-in" {
+                let Value::List(l) = value else {
+                    return fail("expected a list of rules or families");
+                };
+                if !is_pattern(&key) {
+                    return fail(&format!(
+                        "`{key}`: expected a folder or a pattern, like `levels` or `levels/*`"
+                    ));
+                }
+                if let Some(n) = l.iter().find(|n| !is_known(n)) {
+                    return fail(&format!("unknown rule or family `{n}`"));
+                }
+                settings.ignore_in.push((key, l));
+                continue;
+            }
+            if section == "banned-words" {
                 let Value::Text(replacement) = value else {
                     return fail("expected a replacement word in quotes");
                 };
@@ -108,9 +127,6 @@ impl Settings {
                     settings.exclude = l;
                 }
                 ("tests", Value::List(l)) => {
-                    let is_pattern = |p: &str| {
-                        !p.contains(':') && !p.starts_with(['.', '/']) && !p.ends_with('/')
-                    };
                     if let Some(p) = l.iter().find(|p| !is_pattern(p)) {
                         return fail(&format!(
                             "`{p}`: expected a pattern, like `test_*` or `tests/*`"
@@ -181,17 +197,19 @@ impl Settings {
 
     /// A test or a tool: a file the player never runs.
     pub fn is_test(&self, path: &str) -> bool {
-        let name = path.rsplit('/').next().unwrap_or(path);
-        self.tests.iter().any(|pattern| {
-            let text = if pattern.contains('/') { path } else { name };
-            matches(pattern, text)
-        })
+        self.tests.iter().any(|pattern| fits(pattern, path))
     }
 
     pub fn excluded(&self, path: &str) -> bool {
-        self.exclude.iter().any(|folder| {
-            path.strip_prefix(folder.trim_matches('/'))
-                .is_some_and(|rest| rest.starts_with('/'))
+        self.exclude.iter().any(|folder| is_under(path, folder))
+    }
+
+    /// See `ignore_in`.
+    pub fn ignores(&self, path: &str, rule: &str) -> bool {
+        let family = rules::family(rule).unwrap_or_default();
+        self.ignore_in.iter().any(|(pattern, names)| {
+            names.iter().any(|n| n == rule || n == family)
+                && (is_under(path, pattern) || fits(pattern, path))
         })
     }
 }
@@ -199,6 +217,22 @@ impl Settings {
 /// The name of a rule or of a family of rules.
 pub fn is_known(name: &str) -> bool {
     rules::is_family(name) || rules::names().any(|r| r == name)
+}
+
+fn is_under(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder.trim_matches('/'))
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
+fn is_pattern(pattern: &str) -> bool {
+    !pattern.contains(':') && !pattern.starts_with(['.', '/']) && !pattern.ends_with('/')
+}
+
+/// A pattern with a `/` is about the whole path, else about the file name.
+fn fits(pattern: &str, path: &str) -> bool {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    let text = if pattern.contains('/') { path } else { name };
+    matches(pattern, text)
 }
 
 /// `*` stands for any text, even empty.
@@ -434,6 +468,22 @@ mod tests {
     }
 
     #[test]
+    fn ignore_in() {
+        let text = "[ignore-in]\n\"levels\" = [\"size-zero\"]\n\"*_gen.gd\" = [\"naming\"]\n";
+        let settings = Settings::read(text).unwrap();
+        for (path, rule, ignored) in [
+            ("levels/a.gd", "size-zero", true),
+            ("levels/x/a.gd", "size-zero", true),
+            ("levels_a.gd", "size-zero", false),
+            ("levels/a.gd", "in-keys", false),
+            ("x/a_gen.gd", "class-name", true),
+            ("x/a.gd", "class-name", false),
+        ] {
+            assert_eq!(settings.ignores(path, rule), ignored, "{path} {rule}");
+        }
+    }
+
+    #[test]
     fn says_where_a_mistake_is() {
         for (text, line) in [
             ("\ndisabel = []", 2),
@@ -452,6 +502,10 @@ mod tests {
             ("palette = \"a\" spacings = \"b\"", 1),
             ("palette", 1),
             ("[other]", 1),
+            ("[ignore-in]\n\"a/\" = [\"size-zero\"]", 2),
+            ("[ignore-in]\n\"a/*\" = [\"size-zer\"]", 2),
+            ("[ignore-in]\n\"a/*\" = [\"unused-ignore\"]", 2),
+            ("[ignore-in]\n\"a/*\" = \"size-zero\"", 2),
             ("disable = [", 1),
         ] {
             let message = Settings::read(text).unwrap_err();

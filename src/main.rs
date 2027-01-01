@@ -773,6 +773,55 @@ mod tests {
         assert!(parse_arguments(&[root]).is_ok());
     }
 
+    /// `[ignore-in]` also covers what is reported outside a script, and leaves the comments of a
+    /// silenced rule alone.
+    #[test]
+    fn ignore_in_a_folder() {
+        let folder = TempFolder::new(
+            "ignore-in",
+            &[
+                (
+                    "project.godot",
+                    b"[autoload]\nA=\"*res://gone.gd\"\n".as_slice(),
+                ),
+                (
+                    "gdrigor.toml",
+                    b"[ignore-in]\n\"levels/*\" = [\"size-zero\"]\n\"project.godot\" = [\"conventions\"]\n",
+                ),
+                ("a.gd", TWO_FINDINGS),
+                ("levels/b.gd", TWO_FINDINGS),
+                (
+                    "levels/deep/c.gd",
+                    b"func f():\n\tvar a = l.size() == 0 # gdrigor: ignore=size-zero (test)\n",
+                ),
+                (
+                    "d.gd",
+                    b"func f():\n\tvar a = 1 # gdrigor: ignore=size-zero (test)\n",
+                ),
+            ],
+        );
+        let cli = parse_arguments(&[folder.0.to_str().unwrap()]).unwrap();
+        let active: Vec<_> = rules::all()
+            .filter(|r| ["size-zero", "missing-res-path"].contains(&r.name))
+            .collect();
+        let sources = Sources::read(&folder.0, cli.settings);
+        let report = run(&folder.0, &sources, &active);
+        let found: Vec<_> = report
+            .diagnostics
+            .iter()
+            .map(|d| (d.file.as_str(), d.rule))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("a.gd", "size-zero"),
+                ("a.gd", "size-zero"),
+                ("d.gd", UNUSED_IGNORE)
+            ]
+        );
+        assert_eq!(report.silenced, 0);
+    }
+
     #[test]
     fn folder_without_project_godot() {
         let folder = TempFolder::new("no-project", &[("a.gd", TWO_FINDINGS)]);
