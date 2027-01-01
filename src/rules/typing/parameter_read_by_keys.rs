@@ -236,6 +236,16 @@ mod tests {
         // Only one script has it, or nothing calls it through an object.
         assert_eq!(lines("func leave():\n\tpass\n", "state.enter({})"), [1, 0]);
         assert_eq!(lines(namesake, "enter({})"), [1, 0]);
+        // A static function is called on its class, whose type is known.
+        let files = [
+            ("a.gd", "static func parse(d: Dictionary):\n\tpass\n"),
+            (
+                "b.gd",
+                "func parse():\n\tpass\nfunc go(json):\n\tjson.parse()\n",
+            ),
+        ];
+        let dictionary = &crate::rules::typing::annotations::UNTYPED_DICTIONARY;
+        assert_eq!(project_findings(dictionary, &files).len(), 1);
         let plain = "func enter(ctx: Dictionary):\n\tpass\n";
         let files = [("a.gd", plain), ("b.gd", "func go(s):\n\ts.enter({})\n")];
         let dictionary = &crate::rules::typing::annotations::UNTYPED_DICTIONARY;
