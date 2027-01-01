@@ -818,9 +818,11 @@ func f(label):
 
 ### unconditional-redraw
 
-*Not in tests.* `queue_redraw()` directly in `_process` redraws on every frame, even when nothing changed. Put it under an `if`, or after an early `return`.
+*Not in tests.* The script calls `queue_redraw()` when something changes, but also directly in `_process`, on every frame: the first calls are useless, and it redraws even when nothing changed. Remove the one in `_process`, or put it under an `if` or after an early `return`. Alone in the script, it is taken for an animation.
 
 ```gdscript
+func select():
+	queue_redraw()
 # Bad
 func _process(_delta):
 	queue_redraw()
