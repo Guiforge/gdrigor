@@ -317,6 +317,8 @@ mod tests {
             let source = source.replace("FUN", call);
             assert_eq!(findings(&RULE, &source), lines, "{call}");
         }
+        let private = source.replace("func f", "func _f").replace("FUN", "_f");
+        assert_eq!(findings(&RULE, &private), []);
         // The variable of another function.
         let source = "func f():\n\tvar d := {\"a\": 1, \"b\": 2}\n\tsend(d)\nfunc g(d):\n\tJSON.stringify(d)\n";
         assert_eq!(findings(&RULE, source), [2]);

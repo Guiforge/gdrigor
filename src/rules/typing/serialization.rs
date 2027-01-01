@@ -39,8 +39,8 @@ const LOADERS: &[&str] = &[
 pub fn is_in_saver(cx: &Context, node: &SyntaxNode) -> bool {
     let name = enclosing_named_function(node).and_then(|f| f.name());
     name.is_some_and(|name| {
-        let name = name.text().trim_start_matches('_');
-        SAVERS.contains(&name) || name.starts_with("save_") || is_result_exported(cx, name)
+        let usual = name.text().trim_start_matches('_');
+        SAVERS.contains(&usual) || usual.starts_with("save_") || is_result_exported(cx, name.text())
     })
 }
 
