@@ -104,16 +104,17 @@ pub const READ_ERROR: &str = "read-error";
 pub const INVALID_IGNORE: &str = "invalid-ignore";
 pub const UNUSED_IGNORE: &str = "unused-ignore";
 
-pub const FAMILIES: &[&[Rule]] = &[
-    naming::RULES,
-    structure::RULES,
-    general::RULES,
-    conventions::RULES,
-    godot::RULES,
-    typing::RULES,
-    quality::RULES,
-    unused::RULES,
-    test_code::RULES,
+/// The names that `disable`, `enable` and `ignore-in` take for all the rules of a family.
+pub const FAMILIES: &[(&str, &[Rule])] = &[
+    ("naming", naming::RULES),
+    ("structure", structure::RULES),
+    ("general", general::RULES),
+    ("conventions", conventions::RULES),
+    ("godot", godot::RULES),
+    ("typing", typing::RULES),
+    ("quality", quality::RULES),
+    ("unused", unused::RULES),
+    ("test-code", test_code::RULES),
 ];
 
 /// Rules about code that works and could be written better: off unless `strict = true`, or `enable`
@@ -199,11 +200,23 @@ pub const OPT_IN: &[&str] = &[
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Rule> {
-    FAMILIES.iter().copied().flatten()
+    FAMILIES.iter().flat_map(|(_, rules)| rules.iter())
 }
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     all().map(|r| r.name)
+}
+
+/// The family of a rule.
+pub fn family(rule: &str) -> Option<&'static str> {
+    FAMILIES
+        .iter()
+        .find(|(_, rules)| rules.iter().any(|r| r.name == rule))
+        .map(|&(family, _)| family)
+}
+
+pub fn is_family(name: &str) -> bool {
+    FAMILIES.iter().any(|&(family, _)| family == name)
 }
 
 /// The diagnostics in the files that are not scripts: Godot rewrites them, so no comment can
@@ -337,6 +350,7 @@ mod tests {
     fn names_are_unique() {
         let mut all_names: Vec<_> = names()
             .chain([INVALID_IGNORE, UNUSED_IGNORE, READ_ERROR])
+            .chain(FAMILIES.iter().map(|&(family, _)| family))
             .collect();
         let count = all_names.len();
         all_names.sort_unstable();

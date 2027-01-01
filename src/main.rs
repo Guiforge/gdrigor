@@ -39,7 +39,7 @@ use project::{Project, Script, Unread};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,family] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
 
 struct Report {
     files: usize,
@@ -231,7 +231,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     while let Some(arg) = args.next() {
         if arg == "--disable" {
             let list = args.next().ok_or("`--disable` needs rule names")?;
-            disabled.extend(rule_names(&list)?);
+            disabled.extend(rule_names(&list, settings::is_known)?);
         } else if arg == "--strict" {
             strict = true;
         } else if arg == "--format" {
@@ -246,7 +246,8 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
             let list = args.next_if(|a| {
                 !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
             });
-            add_ignores = Some(list.map(|l| rule_names(&l)).transpose()?);
+            let is_rule = |name: &str| rules::names().any(|n| n == name);
+            add_ignores = Some(list.map(|l| rule_names(&l, is_rule)).transpose()?);
         } else if arg.as_encoded_bytes().starts_with(b"-") || folder.is_some() {
             return Err(format!("unexpected argument: {}", arg.to_string_lossy()));
         } else {
@@ -301,10 +302,9 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
 }
 
 /// The names of a `rule,rule` list, all known.
-fn rule_names(list: &OsStr) -> Result<Vec<String>, String> {
+fn rule_names(list: &OsStr, is_known: impl Fn(&str) -> bool) -> Result<Vec<String>, String> {
     let known = |name: &str| {
-        rules::names()
-            .any(|n| n == name)
+        is_known(name)
             .then(|| name.to_string())
             .ok_or_else(|| format!("unknown rule: {name}"))
     };
@@ -714,6 +714,10 @@ mod tests {
         assert!(parse_arguments(&[root, "--fix"]).unwrap().fix);
         let cli = parse_arguments(&["--format", "json", root]).unwrap();
         assert!(matches!(cli.format, Format::Json));
+        let cli = parse_arguments(&[root, "--disable", "general,godot"]).unwrap();
+        let off = |n: &str| matches!(rules::family(n), Some("general" | "godot"));
+        assert!(!cli.active.iter().any(|r| off(r.name)));
+        assert!(parse_arguments(&[root, "--add-ignores", "general"]).is_err());
         let default = rules::names().count() - rules::OPT_IN.len() - rules::STRICT.len();
         let strict = parse_arguments(&[root, "--strict"]).unwrap();
         assert_eq!(strict.active.len(), default + rules::STRICT.len());

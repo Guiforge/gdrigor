@@ -65,6 +65,8 @@ impl Settings {
     pub fn read(text: &str) -> Result<Self, String> {
         let mut settings = Self::default();
         let mut in_banned_words = false;
+        // Checked at the end, when `disable` is known.
+        let mut enable_line = 0;
         for (line, entry) in entries(text)? {
             let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
             let (key, value) = match entry {
@@ -86,18 +88,17 @@ impl Settings {
             }
             match (key.as_str(), value) {
                 ("disable", Value::List(l)) => {
-                    if let Some(n) = l.iter().find(|n| !rules::names().any(|r| r == *n)) {
-                        return fail(&format!("unknown rule `{n}`"));
+                    if let Some(n) = l.iter().find(|n| !is_known(n)) {
+                        return fail(&format!("unknown rule or family `{n}`"));
                     }
                     settings.disable = l;
                 }
                 ("strict", Value::Bool(b)) => settings.strict = b,
                 ("enable", Value::List(l)) => {
-                    let is_off = |n: &str| rules::STRICT.contains(&n) || rules::OPT_IN.contains(&n);
-                    if let Some(n) = l.iter().find(|n| !is_off(n)) {
-                        return fail(&format!("`{n}` is neither a strict nor an optional rule"));
+                    if let Some(n) = l.iter().find(|n| !is_known(n)) {
+                        return fail(&format!("unknown rule or family `{n}`"));
                     }
-                    settings.enable = l;
+                    (settings.enable, enable_line) = (l, line);
                 }
                 ("exclude", Value::List(l)) => {
                     let is_folder = |f: &str| !f.contains(['*', ':']) && !f.starts_with('.');
@@ -131,14 +132,51 @@ impl Settings {
                 _ => return fail(&format!("unknown setting `{key}`")),
             }
         }
+        // A rule that is on by default is only worth naming to bring it back out of its family.
+        let has_effect = |n: &str| {
+            rules::is_family(n)
+                || rules::STRICT.contains(&n)
+                || rules::OPT_IN.contains(&n)
+                || rules::family(n).is_some_and(|f| settings.disable.iter().any(|d| d == f))
+        };
+        if let Some(n) = settings.enable.iter().find(|n| !has_effect(n)) {
+            return Err(format!(
+                "{FILE_NAME}, line {enable_line}: `{n}` is neither a strict nor an optional rule"
+            ));
+        }
         Ok(settings)
     }
 
     pub fn is_enabled(&self, rule: &str) -> bool {
-        let is_asked = || self.enable.iter().any(|n| n == rule);
-        !self.disable.iter().any(|n| n == rule)
-            && (!rules::OPT_IN.contains(&rule) || is_asked())
-            && (!rules::STRICT.contains(&rule) || self.strict || is_asked())
+        self.state(rule).0
+    }
+
+    /// Whether the rule runs, and what decides it. A rule wins over its family, and in both
+    /// cases `disable` wins over `enable`.
+    pub fn state(&self, rule: &str) -> (bool, String) {
+        let has = |list: &[String], name: &str| list.iter().any(|n| n == name);
+        let family = rules::family(rule).unwrap_or_default();
+        for (name, why) in [
+            (rule, String::new()),
+            (family, format!(": family {family}")),
+        ] {
+            if has(&self.disable, name) {
+                return (false, format!("disable{why}"));
+            }
+            if has(&self.enable, name) {
+                return (true, format!("enable{why}"));
+            }
+        }
+        let (on, why) = if rules::OPT_IN.contains(&rule) {
+            (false, "optional")
+        } else if !rules::STRICT.contains(&rule) {
+            (true, "default")
+        } else if self.strict {
+            (true, "strict")
+        } else {
+            (false, "strict only")
+        };
+        (on, why.to_string())
     }
 
     /// A test or a tool: a file the player never runs.
@@ -156,6 +194,11 @@ impl Settings {
                 .is_some_and(|rest| rest.starts_with('/'))
         })
     }
+}
+
+/// The name of a rule or of a family of rules.
+pub fn is_known(name: &str) -> bool {
+    rules::is_family(name) || rules::names().any(|r| r == name)
 }
 
 /// `*` stands for any text, even empty.
@@ -315,6 +358,49 @@ mod tests {
     }
 
     #[test]
+    fn families() {
+        let on = |text: &str| {
+            let settings = Settings::read(text).unwrap();
+            [
+                "function-name",
+                "class-name",
+                "comparison-with-itself",
+                "dictionary-return",
+            ]
+            .map(|r| settings.is_enabled(r))
+        };
+        // Naming is strict, `dictionary-return` is optional.
+        assert_eq!(
+            on("enable = [\"naming\", \"typing\"]"),
+            [true, true, true, true]
+        );
+        assert_eq!(
+            on("strict = true\ndisable = [\"naming\", \"structure\"]"),
+            [false, false, false, false]
+        );
+        // A rule wins over its family, both ways.
+        assert_eq!(
+            on("disable = [\"naming\"]\nenable = [\"function-name\"]"),
+            [true, false, true, false]
+        );
+        assert_eq!(
+            on("enable = [\"naming\"]\ndisable = [\"class-name\"]"),
+            [true, false, true, false]
+        );
+        assert_eq!(
+            on("disable = [\"structure\"]\nenable = [\"comparison-with-itself\"]"),
+            [false, false, true, false]
+        );
+        assert_eq!(
+            on("enable = [\"naming\"]\ndisable = [\"naming\"]"),
+            [false, false, true, false]
+        );
+        for name in rules::all().map(|r| r.name) {
+            assert!(rules::family(name).is_some(), "{name}");
+        }
+    }
+
+    #[test]
     fn reads_every_form() {
         let settings = Settings::read(
             "# Settings\ndisable = [\"size-zero\", # no\n\t\"in-keys\",\n]\nenable = [\"global-random\"]\n\
@@ -352,6 +438,8 @@ mod tests {
         for (text, line) in [
             ("\ndisabel = []", 2),
             ("disable = [\"unknown\"]", 1),
+            ("\ndisable = [\"namming\"]", 2),
+            ("enable = [\"namming\"]", 1),
             ("enable = [\"comparison-with-itself\"]", 1),
             ("disable = \"size-zero\"", 1),
             ("exclude = [\"ven*\"]", 1),
