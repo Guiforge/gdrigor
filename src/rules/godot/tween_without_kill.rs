@@ -1,8 +1,6 @@
 //! Replacing a stored tween without killing it leaves both animating at once.
 
-use gdsyntax::ast::{
-    AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Expr, Func, Var, code_tokens,
-};
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, Expr, Func, Var, code_tokens};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
@@ -16,6 +14,14 @@ pub const RULE: Rule = Rule {
     skip_tests: false,
     check,
 };
+
+const STEPS: &[&str] = &[
+    "tween_callback",
+    "tween_interval",
+    "tween_method",
+    "tween_property",
+    "tween_subtween",
+];
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     if !cx.writes("create_tween") {
@@ -56,11 +62,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !members.contains(&name) || (!explicit && is_local(f.syntax(), &name)) {
             continue;
         }
-        let creates = value
-            .syntax()
-            .descendants()
-            .filter_map(CallExpr::cast)
-            .any(|c| is_call_to(&c, &["create_tween"]));
+        let calls = |names| descendants_of(value.syntax()).any(|c| is_call_to(&c, names));
+        // `create_tween().tween_property(...)` is a step of the tween, which has no `kill`.
+        let creates = calls(&["create_tween"]) && !calls(STEPS);
         // `if t: return`, `await t.finished`: the function knows about the old tween.
         let read_before = || {
             code_tokens(f.syntax())
@@ -181,6 +185,11 @@ func f():
 	if t:
 		await t.finished
 	t = create_tween()
+"#,
+            // This holds the step, which has no `kill`.
+            r#"var t
+func f():
+	t = create_tween().set_trans(Tween.TRANS_SINE).tween_property(self, "x", 1, 1)
 "#,
             r#"func f():
 	inherited = create_tween()
