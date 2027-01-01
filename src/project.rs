@@ -373,6 +373,8 @@ struct NameUse {
 pub struct Project {
     /// Sorted by path.
     pub scripts: Vec<Script>,
+    /// Typed dictionaries and `.uid` files came with Godot 4.4.
+    pub is_before_4_4: bool,
     /// The project folder, where `res://` points.
     pub root: PathBuf,
     pub settings: Settings,
@@ -408,6 +410,14 @@ impl Project {
         let mut names_in_data: HashSet<String> = scene_lines
             .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
             .collect();
+        // `config/features=PackedStringArray("4.3", "Mobile")`, in `project.godot`
+        let is_before_4_4 = scenes
+            .iter()
+            .flat_map(|text| text.lines())
+            .filter(|line| line.starts_with("config/features="))
+            .flat_map(|line| line.split('"'))
+            .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok())
+            .is_some_and(|minor| minor < 4);
         for (script_index, script) in scripts.iter_mut().enumerate() {
             if !script.is_test {
                 for text in script.strings.drain(..) {
@@ -443,6 +453,7 @@ impl Project {
             .collect();
         Self {
             scripts,
+            is_before_4_4,
             root,
             settings,
             names,

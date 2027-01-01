@@ -3,8 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
 
-use super::shared_resource_mutation::constant_string;
-use crate::context::{Context, bool_value, called_name, code, receiver_code, string_value};
+use crate::context::{
+    Context, bool_value, called_name, code, constant_string, receiver_code, string_value,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {

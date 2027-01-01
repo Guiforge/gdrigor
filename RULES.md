@@ -247,7 +247,7 @@ func f(city):
 
 ### loop-variable-name
 
-The variable of a `for` is written in `snake_case`.
+The variable of a `for` is written in `snake_case`. A name made only of `_`, like `__`, is fine here and in every naming rule.
 
 ```gdscript
 # Bad
@@ -312,7 +312,7 @@ func f(x, y):
 
 ### duplicated-load
 
-The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
+*Not in tests.* The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
 
 ```gdscript
 # Bad
@@ -902,7 +902,7 @@ func f():
 
 ### unchecked-file-open
 
-*Not in tests.* `FileAccess.open` returns `null` when it fails, and using that result crashes. Test it first, with `== null`, `if file:` or `get_open_error()`.
+*Not in tests.* `FileAccess.open` returns `null` when it fails, and using that result crashes. Test it first, with `== null`, `if file:` or `get_open_error()`. Reading a fixed `res://` path is fine: the file ships with the game, provided the export includes it. Godot only exports resources and what `include_filter` names, so `"res://notes.txt"` needs `*.txt` there.
 
 ```gdscript
 # Bad
@@ -943,7 +943,7 @@ func g():
 
 ### tween-without-kill
 
-A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere. No alert either when the old tween is surely over: a loop that waits for `tween.finished` at each turn, or a function connected to `tween.finished`. `create_tween().tween_property(...)` is not a tween but one of its steps, and is skipped.
+A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that is only called once, by `_ready` or `_init`, a function that reads the old tween first, or a script that calls `kill` on it anywhere. No alert either when the old tween is surely over: a loop that waits for `tween.finished` at each turn, or a function connected to `tween.finished`. `create_tween().tween_property(...)` is not a tween but one of its steps, and is skipped.
 
 ```gdscript
 # Bad
@@ -993,7 +993,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`. A computed path, like `load(queue.pop_front())`, is skipped: it may change each time.
 
 ```gdscript
 # Bad
@@ -1331,7 +1331,7 @@ An `Array` without an element type accepts anything, and the mistake appears far
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
-Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`.
+Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`. A function does the same: with `-> Array[City]`, `var list = []` then `return list` fails, so type `list` too.
 
 The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`.
 
@@ -1347,6 +1347,8 @@ var ranks: Array[int] = [1, 2]
 ### untyped-dictionary
 
 A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet.
+
+Godot has typed dictionaries since 4.4: no rule asks for them when `config/features` in `project.godot` names an older version.
 
 ```gdscript
 # Bad
@@ -1831,7 +1833,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any text file of the project: scripts, scenes, `.json`... `.md`, `.po` and `.pot` files do not count, nor do files above 128 KB. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are scripts that extend `GdUnitTestSuite` or `GutTest`, test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd

@@ -17,7 +17,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let root = &cx.project.root;
-    if is_before_uids(root) {
+    if cx.project.is_before_4_4 {
         return;
     }
     if lacks_uid(&root.join(cx.file)) {
@@ -41,17 +41,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
-}
-
-/// Godot writes `.uid` files since 4.4.
-fn is_before_uids(root: &Path) -> bool {
-    let project = std::fs::read_to_string(root.join("project.godot")).unwrap_or_default();
-    let features = project.lines().find(|l| l.starts_with("config/features="));
-    let minor = features
-        .into_iter()
-        .flat_map(|line| line.split('"'))
-        .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok());
-    minor.is_some_and(|minor| minor < 4)
 }
 
 /// False for a missing file, which `missing-res-path` already reports.

@@ -133,6 +133,29 @@ pub fn string_value(e: Expr) -> Option<String> {
     }
 }
 
+/// The text of a literal, or of a constant at the top of a script: `PATH` or `Paths.SAVE`.
+pub fn constant_string(cx: &Context, e: Expr) -> Option<String> {
+    let e = strip_parens(e);
+    let name = match &e {
+        Expr::Name(n) => n.name()?,
+        Expr::Attribute(a) => a.name()?,
+        _ => return string_value(e),
+    };
+    let is_here = matches!(e, Expr::Name(_));
+    let mut scripts = cx
+        .project
+        .declarations_of(name.text())
+        .map(|(script, _)| script)
+        .filter(|script| !is_here || script.path == cx.file);
+    let script = scripts.next()?;
+    // Nothing says which of two namesakes this is.
+    if scripts.next().is_some() {
+        return None;
+    }
+    let (_, value) = script.constants.iter().find(|(n, _)| n == name.text())?;
+    string_content(value).map(str::to_string)
+}
+
 pub fn bool_value(e: Expr) -> Option<bool> {
     match literal(e)? {
         LiteralValue::Bool(b) => Some(b),

@@ -5,8 +5,8 @@ use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
 use super::{descendants_of, is_load};
 use crate::context::{
-    Context, code, enclosing_function, is_call_to, receiver_code, start, string_content,
-    string_value, strip_parens,
+    Context, code, constant_string, enclosing_function, is_call_to, receiver_code, start,
+    strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -105,17 +105,6 @@ fn is_loaded_resource(cx: &Context, value: Expr) -> bool {
                 .iter()
                 .any(|suffix| p.ends_with(suffix))
     })
-}
-
-/// The text of a literal, or of a constant at the top of this file.
-pub(super) fn constant_string(cx: &Context, e: Expr) -> Option<String> {
-    let Expr::Name(name) = &e else {
-        return string_value(e);
-    };
-    let name = code(name.syntax());
-    let constants = &cx.project.script(cx.file)?.constants;
-    let (_, value) = constants.iter().find(|(n, _)| *n == name)?;
-    string_content(value).map(str::to_string)
 }
 
 #[cfg(test)]
