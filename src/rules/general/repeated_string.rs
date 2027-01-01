@@ -42,15 +42,15 @@ fn is_part_of_text(literal: &Literal) -> bool {
     let (Some(list), Some(function)) = (list, enclosing_function(literal.syntax())) else {
         return false;
     };
-    let name = code(list.syntax());
+    let name = code(list.syntax()) + " : ";
     function.descendants().any(|n| {
         matches!(n.kind(), SyntaxKind::VAR | SyntaxKind::PARAM) && {
             let declaration = code(&n);
             let declaration = declaration.trim_start_matches("var ");
             declaration.strip_prefix(&name).is_some_and(|rest| {
-                rest.starts_with(" : String")
+                rest.starts_with("String")
                     || rest.ends_with(" as String")
-                    || rest.starts_with(" : = \"")
+                    || rest.starts_with("= \"")
             })
         }
     })
@@ -102,6 +102,10 @@ mod tests {
         let c = "func h():\n\tmatch t:\n\t\t\"sword\":\n\t\t\tpass\n";
         let found = project_findings(&RULE, &[("a.gd", a), ("b.gd", b), ("c.gd", c)]);
         assert_eq!(found, [("a.gd".to_string(), 2)]);
+        // `b2` is a text, `b` may be a list.
+        let other = "func f(b, o):\n\tvar b2 := o.x as String\n\treturn \"sword\" in b or b2\n";
+        let files = [("a.gd", other), ("b.gd", other), ("c.gd", other)];
+        assert_eq!(project_findings(&RULE, &files), [("a.gd".to_string(), 3)]);
         let d = "func f():\n\tif d.has(\"sword\"): pass\n";
         let found = project_findings(&RULE, &[("a.gd", a), ("b.gd", b), ("d.gd", d)]);
         assert_eq!(found, [("a.gd".to_string(), 2)]);
