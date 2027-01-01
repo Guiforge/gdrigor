@@ -5,7 +5,8 @@ use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
 use super::{descendants_of, is_load};
 use crate::context::{
-    Context, code, enclosing_function, is_call_to, receiver_code, start, string_value, strip_parens,
+    Context, code, enclosing_function, is_call_to, receiver_code, start, string_content,
+    string_value, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -23,7 +24,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         let name = name.text();
-        if !is_loaded_resource(value) {
+        if !is_loaded_resource(cx, value) {
             continue;
         }
         // Writing to a script or scene that gets instantiated is not editing a resource, and a
@@ -83,8 +84,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// `load(...)`, `preload(...)` or `ResourceLoader.load(...)`, except scripts and scenes.
-fn is_loaded_resource(value: Expr) -> bool {
+/// `load(...)`, `preload(...)` or `ResourceLoader.load(...)` of a file of the game, except scripts
+/// and scenes. A file of the player is a document: changing it is the point.
+fn is_loaded_resource(cx: &Context, value: Expr) -> bool {
     let mut e = strip_parens(value);
     if let Expr::Cast(c) = &e
         && let Some(operand) = c.operand()
@@ -92,18 +94,28 @@ fn is_loaded_resource(value: Expr) -> bool {
         e = strip_parens(operand);
     }
     let path = match &e {
-        Expr::Preload(p) => p.path().and_then(string_value),
+        Expr::Preload(p) => p.path(),
         // The third argument is a cache mode: `CACHE_MODE_IGNORE` gives a private copy.
-        Expr::Call(c) if is_load(c) && c.arguments().count() < 3 => {
-            c.arguments().next().and_then(string_value)
-        }
-        _ => return false,
+        Expr::Call(c) if is_load(c) && c.arguments().count() < 3 => c.arguments().next(),
+        _ => None,
     };
-    !path.is_some_and(|p| {
-        [".gd", ".tscn", ".scn"]
-            .iter()
-            .any(|suffix| p.ends_with(suffix))
+    path.and_then(|p| constant_string(cx, p)).is_some_and(|p| {
+        !p.starts_with("user://")
+            && ![".gd", ".tscn", ".scn"]
+                .iter()
+                .any(|suffix| p.ends_with(suffix))
     })
+}
+
+/// The text of a literal, or of a constant at the top of this file.
+fn constant_string(cx: &Context, e: Expr) -> Option<String> {
+    let Expr::Name(name) = &e else {
+        return string_value(e);
+    };
+    let name = code(name.syntax());
+    let constants = &cx.project.script(cx.file)?.constants;
+    let (_, value) = constants.iter().find(|(n, _)| *n == name)?;
+    string_content(value).map(str::to_string)
 }
 
 #[cfg(test)]
@@ -114,9 +126,10 @@ mod tests {
     #[test]
     fn reports() {
         for source in [
-            "func f():\n\tvar s: StyleBoxFlat = load(p)\n\ts.bg_color = c\n",
+            "func f():\n\tvar s: StyleBoxFlat = load(\"res://p.tres\")\n\ts.bg_color = c\n",
             "func f():\n\tvar s := preload(\"res://a.tres\")\n\ts.bg_color.a = 0.5\n",
-            "func f():\n\tvar s = ResourceLoader.load(p) as StyleBox\n\ts.margin += 1\n",
+            "func f():\n\tvar s = ResourceLoader.load(\"res://p.tres\") as StyleBox\n\ts.margin += 1\n",
+            "func f():\n\tvar s = load(P)\n\ts.a = 1\nconst P := \"uid://abc\"\n",
         ] {
             assert_eq!(findings(&RULE, source), [3], "{source}");
         }
@@ -125,18 +138,23 @@ mod tests {
     #[test]
     fn stays_quiet() {
         for source in [
-            "func f():\n\tvar s = load(p).duplicate()\n\ts.a = 1\n",
-            "func f():\n\tvar s = load(p)\n\ts = s.duplicate()\n\ts.a = 1\n",
-            "func f():\n\tvar s = load(p)\n\ts = other\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(\"res://p.tres\").duplicate()\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(\"res://p.tres\")\n\ts = s.duplicate()\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(\"res://p.tres\")\n\ts = other\n\ts.a = 1\n",
             "func f():\n\tvar S = load(\"res://a.gd\")\n\tS.count = 1\n",
             "func f():\n\tvar S = preload(\"res://a.tscn\")\n\tS.a = 1\n",
-            "func f():\n\tvar S = load(p)\n\tvar n = S.new()\n\tS.count = 1\n",
-            "func f():\n\tvar S = load(p)\n\tadd_child(S.instantiate())\n\tS.a = 1\n",
-            "func f():\n\tvar s = load(p)\n\tprint(s.a)\n\tother.a = s\n",
-            "func f():\n\tvar s = ResourceLoader.load(p, \"\", ResourceLoader.CACHE_MODE_IGNORE)\n\ts.a = 1\n",
-            "func f():\n\tvar s = load(p)\n\ts.a = 1\n\tResourceSaver.save(s, p)\n",
-            "func f():\n\tvar s = load(p)\nfunc g(s):\n\ts.a = 1\n",
-            "func f():\n\tvar s = cfg.load(p)\n\ts.a = 1\n",
+            "func f():\n\tvar S = load(\"res://p.tres\")\n\tvar n = S.new()\n\tS.count = 1\n",
+            "func f():\n\tvar S = load(\"res://p.tres\")\n\tadd_child(S.instantiate())\n\tS.a = 1\n",
+            "func f():\n\tvar s = load(\"res://p.tres\")\n\tprint(s.a)\n\tother.a = s\n",
+            "func f():\n\tvar s = ResourceLoader.load(\"res://p.tres\", \"\", ResourceLoader.CACHE_MODE_IGNORE)\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(\"res://p.tres\")\n\ts.a = 1\n\tResourceSaver.save(s, p)\n",
+            "func f():\n\tvar s = load(\"res://p.tres\")\nfunc g(s):\n\ts.a = 1\n",
+            // A document of the player, or a path that may lead to one: it is changed on purpose.
+            "func f():\n\tvar s = load(\"user://p.tres\")\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(P)\n\ts.a = 1\nconst P := \"user://p.tres\"\n",
+            "func f(p):\n\tvar s = load(p)\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(\"res://\" + p)\n\ts.a = 1\n",
+            "func f():\n\tvar s = cfg.load(\"res://p.tres\")\n\ts.a = 1\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }

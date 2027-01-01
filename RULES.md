@@ -1087,16 +1087,16 @@ func f(node):
 
 ### shared-resource-mutation
 
-A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped, and so are a load with a cache mode and a resource that the function gives to `ResourceSaver.save`.
+A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped, and so are a load with a cache mode and a resource that the function gives to `ResourceSaver.save`. Only a path written in this file counts: a computed path, or one in `user://`, may lead to a document of the player, which you change on purpose.
 
 ```gdscript
 # Bad
-func f(path):
-	var style = load(path)
+func f():
+	var style = load("res://button.tres")
 	style.bg_color = Color.RED
 # Good
-func f(path):
-	var style = load(path).duplicate()
+func f():
+	var style = load("res://button.tres").duplicate()
 	style.bg_color = Color.RED
 ```
 
