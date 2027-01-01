@@ -70,7 +70,7 @@ By default, only the rules about code that misbehaves, crashes, does nothing or 
 1. `disable` names the rule: off.
 2. `enable` names the rule: on.
 3. `disable` names its family: off.
-4. `enable` names its family: on, **its optional rules included**.
+4. `enable` names its family: on, except its optional rules. Ask for those by name.
 5. The default, then `strict`.
 
 So a rule wins over its family, and `disable = ["naming"]` with `enable = ["class-name"]` keeps that one rule. `--disable` counts as `disable`, so a rule that `enable` names still runs under `--disable` of its family.

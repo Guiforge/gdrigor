@@ -4,7 +4,7 @@
 
 Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 works as before.
 
-- `enable`, `disable` and `--disable` take families: `disable = ["naming"]`. A rule wins over its family. `enable` of a family also turns on its optional rules.
+- `enable`, `disable` and `--disable` take families: `disable = ["naming"]`. A rule wins over its family. `enable` of a family turns on its strict rules; the optional ones are still asked for by name.
 - `[ignore-in]` silences rules in some folders: `"levels/*" = ["function-too-long"]`.
 - `[limits]` sets how much `function-too-long`, `file-too-long`, `too-complex`, `deep-nesting` and `too-many-arguments` accept.
 - `godot-version = "4.3"` checks for an older version than the one of `project.godot`.

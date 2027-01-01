@@ -237,7 +237,8 @@ impl Settings {
             if has(&self.disable, name) {
                 return (false, format!("disable{why}"));
             }
-            if has(&self.enable, name) {
+            // A family does not bring its optional rules: each is asked for by name.
+            if has(&self.enable, name) && (name == rule || !rules::OPT_IN.contains(&rule)) {
                 return (true, format!("enable{why}"));
             }
         }
@@ -471,10 +472,14 @@ mod tests {
             ]
             .map(|r| settings.is_enabled(r))
         };
-        // Naming is strict, `dictionary-return` is optional.
+        // Naming is strict. `dictionary-return` is optional: its family does not bring it.
         assert_eq!(
             on("enable = [\"naming\", \"typing\"]"),
-            [true, true, true, true]
+            [true, true, true, false]
+        );
+        assert_eq!(
+            on("enable = [\"typing\", \"dictionary-return\"]"),
+            [false, false, true, true]
         );
         assert_eq!(
             on("strict = true\ndisable = [\"naming\", \"structure\"]"),
