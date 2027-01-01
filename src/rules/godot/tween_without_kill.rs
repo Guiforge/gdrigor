@@ -7,6 +7,7 @@ use super::descendants_of;
 use crate::context::{
     Context, code, enclosing_named_function, is_call_to, is_local, receiver_code, start, strip_self,
 };
+use crate::project::Mentions;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -48,6 +49,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // These run only once.
         if f.name()
             .is_some_and(|n| matches!(n.text(), "_ready" | "_init" | "setup"))
+            || called_once(cx, &f)
         {
             continue;
         }
@@ -90,6 +92,30 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// The only mention of the function in the project is a call in `_ready` or `_init`, outside a loop.
+fn called_once(cx: &Context, f: &Func) -> bool {
+    let Some(name) = f.name() else { return false };
+    let one_call = Mentions {
+        code: 1,
+        ..Mentions::default()
+    };
+    // `mentions` does not count what the function says of itself: `timeout.connect(f)`.
+    let mut inside = code_tokens(f.syntax()).filter(|t| t.text() == name.text());
+    cx.project.mentions(name.text()) == one_call
+        && inside.nth(1).is_none()
+        && cx.calls(&[name.text()]).any(|call| {
+            let mut around = call.syntax().ancestors();
+            around
+                .find(|a| {
+                    use SyntaxKind::{FOR_STMT, FUNC, LAMBDA, WHILE_STMT};
+                    matches!(a.kind(), FOR_STMT | FUNC | LAMBDA | WHILE_STMT)
+                })
+                .and_then(Func::cast)
+                .and_then(|f| f.name())
+                .is_some_and(|n| matches!(n.text(), "_ready" | "_init"))
+        })
 }
 
 /// The next turn of the loop waits for the end of this tween.
@@ -147,6 +173,47 @@ func f():
 	self.t = create_tween()
 "#,
                 4,
+            ),
+            // `_ready` calls it again and again.
+            (
+                r#"var t: Tween
+func _ready():
+	for i in 3:
+		f()
+func f():
+	t = create_tween()
+"#,
+                6,
+            ),
+            (
+                r#"var t: Tween
+func _ready():
+	b.pressed.connect(func(): f())
+func f():
+	t = create_tween()
+"#,
+                5,
+            ),
+            (
+                r#"var t: Tween
+func _ready():
+	f()
+func g():
+	f()
+func f():
+	t = create_tween()
+"#,
+                7,
+            ),
+            (
+                r#"var t: Tween
+func _ready():
+	f()
+func f():
+	t = create_tween()
+	t.tween_callback(f)
+"#,
+                5,
             ),
             // The next call does not wait for this one.
             (
@@ -246,6 +313,13 @@ func f():
 func _ready():
 	t = create_tween()
 	t.finished.connect(f)
+func f():
+	t = create_tween()
+"#,
+            r#"var t: Tween
+func _ready():
+	await wait()
+	self.f()
 func f():
 	t = create_tween()
 "#,
