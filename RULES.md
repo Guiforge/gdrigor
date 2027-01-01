@@ -1428,7 +1428,7 @@ func f(result: FightResult):
 
 *Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable or a list: the engine chose that format. In a list of similar objects, only the first one is reported.
 
-Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`.
+Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`. A function that declares its parameter as a `Dictionary`, or calls `has` or `erase` on it, accepts nothing else: change that parameter first. And a function that returns a `Dictionary` may add optional keys to it under an `if`.
 
 ```gdscript
 # Bad

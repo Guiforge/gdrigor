@@ -1,22 +1,38 @@
-//! Dictionaries read key by key, like shader parameters: `for k in params`. A class has no keys to
-//! walk.
+//! Functions that only accept a dictionary: they walk its keys, like `for k in params`, or call its
+//! methods. A class has neither.
 
 use std::collections::HashSet;
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr, ForStmt, NameRef, ParamList, Var};
+use gdsyntax::ast::{
+    AstNode, CallExpr, Expr, ForStmt, NameRef, Param, ParamList, TypeTestExpr, Var,
+};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
+use super::type_code;
 use crate::context::{
     Context, call_with_argument, called_name, code, enclosing_function, enclosing_named_function,
     is_call_to, nodes, receiver,
 };
 use crate::index::Index;
 
-/// The function and the position of each parameter it walks, or hands to a function of the same
-/// file that does.
+/// The function and the position of each parameter it walks, tests with `is Dictionary`, `has` or
+/// `erase`, declares as a `Dictionary`, or hands to a function of the same file that does.
 pub fn walked_parameters(index: &Index) -> HashSet<(String, usize)> {
+    let is_dictionary = |t| type_code(&t) == "Dictionary";
+    let tested = nodes::<TypeTestExpr>(index, SyntaxKind::TYPE_TEST)
+        .filter(|test| test.tested_type().is_some_and(is_dictionary))
+        .filter_map(|test| parameter(test.operand()?.syntax()));
+    let asked = nodes::<CallExpr>(index, SyntaxKind::CALL)
+        .filter(|call| is_call_to(call, &["has", "erase"]))
+        .filter_map(|call| parameter(receiver(&call)?.syntax()));
+    let declared = nodes::<Param>(index, SyntaxKind::PARAM)
+        .filter(|p| p.declared_type().is_some_and(is_dictionary))
+        .filter_map(|p| parameter(p.syntax()));
     let mut walked: HashSet<_> = nodes::<ForStmt>(index, SyntaxKind::FOR_STMT)
-        .filter_map(|f| parameter(&walked_value(&f)?))
+        .filter_map(|f| parameter(walked_value(&f)?.syntax()))
+        .chain(tested)
+        .chain(asked)
+        .chain(declared)
         .collect();
     let mut count = 0;
     while walked.len() > count {
@@ -27,7 +43,7 @@ pub fn walked_parameters(index: &Index) -> HashSet<(String, usize)> {
                 let arguments = call.arguments().enumerate();
                 let arguments = arguments.filter(|(i, _)| walked.contains(&(name.clone(), *i)));
                 arguments
-                    .filter_map(|(_, a)| parameter(&a))
+                    .filter_map(|(_, a)| parameter(a.syntax()))
                     .collect::<Vec<_>>()
             })
             .collect();
@@ -44,10 +60,13 @@ fn walked_value(f: &ForStmt) -> Option<Expr> {
     }
 }
 
-/// The function around this name and the position of the parameter it reads.
-fn parameter(value: &Expr) -> Option<(String, usize)> {
-    let function = enclosing_named_function(value.syntax())?;
-    let name = code(value.syntax());
+/// The function around this name, or around the parameter itself, and the position of the parameter.
+fn parameter(node: &SyntaxNode) -> Option<(String, usize)> {
+    let function = enclosing_named_function(node)?;
+    let name = match Param::cast(node.clone()) {
+        Some(p) => p.name()?.text().to_string(),
+        None => code(node),
+    };
     let position = function
         .params()
         .iter()
@@ -79,7 +98,12 @@ pub fn is_walked(cx: &Context, d: &SyntaxNode) -> bool {
     })
 }
 
-fn is_given_to_walker(cx: &Context, argument: &SyntaxNode) -> bool {
+fn is_given_to_walker(cx: &Context, node: &SyntaxNode) -> bool {
+    // `paste({"nodes": [{"x": 1, "y": 2}]})`: what such a dictionary holds is data too.
+    let argument = &literals_around(node)
+        .last()
+        .filter(|outer| outer.kind() == SyntaxKind::DICT)
+        .unwrap_or_else(|| node.clone());
     let Some((name, call)) =
         call_with_argument(argument).and_then(|call| Some((called_name(&call)?, call)))
     else {
@@ -90,5 +114,19 @@ fn is_given_to_walker(cx: &Context, argument: &SyntaxNode) -> bool {
         let parameter = (name, position);
         let mut scripts = cx.project.scripts.iter();
         scripts.any(|script| script.walked_parameters.contains(&parameter))
+    })
+}
+
+/// The dictionaries and lists that hold this node, the closest first.
+pub fn literals_around(node: &SyntaxNode) -> impl Iterator<Item = SyntaxNode> {
+    node.ancestors().skip(1).take_while(|a| {
+        matches!(
+            a.kind(),
+            SyntaxKind::DICT
+                | SyntaxKind::DICT_ENTRY
+                | SyntaxKind::ARRAY
+                | SyntaxKind::PAREN_EXPR
+                | SyntaxKind::TERNARY_EXPR
+        )
     })
 }

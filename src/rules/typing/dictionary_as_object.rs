@@ -1,16 +1,20 @@
 //! A dictionary with hard-coded keys is an object in disguise: a misspelled key only fails at run
 //! time.
 
-use gdsyntax::ast::{AstNode, CallExpr, DictExpr, NameRef};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, DictExpr, Expr, Func, NameRef, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::expected_type::name_and_type;
 use super::serialization::is_saved;
-use super::walked::is_walked;
+use super::walked::{is_walked, literals_around};
 use super::{
-    common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
+    common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions,
+    returns_any, text_keys, type_code,
 };
-use crate::context::{Context, called_name, code, enclosing_function, is_call_to, receiver_code};
+use crate::context::{
+    Context, called_name, code, enclosing_function, is_call_to, is_name, receiver_code,
+    string_value,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -107,16 +111,43 @@ fn is_name_exported(cx: &Context, place: &SyntaxNode, name: &str) -> bool {
 
 /// The first parent that is not a dictionary or a list: what an imposed one holds is imposed too.
 fn outside_literals(node: &SyntaxNode) -> Option<SyntaxNode> {
-    node.ancestors().skip(1).find(|a| {
-        !matches!(
-            a.kind(),
-            SyntaxKind::DICT
-                | SyntaxKind::DICT_ENTRY
-                | SyntaxKind::ARRAY
-                | SyntaxKind::PAREN_EXPR
-                | SyntaxKind::TERNARY_EXPR
-        )
-    })
+    literals_around(node)
+        .last()
+        .as_ref()
+        .unwrap_or(node)
+        .parent()
+}
+
+/// `var d := {...}`, then `d.note = text` under an `if`, and `return d` as a `Dictionary`: a class
+/// always has its fields, and the caller tells by `has` which ones are there.
+fn gains_optional_keys(d: &DictExpr) -> bool {
+    let variable = d.syntax().parent().and_then(Var::cast);
+    let (Some(name), Some(function)) = (
+        variable.and_then(|v| v.name()),
+        enclosing_function(d.syntax()).and_then(Func::cast),
+    ) else {
+        return false;
+    };
+    let is_ours = |e: Option<Expr>| e.is_some_and(|e| is_name(&e, name.text()));
+    let keys = text_keys(d);
+    let is_new = |key: Option<String>| !keys.iter().any(|(k, _)| Some(k) == key.as_ref());
+    let is_key_added = |n: SyntaxNode| match Assignment::cast(n).and_then(|a| a.target()) {
+        Some(Expr::Attribute(a)) => {
+            is_ours(a.base()) && is_new(a.name().map(|token| token.text().to_string()))
+        }
+        Some(Expr::Subscript(s)) => is_ours(s.base()) && is_new(s.index().and_then(string_value)),
+        _ => false,
+    };
+    function
+        .return_type()
+        .is_some_and(|t| type_code(&t) == "Dictionary")
+        && returns_any(function.syntax(), |e| is_ours(Some(e)))
+        && function
+            .syntax()
+            .descendants()
+            .filter(|n| n.kind() == SyntaxKind::IF_STMT)
+            .filter(|n| !n.text_range().contains_range(d.syntax().text_range()))
+            .any(|n| n.descendants().any(is_key_added))
 }
 
 /// A list or a table of similar objects is one mistake: only its first object is reported.
@@ -153,6 +184,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             || !is_object(cx, &d)
             || is_imposed(cx, &d)
             || is_saved(cx, &d)
+            || gains_optional_keys(&d)
             || follows_another(cx, &d)
         {
             continue;
@@ -241,6 +273,14 @@ func generate(image, params: Dictionary) -> void:
 func handle(params: Dictionary) -> void:
 	for key in params:
 		material.set_shader_parameter(key, params[key])
+func typed(d: Dictionary) -> void:
+	pass
+func tested(d) -> void:
+	assert(d is Dictionary)
+func looked_up(d) -> void:
+	print(d.has("a"))
+func emptied(d) -> void:
+	d.erase("a")
 func all(items) -> void:
 	for item in items:
 		pass
@@ -257,6 +297,12 @@ func all(items) -> void:
             "var p := L\n\ts.generate(1, p)",
             "var p := L\n\tfor k in p:\n\t\tset(k, p[k])",
             "var p := L\n\tfor k in p.keys():\n\t\tset(k, p[k])",
+            // The function only accepts a dictionary.
+            "s.typed(L)",
+            "s.tested(L)",
+            "s.looked_up(L)",
+            "s.emptied(L)",
+            "s.typed({\"x\": [L], \"y\": s})",
         ] {
             assert_eq!(lines(body), [], "{body}");
         }

@@ -13,8 +13,13 @@ func place(p: Dictionary) -> void:
 	pass
 
 
+func offer(p) -> void:
+	print(p["from"], p["what"])
+
+
 func literals(v) -> void:
-	v.place({"from": 1, "what": "peace"}) # reported
+	v.offer({"from": 1, "what": "peace"}) # reported
+	v.place({"from": 1, "what": "peace"})
 	var a: Dictionary = {x = 1, y = 2} # reported
 	var b: Dictionary[String, Variant] = {"x": 1, "y": 2} # reported
 	table = {"a": 1, "b": 2}
@@ -34,6 +39,22 @@ var table_of_objects := {
 # `dictionary-return` reports it.
 func returned() -> Dictionary:
 	return {"a": 1, "b": 2}
+
+
+# A class always has its fields: it cannot leave out `note`.
+func with_optional_keys(c) -> Dictionary:
+	var d := {"a": 1, "b": "x"}
+	if c:
+		d.note = c
+	return d
+
+
+func with_all_its_keys(c) -> Dictionary:
+	var d := {"a": 1, "b": "x"} # reported
+	d.note = c
+	if c:
+		d.a = 2
+	return d
 
 
 # A single key, keys that cannot be fields, a computed key.
