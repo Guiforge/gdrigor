@@ -5,7 +5,7 @@ use gdsyntax::ast::{AstNode, BinaryOp, Expr};
 
 use super::{holders, is_of_the_project, sources};
 use crate::context::{
-    Context, constant_string, enclosing_function, literal, receiver_code, strip_parens,
+    Context, called_name, constant_string, enclosing_function, literal, receiver_code, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -54,6 +54,10 @@ fn is_written(cx: &Context, text: Expr, follow: bool) -> bool {
                 .all(|side| side.is_some_and(|side| is_written(cx, side, follow)))
         }
         Expr::Array(a) => a.elements().all(|e| is_written(cx, e, follow)),
+        Expr::Subscript(s) => s.base().is_some_and(|base| is_written(cx, base, follow)),
+        Expr::Call(call) if called_name(call).as_deref() == Some("str") => {
+            call.arguments().all(|a| is_written(cx, a, follow))
+        }
         Expr::Name(n) if follow => {
             let (Some(name), Some(function)) = (n.name(), enclosing_function(text.syntax())) else {
                 return false;
@@ -99,6 +103,9 @@ mod tests {
             "@export var formula: String\nfunc f():\n\tvar e := Expression.new()\n\te.parse(formula)\n",
             "func f():\n\tvar e := Expression.new()\n\tvar text := \"1\"\n\ttext += \"+2\"\n\te.parse(text)\n",
             "func f(json, t):\n\tjson.parse(t)\n",
+            "const T = [\"1\"]\nfunc f():\n\tvar e := Expression.new()\n\te.parse(T[0])\n",
+            "const T = [\"1\"]\nfunc f():\n\tvar e := Expression.new()\n\tfor t in T:\n\t\te.parse(t)\n",
+            "func f():\n\tvar e := Expression.new()\n\te.parse(\"1 + \" + str(5))\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }
