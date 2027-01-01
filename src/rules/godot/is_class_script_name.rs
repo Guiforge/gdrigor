@@ -22,7 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 findings,
                 call.syntax(),
                 format!(
-                    "`is_class` is always false for `{name}`, a class of a script: write \\
+                    "`is_class` is always false for `{name}`, a class of a script: write \
                      `is {name}`"
                 ),
             );
@@ -51,7 +51,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 findings,
                 binary.syntax(),
                 format!(
-                    "`get_class` never gives `{name}`, a class of a script, so this is always \\
+                    "`get_class` never gives `{name}`, a class of a script, so this is always \
                      {answer}: write `{instead} {name}`"
                 ),
             );

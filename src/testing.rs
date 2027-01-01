@@ -81,6 +81,14 @@ pub fn run(rules: &[&Rule], files: &[(&str, &str)], root: &Path) -> (Vec<Diagnos
         silenced += count;
     }
     diagnostics.sort();
+    // A `\\` at the end of a line, instead of `\`, breaks a message in two.
+    for d in &diagnostics {
+        let message = &d.message;
+        assert!(
+            !message.contains('\n') && !message.contains("  "),
+            "{message:?}"
+        );
+    }
     (diagnostics, silenced)
 }
 
