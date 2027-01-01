@@ -159,7 +159,7 @@ mod tests {
         }
         // Nothing written, or a dictionary that goes elsewhere than in a `return`.
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, &source("")), [5]);
-        let source = "var a: int\nvar b: int\nfunc f() -> void:\n\tsend({\"a\": a, \"b\": b})\nfunc g() -> Dictionary:\n\treturn {\"z\": l.map(func(d) -> Dictionary: return h(d))}\n";
+        let source = "var a: int\nvar b: int\nfunc f() -> void:\n\tvar d := {\"a\": a, \"b\": b}\nfunc g() -> Dictionary:\n\treturn {\"z\": l.map(func(d) -> Dictionary: return h(d))}\n";
         assert_eq!(findings(&dictionary_as_object::RULE, source), [4]);
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, source), [5, 6]);
     }

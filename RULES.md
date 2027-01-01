@@ -1410,15 +1410,13 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants, arguments of `JSON.stringify` and keys that could not be field names, like `"2"` or `"a b"`, are fine. In a list of similar objects, only the first one is reported.
+A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable: the engine chose that format. In a list of similar objects, only the first one is reported.
 
 ```gdscript
 # Bad
-func f(city):
-	city.add({"from": 1, "kind": "peace"})
+var offer = {"from": 1, "kind": "peace"}
 # Good
-func f(city):
-	city.add(Offer.new(1, "peace"))
+var offer := Offer.new(1, "peace")
 ```
 
 ### int-constants-as-enum

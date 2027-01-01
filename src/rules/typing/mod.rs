@@ -9,8 +9,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, receiver_code, string_value,
-    strip_parens,
+    Context, called_name, code, enclosing_function, receiver_code, string_value, strip_parens,
 };
 
 mod annotations;
@@ -252,17 +251,8 @@ fn is_object(cx: &Context, d: &DictExpr) -> bool {
         && !is_table_of_dicts(d)
         && !node.ancestors().any(|a| a.kind() == SyntaxKind::CONST)
         && enclosing_loose_virtual(node).is_none()
-        && !is_stringified(node)
         && !serialization::writes_own_fields(cx, d)
         && !expected_type::is_typed_table(cx, node)
-}
-
-/// Direct argument of a conversion to text: the dictionary is the exchange format.
-fn is_stringified(node: &SyntaxNode) -> bool {
-    node.parent()
-        .and_then(|p| p.parent())
-        .and_then(CallExpr::cast)
-        .is_some_and(|call| is_call_to(&call, &["stringify", "query_string_from_dict"]))
 }
 
 /// The function or lambda itself returns such a value; the lambdas inside it do not count.

@@ -2,12 +2,13 @@
 //! time.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, DictExpr};
+use gdsyntax::ast::{AstNode, CallExpr, DictExpr};
 
+use super::expected_type::name_and_type;
 use super::{
     common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
 };
-use crate::context::{Context, start};
+use crate::context::{Context, called_name, code, enclosing_function, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -15,6 +16,83 @@ pub const RULE: Rule = Rule {
     skip_tests: false,
     check,
 };
+
+/// Calls that hand the dictionary back to the project.
+const GIVEN_BACK: &[&str] = &[
+    "append",
+    "assign",
+    "bind",
+    "call",
+    "call_deferred",
+    "emit",
+    "emit_signal",
+    "erase",
+    "fill",
+    "find",
+    "get",
+    "get_or_add",
+    "has",
+    "insert",
+    "merge",
+    "merged",
+    "new",
+    "push_back",
+    "push_front",
+    "rpc",
+    "rpc_id",
+    "set",
+    "set_deferred",
+    "set_meta",
+    "set_metadata",
+    "super",
+];
+
+/// Calls that turn a dictionary into data.
+const EXPORTS: &[&str] = &[
+    "put_var",
+    "query_string_from_dict",
+    "store_var",
+    "stringify",
+    "var_to_bytes",
+    "var_to_str",
+];
+
+/// The engine or a plugin chose the format: `text.format({...})`, `JSON.stringify({...})`, or
+/// `var data := {...}` followed by `file.store_var(data)`.
+fn is_imposed(cx: &Context, d: &DictExpr) -> bool {
+    // What an imposed dictionary or list holds is imposed too.
+    let parent = d.syntax().ancestors().find(|a| {
+        !matches!(
+            a.kind(),
+            SyntaxKind::DICT
+                | SyntaxKind::DICT_ENTRY
+                | SyntaxKind::ARRAY
+                | SyntaxKind::PAREN_EXPR
+                | SyntaxKind::TERNARY_EXPR
+        )
+    });
+    match parent {
+        Some(list) if list.kind() == SyntaxKind::ARG_LIST => list
+            .parent()
+            .and_then(CallExpr::cast)
+            .and_then(|call| called_name(&call))
+            .is_some_and(|n| {
+                !GIVEN_BACK.contains(&n.as_str()) && !cx.project.declares_function(&n)
+            }),
+        Some(holder) => {
+            let (Some((name, _)), Some(function)) =
+                (name_and_type(&holder), enclosing_function(&holder))
+            else {
+                return false;
+            };
+            cx.calls(EXPORTS).any(|call| {
+                enclosing_function(call.syntax()).as_ref() == Some(&function)
+                    && call.arguments().any(|a| code(a.syntax()) == name.text())
+            })
+        }
+        None => false,
+    }
+}
 
 /// A list or a table of similar objects is one mistake: only its first object is reported.
 fn follows_another(cx: &Context, d: &DictExpr) -> bool {
@@ -46,7 +124,11 @@ fn follows_another(cx: &Context, d: &DictExpr) -> bool {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for d in cx.nodes::<DictExpr>(SyntaxKind::DICT) {
         // `dictionary-return` reports the returned ones.
-        if is_returned(d.syntax()) || !is_object(cx, &d) || follows_another(cx, &d) {
+        if is_returned(d.syntax())
+            || !is_object(cx, &d)
+            || is_imposed(cx, &d)
+            || follows_another(cx, &d)
+        {
             continue;
         }
         let keys = text_keys(&d);
@@ -82,8 +164,42 @@ mod tests {
 
     #[test]
     fn reports() {
-        let source = "func f(v):\n\tv.place({\"from\": 1, \"what\": \"peace\"})\n\tvar a: Dictionary = {x = 1, y = 2}\n\tvar b: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
-        assert_eq!(findings(&RULE, source), [2, 3, 4]);
+        let source = "func place(p):\n\tpass\nfunc f(v):\n\tv.place({\"from\": 1, \"what\": \"peace\"})\n\tvar a: Dictionary = {x = 1, y = 2}\n\tvar b: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
+        assert_eq!(findings(&RULE, source), [4, 5, 6]);
+    }
+
+    #[test]
+    fn reports_what_comes_back_to_the_project() {
+        for call in [
+            "l.append(L)",
+            "s.emit(L)",
+            "City.new(L)",
+            "super(L)",
+            "d.get(k, L)",
+        ] {
+            let source = format!("func f(l, s, d, k):\n\t{call}\n");
+            let source = source.replace('L', "{\"a\": 1, \"b\": 2}");
+            assert_eq!(findings(&RULE, &source), [2], "{call}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_where_only_a_dictionary_is_accepted() {
+        for body in [
+            "print(\"{a}\".format(L))",
+            "p.create_data_channel(\"chat\", L)",
+            "p.add_all([L, L])",
+            "send(JSON.stringify({\"x\": 1, \"y\": L}))",
+            "var d := L\n\tfile.store_var(d)",
+            "var d: Dictionary = {\"x\": 1, \"y\": L}\n\tsend(JSON.stringify(d))",
+        ] {
+            let source = format!("func send(t):\n\tpass\nfunc f(p, file):\n\t{body}\n");
+            let source = source.replace('L', "{\"a\": 1, \"b\": 2}");
+            assert_eq!(findings(&RULE, &source), [], "{body}");
+        }
+        // The variable of another function.
+        let source = "func f():\n\tvar d := {\"a\": 1, \"b\": 2}\n\tsend(d)\nfunc g(d):\n\tJSON.stringify(d)\n";
+        assert_eq!(findings(&RULE, source), [2]);
     }
 
     #[test]
@@ -101,11 +217,11 @@ mod tests {
 
     #[test]
     fn stays_quiet() {
-        // A constant, a typed table (declared, assigned), JSON, a single key, a returned value.
-        let source = "const R := {\"a\": 1, \"b\": {\"c\": 2, \"d\": 3}}\nvar t: Dictionary[String, int] = {\"a\": 1, \"b\": 2}\nfunc f():\n\tt = {\"a\": 1, \"b\": 2}\n\tsend(JSON.stringify({\"a\": 1, \"b\": 2}))\n\tg({\"a\": 1})\n\th({\"2\": 1, \"a b\": 2})\n\treturn {\"a\": 1, \"b\": 2}\n";
+        // A constant, a typed table (declared, assigned), a single key, a returned value.
+        let source = "func g(d):\n\tpass\nconst R := {\"a\": 1, \"b\": {\"c\": 2, \"d\": 3}}\nvar t: Dictionary[String, int] = {\"a\": 1, \"b\": 2}\nfunc f():\n\tt = {\"a\": 1, \"b\": 2}\n\tg({\"a\": 1})\n\tg({\"2\": 1, \"a b\": 2})\n\treturn {\"a\": 1, \"b\": 2}\n";
         assert_eq!(findings(&RULE, source), []);
-        // Keys that cannot be fields, a query string, a computed key.
-        let source = "func f():\n\th({R.X: 1, \"a\": 2, \"b\": 3})\n\th({\"2\": 1, \"3\": 2})\n\th({\"a b\": 1, \"c d\": 2})\n\to.query_string_from_dict({\"a\": 1, \"b\": 2})\n";
+        // Keys that cannot be fields, a computed key.
+        let source = "func h(d):\n\tpass\nfunc f():\n\th({R.X: 1, \"a\": 2, \"b\": 3})\n\th({\"2\": 1, \"3\": 2})\n\th({\"a b\": 1, \"c d\": 2})\n";
         assert_eq!(findings(&RULE, source), []);
     }
 
