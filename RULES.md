@@ -386,7 +386,7 @@ func f():
 
 ### unused-argument
 
-A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed. A function whose body is only `pass` is skipped, and so is one under `@warning_ignore("unused_parameter")`.
+A parameter that is never read misleads whoever calls the function. Rename it `_name`, or remove it if you write every call: the message says so when it is sure. An override or a function given to `connect` needs all its parameters. A function whose body is only `pass` is skipped. So is one that only returns a constant when another function has the same name, as in a base class, and one under `@warning_ignore("unused_parameter")`.
 
 ```gdscript
 # Bad

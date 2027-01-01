@@ -17,10 +17,22 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let (Some(params), Some(body)) = (function.params(), function.body()) else {
             continue;
         };
+        let Some(name) = function.name() else {
+            continue;
+        };
+        let has_namesake = cx.project.declarations_of(name.text()).count() > 1;
         // A stub, or a method for the child classes to write.
-        if body.statements().all(|s| matches!(s, Stmt::Pass(_))) {
+        if body
+            .statements()
+            .all(|s| matches!(s, Stmt::Pass(_)) || has_namesake && returns_constant(&s))
+        {
             continue;
         }
+        let advice = if !has_namesake && is_only_called_here(cx, name.text()) {
+            "remove it or "
+        } else {
+            ""
+        };
         // In `obj.x`, `x` is not a `NameRef`. Lambdas are part of the body, and a default value
         // (`b = a`) reads a parameter too.
         let is_read = |name: &str| {
@@ -40,7 +52,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     findings,
                     param.syntax(),
                     format!(
-                        "parameter `{0}` is never read: remove it or name it `_{0}`",
+                        "parameter `{0}` is never read: {advice}name it `_{0}`",
                         name.text()
                     ),
                 );
@@ -49,10 +61,33 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
+fn returns_constant(s: &Stmt) -> bool {
+    let Stmt::Return(r) = s else { return false };
+    r.value().is_none_or(|value| {
+        let mut nodes = value.syntax().descendants();
+        nodes.all(|n| {
+            matches!(
+                n.kind(),
+                SyntaxKind::LITERAL | SyntaxKind::UNARY_EXPR | SyntaxKind::ARRAY | SyntaxKind::DICT
+            )
+        })
+    })
+}
+
+/// Every mention of the function is a direct call in this file. Otherwise it may be an override, or
+/// given to `connect`: without the parameter, it would not compile or the signal would fail.
+fn is_only_called_here(cx: &Context, function: &str) -> bool {
+    let mentions = cx.project.mentions(function);
+    let in_code = mentions.code + mentions.test_code;
+    mentions.strings + mentions.test_strings + mentions.scenes == 0
+        && in_code > 0
+        && in_code == cx.calls(&[function]).count()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -71,6 +106,43 @@ mod tests {
             "extends Node\n@warning_ignore_start(\"unused_parameter\")\nfunc f(a):\n\tprint()\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+    }
+
+    /// The child classes read what the stub ignores.
+    #[test]
+    fn stubs_that_others_write() {
+        let child = "func f(a):\n\treturn a\n";
+        for (body, count) in [
+            ("return null", 0),
+            ("return", 0),
+            ("return -1", 0),
+            ("return []", 0),
+            ("return g()", 1),
+            ("print()\n\treturn 1", 1),
+        ] {
+            let source = format!("func f(a):\n\t{body}\n");
+            let files = [("a.gd", source.as_str()), ("b.gd", child)];
+            assert_eq!(project_findings(&RULE, &files).len(), count, "{body}");
+            assert_eq!(findings(&RULE, &source), [1], "{body}");
+        }
+    }
+
+    /// Without the parameter, an override does not compile and a signal fails.
+    #[test]
+    fn advises_to_remove_only_what_is_called_directly() {
+        for (usage, removes) in [
+            ("f(1)", true),
+            ("f(1)\n\tf(2)", true),
+            ("hit.connect(f)", false),
+            ("f(1)\n\thit.connect(f)", false),
+            ("o.call(\"f\", 1)", false),
+            ("pass", false),
+        ] {
+            let source = format!("func f(a):\n\tprint()\nfunc g():\n\t{usage}\n");
+            let message = messages(&RULE, &source).remove(0);
+            assert!(message.contains("name it `_a`"), "{message}");
+            assert_eq!(message.contains("remove it"), removes, "{usage}");
         }
     }
 
