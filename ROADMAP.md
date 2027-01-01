@@ -8,6 +8,24 @@ The numbers below come from a rough prototype script, not from gdrigor, run on t
 
 **Fewer false alarms** in the rules we have. Aim for less than 10% wrong alerts for any rule that is on by default.
 
+## Then, a release with no new rule
+
+Version 0.4 only makes gdrigor more reliable:
+
+- **Broken and odd files**: feed it thousands of damaged scripts and scenes. It must never crash, hang or write a file it did not understand.
+- **Real projects**: run every release on the same set of public games, and read every alert that appears or disappears.
+- **`--fix`**: run small scripts in Godot before and after, and compare what they print.
+- **Every system**: start the published programs on Windows, macOS and Linux, not only the tests.
+- **False alarms**: a new blind count, on projects never used before. Any rule above 10% is fixed, or turned off by default.
+- **Bugs first**: no open bug report or false alarm left when it ships.
+
+## After that, things written twice
+
+Version 0.5, each one measured on real projects first:
+
+- **`repeated-string` inside one file**: today it needs three files. Three tests on the same word in one script deserve a constant too. Text shown to the player does not count.
+- **`repeated-expression`**: the same calculation with a number, such as `WIDTH - 28.0`, three times in a function. Not numbers alone: two things that are both `0.8` are mostly a coincidence, and sharing a constant would tie them together.
+
 ## Later
 
 - **Godot's own types**: nodes, methods, signals. It lets `missing-signal-method` check every name.
