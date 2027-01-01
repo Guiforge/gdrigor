@@ -7,6 +7,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 use crate::context::{Context, called_name, code, receiver, start, strip_parens};
 use crate::project::{Declaration, Kind};
 use crate::rules::general::null_check_on_value::VALUES;
+use crate::rules::godot::unawaited_task;
 use crate::rules::{Finding, Rule, engine, report};
 
 pub const RULE: Rule = Rule {
@@ -66,10 +67,18 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         // The worst of what the calls create, `None` when one of them does something else.
         let made: Option<Vec<_>> = calls.iter().map(|e| creation(cx, e)).collect();
+        let task = calls.iter().find_map(|e| match strip_parens((*e).clone()) {
+            Expr::Call(call) => unawaited_task::task(&call),
+            _ => None,
+        });
         let advice = match made.map(|made| made.into_iter().max()) {
+            _ if task.is_some() => {
+                let wait = task.map_or("", |(_, wait)| wait);
+                format!("wait for the task with this number: `WorkerThreadPool.{wait}({name})`")
+            }
             // No call at all, or only objects that free themselves and do nothing.
             Some(None | Some(Made::Freed)) => format!("remove it{and_writes}"),
-            Some(Some(Made::Unknown)) => format!(
+            Some(Some(Made::Instance)) => format!(
                 "use it, or remove it{and_writes} unless creating it does something needed: a node \
                  that nothing uses is never freed"
             ),
@@ -98,7 +107,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 enum Made {
     Freed,
-    Unknown,
+    /// What a scene makes.
+    Instance,
     /// Not `RefCounted`: it stays in memory until `free()`.
     Orphan {
         runs_init: bool,
@@ -118,7 +128,7 @@ fn creation(cx: &Context, value: &Expr) -> Option<Made> {
     let of = receiver(&call)?;
     match called_name(&call)?.as_str() {
         // `load("a.tscn").instantiate()` only loads besides.
-        "instantiate" => Some(Made::Unknown),
+        "instantiate" => Some(Made::Instance),
         "new" => match &of {
             Expr::Name(n) => class_made(cx, n.name()?.text()),
             _ => None,
@@ -142,9 +152,9 @@ fn class_made(cx: &Context, class: &str) -> Option<Made> {
     };
     match engine::is_a(base, "RefCounted") {
         Some(false) => Some(Made::Orphan { runs_init }),
-        // A constructor of the project may do anything: keep the call.
+        // A constructor of the project may do anything, and so may an unknown class: keep the call.
         Some(true) => script.is_none().then_some(Made::Freed),
-        None => Some(Made::Unknown),
+        None => None,
     }
 }
 
@@ -286,8 +296,12 @@ func g():
         }
         assert!(message("RandomNumberGenerator.new()").ends_with("never read: remove it"));
         // A constructor of the project, an unknown class, a call in the arguments.
-        assert!(message("Unknown.new()").contains("unless creating it"));
-        for value in ["Data.new()", "Timer.new(a.make())", "a.b.new()"] {
+        for value in [
+            "Unknown.new()",
+            "Data.new()",
+            "Timer.new(a.make())",
+            "a.b.new()",
+        ] {
             let found = message(value);
             assert!(found.contains("keep the call"), "{value}: {found}");
         }
@@ -298,6 +312,31 @@ func g():
     fn a_lambda_is_not_a_call() {
         let source = "func f():\n\tvar x = func(): return boom()\n";
         assert!(messages(&RULE, source)[0].ends_with("remove it"));
+    }
+
+    /// The number is what waits for the task: keeping the call alone would lose it for good.
+    #[test]
+    fn waits_for_the_task() {
+        for (body, wait) in [
+            (
+                "var id := WorkerThreadPool.add_task(a)",
+                "wait_for_task_completion(id)",
+            ),
+            (
+                "var id = WorkerThreadPool.add_group_task(a, 2)",
+                "wait_for_group_task_completion(id)",
+            ),
+            (
+                "var id = 0\n\tid = WorkerThreadPool.add_task(a)",
+                "wait_for_task_completion(id)",
+            ),
+        ] {
+            let found = messages(&RULE, &format!("func f(a):\n\t{body}\n"));
+            assert!(
+                found[0].contains(wait) && !found[0].contains("keep the call"),
+                "{found:?}"
+            );
+        }
     }
 
     #[test]
