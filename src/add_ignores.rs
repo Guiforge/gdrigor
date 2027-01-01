@@ -291,8 +291,14 @@ pub fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
     let mut temporary = path.as_os_str().to_os_string();
     temporary.push(".gdrigor-tmp");
     // Never over an existing file. Outside `write`, whose failure deletes the temporary file.
-    let mut file = fs::File::create_new(&temporary)
-        .map_err(|e| io::Error::other(format!("{}: {e}", temporary.display())))?;
+    let mut file = fs::File::create_new(&temporary).map_err(|e| {
+        let left = match e.kind() {
+            // Not deleted here: another run may be writing it right now.
+            io::ErrorKind::AlreadyExists => ": delete it if an interrupted run left it",
+            _ => "",
+        };
+        io::Error::other(format!("{}: {e}{left}", temporary.display()))
+    })?;
     let mut write = || {
         file.write_all(new.as_bytes())?;
         file.set_permissions(permissions.clone())?;
@@ -573,7 +579,12 @@ mod tests {
         // A file that happens to have the temporary name is not ours.
         let temporary = path.with_extension("gd.gdrigor-tmp");
         fs::write(&temporary, "mine").unwrap();
-        assert!(replace_file(&path, "c", "d").is_err());
+        let message = replace_file(&path, "c", "d").unwrap_err().to_string();
+        assert!(
+            message.contains(&temporary.display().to_string()),
+            "{message}"
+        );
+        assert!(message.contains("delete it"), "{message}");
         assert_eq!(fs::read_to_string(&temporary).unwrap(), "mine");
         fs::remove_file(&temporary).unwrap();
 
