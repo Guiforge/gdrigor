@@ -142,11 +142,11 @@ mod tests {
     fn handler() {
         let source = |signal: &str| {
             format!(
-                "signal bought(d: Dictionary)\nfunc _ready():\n\tshop.{signal}.connect(on_bought)\n\
+                "signal bought(d: Dictionary)\nvar purchases_updated: int\nfunc _ready():\n\tshop.{signal}.connect(on_bought)\n\
                  func on_bought(d: Dictionary):\n\tprint(d.id, d.price)\n"
             )
         };
-        assert_eq!(findings(&RULE, &source("bought")), [4]);
+        assert_eq!(findings(&RULE, &source("bought")), [5]);
         // A plugin chose this format.
         assert_eq!(findings(&RULE, &source("purchases_updated")), []);
     }

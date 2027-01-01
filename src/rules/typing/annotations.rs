@@ -554,11 +554,13 @@ mod tests {
         assert_eq!(findings(&EXPLICIT_VARIANT, calls), [6, 7, 8]);
         // A handler of a project signal, a callback of a project list, a value emitted by the
         // project, one it only prints, and the name given to a setter.
-        let source = "signal hit(v: Variant)\nfunc _ready() -> void:\n\thit.connect(on_hit)\n\tl.map(each)\n\thit.emit(3)\n\
+        let source = "signal hit(v: Variant)\nfunc _ready() -> void:\n\thit.connect(on_hit)\n\tCity.all.map(each)\n\tCity.visit(each)\n\thit.emit(3)\n\
                       func on_hit(v: Variant) -> void:\n\tpass\nfunc each(v: Variant) -> void:\n\tpass\n\
                       func show(v: Variant) -> void:\n\tprint(v)\n\
-                      func name(v: Variant) -> void:\n\tset_meta(v, 1)\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, source), [1, 6, 8, 10, 12]);
+                      func name(v: Variant) -> void:\n\tset_meta(v, 1)\n\
+                      func save(v: Variant) -> void:\n\tpass\nfunc load(v: int) -> void:\n\tset_meta(&\"a\", v)\n\
+                      func visit(f: Callable) -> void:\n\tpass\n";
+        assert_eq!(findings(&EXPLICIT_VARIANT, source), [1, 7, 9, 11, 13, 15]);
     }
 
     /// The engine chooses the value, or takes any value.
