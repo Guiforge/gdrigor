@@ -12,7 +12,8 @@ use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
 use crate::context::{code, nodes, string_content, string_value};
 use crate::index::{Index, words};
-use crate::rules::conventions::missing_res_path;
+use crate::rules::Diagnostic;
+use crate::rules::conventions::{invalid_uid, missing_res_path};
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::godot::missing_node_path::{self, NodeEdits};
@@ -478,6 +479,8 @@ pub struct Project {
     pub unread: Unread,
     /// Some file could not be read, or an extension adds classes: a class nobody declares may exist.
     pub incomplete: bool,
+    /// The wrong ids written in scenes, resources and `project.godot`, for `invalid-uid`.
+    pub bad_uids: Vec<Diagnostic>,
     /// Script path by uid, from the `.uid` files.
     uids: OnceLock<HashMap<String, String>>,
     /// The text of `project.godot`.
@@ -581,6 +584,10 @@ impl Project {
             },
             scenes: Scenes::new(files),
             incomplete,
+            bad_uids: files
+                .iter()
+                .flat_map(|(path, text)| invalid_uid::in_text(path, text))
+                .collect(),
             uids: OnceLock::new(),
             missing_methods: OnceLock::new(),
             node_users: OnceLock::new(),

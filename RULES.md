@@ -88,6 +88,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [small-font](#small-font) | a font size below your minimum |
 | [unconditional-redraw](#unconditional-redraw) | a redraw on every frame, beside calls made on change |
 | [missing-res-path](#missing-res-path) | a `res://` file that does not exist |
+| [invalid-uid](#invalid-uid) | a `uid://` that Godot cannot read |
 | [missing-uid](#missing-uid) | a script without its `.uid` file |
 | [undocumented-script](#undocumented-script) | a script without a `##` comment at the top |
 
@@ -926,6 +927,17 @@ func _process(_delta):
 var path = "res://missing.png"
 # Good
 var path = "res://project.godot"
+```
+
+### invalid-uid
+
+Godot writes a `uid://` with lowercase letters and digits only. A name typed by hand, such as `uid://drill_effect`, is no uid: Godot cannot read it, so the link only holds by the path beside it, and breaks when the file moves. Copy the real uid from the `.uid` file, or from the header of the scene or resource. The rule reads scripts, scenes, resources, `project.godot`, `.uid` and `.import` files. An id that Godot reads but would not have written is left alone. *Not in tests.*
+
+```gdscript
+# Bad
+const DRILL := preload("uid://drill_effect")
+# Good
+const DRILL := preload("uid://dq8xkn2m3vh1c")
 ```
 
 ### missing-uid

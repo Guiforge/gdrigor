@@ -13,6 +13,7 @@ mod copied_color;
 mod copied_name;
 mod global_random;
 mod hardcoded_user_path;
+pub mod invalid_uid;
 pub mod missing_res_path;
 mod missing_uid;
 mod off_scale_spacing;
@@ -34,6 +35,7 @@ pub const RULES: &[Rule] = &[
     unconditional_redraw::RULE,
     missing_res_path::RULE,
     missing_uid::RULE,
+    invalid_uid::RULE,
     undocumented_script::RULE,
 ];
 

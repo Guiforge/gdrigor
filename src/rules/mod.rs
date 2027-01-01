@@ -213,6 +213,9 @@ pub fn check_project(project: &Project, active: &[&Rule]) -> Vec<Diagnostic> {
     if is_on(conventions::missing_res_path::RULE.name) {
         diagnostics.extend(conventions::missing_res_path::in_project_file(project));
     }
+    if is_on(conventions::invalid_uid::RULE.name) {
+        diagnostics.extend(conventions::invalid_uid::in_files(project));
+    }
     if is_on(godot::missing_signal_method::RULE.name) {
         diagnostics.extend(godot::missing_signal_method::in_scenes(project));
     }
