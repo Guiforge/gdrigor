@@ -1,4 +1,4 @@
-//! A name of the game comes from its constant (`Unit.SPEARMAN`): a typo in a copy only shows up
+//! A name of the game comes from its constant (`Items.SWORD`): a typo in a copy only shows up
 //! while playing. The `names` setting lists the scripts whose string constants are such names.
 
 use gdsyntax::SyntaxKind;
@@ -50,8 +50,8 @@ mod tests {
     use crate::testing::project_findings;
 
     fn lines(source: &str) -> Vec<usize> {
-        let units = "class_name Unit\nconst SPEARMAN := \"spearman\"\n";
-        project_findings(&RULE, &[("units.gd", units), ("a.gd", source)])
+        let items = "class_name Items\nconst SWORD := \"sword\"\n";
+        project_findings(&RULE, &[("items.gd", items), ("a.gd", source)])
             .into_iter()
             .map(|(_, line)| line)
             .collect()
@@ -60,25 +60,25 @@ mod tests {
     #[test]
     fn reports() {
         for line in [
-            "if t == \"spearman\": pass",
-            "if \"spearman\" != t: pass",
-            "if t in [\"spearman\"]: pass",
-            "if \"spearman\" in v.file: pass",
-            "if d.has(\"spearman\"): pass",
-            "if r == (\"spearman\" if a else b): pass",
+            "if t == \"sword\": pass",
+            "if \"sword\" != t: pass",
+            "if t in [\"sword\"]: pass",
+            "if \"sword\" in v.file: pass",
+            "if d.has(\"sword\"): pass",
+            "if r == (\"sword\" if a else b): pass",
         ] {
             assert_eq!(lines(&format!("func f():\n\t{line}\n")), [2], "{line}");
         }
-        let source = "func f():\n\tmatch k:\n\t\t\"spearman\", \"other\":\n\t\t\tpass\n";
+        let source = "func f():\n\tmatch k:\n\t\t\"sword\", \"other\":\n\t\t\tpass\n";
         assert_eq!(lines(source), [3]);
     }
 
     #[test]
     fn stays_quiet() {
-        let source = "const T := {\"spearman\": 2.0}\nconst ROLE := \"spearman\"\n\
-                      func f():\n\tvar a = icon_of(\"spearman\")\n\tvar c = {\"what\": \"spearman\"}\n\
-                      \tif t == Unit.SPEARMAN: pass\n\tif t == \"unknown\": pass\n\
-                      \tmatch k:\n\t\t[\"spearman\", 0]:\n\t\t\tpass\n";
+        let source = "const T := {\"sword\": 2.0}\nconst ROLE := \"sword\"\n\
+                      func f():\n\tvar a = icon_of(\"sword\")\n\tvar c = {\"what\": \"sword\"}\n\
+                      \tif t == Items.SWORD: pass\n\tif t == \"unknown\": pass\n\
+                      \tmatch k:\n\t\t[\"sword\", 0]:\n\t\t\tpass\n";
         assert_eq!(lines(source), []);
     }
 }

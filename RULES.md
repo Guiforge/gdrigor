@@ -672,7 +672,7 @@ Some of these rules need to know your project. They read `gdrigor.toml`:
 
 ```toml
 enable = ["global-random", "unseeded-rng", "button-without-focus-none", "undocumented-script"]
-names = ["units.gd"]
+names = ["items.gd"]
 palette = "theme_colors.gd"
 spacings = "SPACINGS"
 user-root = "SaveData.root()"
@@ -715,14 +715,14 @@ func f(rng: RandomNumberGenerator):
 *Needs `names`. Not in tests.* A text is typed by hand although a constant of a `names` script holds it. A typo goes unnoticed until you play. Only tests on a text are checked: `==`, `!=`, `in`, `has()` and `match`.
 
 ```gdscript
-# file: units.gd
-const LANCER := "lancer"
+# file: items.gd
+const SWORD := "sword"
 # Bad
 func f(kind):
-	var a = kind == "lancer"
+	var a = kind == "sword"
 # Good
 func f(kind):
-	var a = kind == Units.LANCER
+	var a = kind == Items.SWORD
 ```
 
 ### unseeded-rng
@@ -745,9 +745,9 @@ func f():
 
 ```gdscript
 # file: theme_colors.gd
-const TEXT := Color(0.97, 0.93, 0.84)
+const TEXT := Color(0.9, 0.8, 0.7)
 # Bad
-var color = Color(0.97, 0.93, 0.84)
+var color = Color(0.9, 0.8, 0.7)
 # Good
 var color = ThemeColors.TEXT
 ```
@@ -1530,9 +1530,9 @@ A script of more than 1000 lines mixes several topics. Move one of them to anoth
 
 ```gdscript excerpt
 # Bad
-# world.gd: 9000 lines
+# main.gd: 3000 lines
 # Good
-# world.gd, fights.gd, cities.gd
+# main.gd, inventory.gd, shop.gd
 ```
 
 ### identical-elif

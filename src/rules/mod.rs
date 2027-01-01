@@ -145,7 +145,7 @@ mod tests {
         }
         let files = [
             ("test_x.gd", ""),
-            ("a/capture.gd", ""),
+            ("a/screenshot.gd", ""),
             ("tool_y.gd", ""),
             ("bench.gd", ""),
             ("test/level.gd", ""),

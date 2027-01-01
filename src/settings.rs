@@ -348,7 +348,7 @@ mod tests {
         for name in ["contest/a.gd", "x/test/a.gd", "contest_a.gd", "a_tests.gd"] {
             assert!(!settings.is_test(name), "{name}");
         }
-        assert!(matches("*captur*", "my_captures.gd") && !matches("a*b", "ab_c"));
+        assert!(matches("*shot*", "my_shots.gd") && !matches("a*b", "ab_c"));
         assert!(settings.excluded("addons/gut/a.gd"));
         for path in ["addons_a.gd", "x/addons/a.gd"] {
             assert!(!settings.excluded(path), "{path}");

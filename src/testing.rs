@@ -13,9 +13,9 @@ use crate::settings::Settings;
 
 const SETTINGS: &str = r#"
 enable = ["global-random", "unseeded-rng", "button-without-focus-none", "undocumented-script"]
-tests = ["test_*", "bench*", "tool_*", "*captur*"]
+tests = ["test_*", "bench*", "tool_*", "*screenshot*"]
 check-function = "check"
-names = ["units.gd"]
+names = ["items.gd"]
 palette = "theme_colors.gd"
 spacings = "SPACINGS"
 user-root = "SaveData.root()"
@@ -24,9 +24,9 @@ min-font-size = 14
 [banned-words]
 seed = "number"
 tier = "level"
-stack = "army"
-merge = "unite"
-split = "detach"
+stack = "pile"
+merge = "join"
+split = "cut"
 bug = "problem"
 "#;
 

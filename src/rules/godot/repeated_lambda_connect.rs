@@ -165,7 +165,7 @@ mod tests {
             "_on_ready",
             "_init",
             "_enter_tree",
-            "installer",
+            "install",
             "wire_up",
             "_on_child_added",
         ] {

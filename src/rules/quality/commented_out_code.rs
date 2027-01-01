@@ -205,9 +205,9 @@ mod tests {
             "# noqa(x)\n",
             "# Vector2(x, y)\n",
             // French prose on purpose: comments in other languages must not be reported either.
-            "# Recommencer\n",
-            "# La capitale (Rome) paie double.\n",
-            "# capitale (voir plus haut)\n",
+            "# Commentaire\n",
+            "# La fonction (voir plus bas) compte double.\n",
+            "# fonction (voir plus haut)\n",
             "# Exemple :\n# var a = 1\n",
         ] {
             assert_eq!(findings(&RULE, block), [], "{block}");

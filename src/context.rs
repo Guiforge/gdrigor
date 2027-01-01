@@ -233,7 +233,7 @@ pub fn is_compared(literal: &SyntaxNode) -> bool {
             SyntaxKind::PAREN_EXPR | SyntaxKind::TERNARY_EXPR => node = parent,
             SyntaxKind::BINARY_EXPR => return is_comparison(Some(parent)),
             SyntaxKind::ARRAY => return is_comparison(parent.parent()),
-            // An array pattern such as `["convoy", 0]` is a composite key.
+            // An array pattern such as `["name", 0]` is a composite key.
             SyntaxKind::EXPR_PATTERN => {
                 return parent
                     .parent()

@@ -53,7 +53,7 @@ fn same_color(a: &[String], b: &[String]) -> bool {
         })
 }
 
-/// The tokens of a color, without a redundant alpha of 1, and with `"#16201F"` spelled `"16201f`.
+/// The tokens of a color, without a redundant alpha of 1, and with `"#1A2B3C"` spelled `"1a2b3c`.
 fn normalize(color: &str) -> Vec<String> {
     let mut tokens: Vec<String> = color
         .split(' ')
@@ -83,21 +83,21 @@ mod tests {
 
     const PALETTE: (&str, &str) = (
         "theme_colors.gd",
-        "const TEXT := Color(0.97, 0.93, 0.84)\nconst RED := Color(1.0, 0.58, 0.5)\n\
-         const SLATE := Color(\"16201f\")\nconst COPY := Color(0.97, 0.93, 0.84)\n",
+        "const TEXT := Color(0.9, 0.8, 0.7)\nconst RED := Color(1.0, 0.4, 0.5)\n\
+         const SLATE := Color(\"1a2b3c\")\nconst COPY := Color(0.9, 0.8, 0.7)\n",
     );
 
     #[test]
     fn reports() {
         for (source, lines) in [
             (
-                "func line(c := Color(0.97, 0.93, 0.84)):\n\tvar a = Color(1, 0.58, 0.50)\n\
-                 \tvar b = Color(\"16201f\")\n",
+                "func line(c := Color(0.9, 0.8, 0.7)):\n\tvar a = Color(1, 0.4, 0.50)\n\
+                 \tvar b = Color(\"1a2b3c\")\n",
                 [1, 2, 3],
             ),
             (
-                "func f():\n\tvar a = Color(0.97, 0.93, 0.84, 1.0)\n\
-                 \tvar b = Color(\"#16201F\")\n\tvar c = Color(\"16201f\", 1)\n",
+                "func f():\n\tvar a = Color(0.9, 0.8, 0.7, 1.0)\n\
+                 \tvar b = Color(\"#1A2B3C\")\n\tvar c = Color(\"1a2b3c\", 1)\n",
                 [2, 3, 4],
             ),
         ] {
@@ -108,11 +108,11 @@ mod tests {
 
     #[test]
     fn stays_quiet() {
-        let source = "func f():\n\tvar a = Color(0.97, 0.93, 0.84, 0.5)\n\tvar b = Color(0.1, 0.2, 0.3)\n\
-                      \tvar c = Palette.TEXT\n\tvar d = Color(x, 0.93, 0.84) # Color(0.97, 0.93, 0.84)\n";
+        let source = "func f():\n\tvar a = Color(0.9, 0.8, 0.7, 0.5)\n\tvar b = Color(0.1, 0.2, 0.3)\n\
+                      \tvar c = Palette.TEXT\n\tvar d = Color(x, 0.8, 0.7) # Color(0.9, 0.8, 0.7)\n";
         assert_eq!(project_findings(&RULE, &[PALETTE, ("a.gd", source)]), []);
         // Without a palette script there is nothing to copy.
-        let source = "var a = Color(0.97, 0.93, 0.84)\n";
+        let source = "var a = Color(0.9, 0.8, 0.7)\n";
         assert_eq!(project_findings(&RULE, &[("a.gd", source)]), []);
     }
 }

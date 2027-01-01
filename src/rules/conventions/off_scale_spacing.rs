@@ -65,7 +65,7 @@ mod tests {
 
     const PALETTE: (&str, &str) = (
         "theme_colors.gd",
-        "const SPACINGS: Array[int] = [0, 2, 4, 8, 12, 16, 24]\n",
+        "const SPACINGS: Array[int] = [0, 4, 8, 16]\n",
     );
 
     fn source(calls: &[&str]) -> String {
