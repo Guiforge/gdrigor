@@ -199,7 +199,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             })
             .collect();
         let table = common_type(d.entries().map(|e| e.value()))
-            .filter(|t| !is_container(t))
+            .filter(|t| !is_container(t) && !cx.project.is_before_4_4)
             .map(|t| format!("Dictionary[String, {t}]"))
             .map(|t| format!(", or if it is a table, declare `{t}`{}", or_fractions(&t)))
             .unwrap_or_default();
@@ -223,7 +223,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 mod tests {
     use super::*;
     use crate::rules::typing::returns;
-    use crate::testing::{assert_marked, findings, messages, project_findings};
+    use crate::testing::{assert_marked, findings, messages, project_findings, run};
+    use std::path::Path;
 
     #[test]
     fn marked_lines() {
@@ -324,6 +325,18 @@ func all(items) -> void:
         let message = &messages(&RULE, "var a := {\"x\": 1, \"y\": 2}\n")[0];
         let table = "`Dictionary[String, int]`, or `Dictionary[String, float]`";
         assert!(message.contains(table), "{message}");
+    }
+
+    #[test]
+    fn advice_before_godot_4_4_names_only_the_class() {
+        let old = "config/features=PackedStringArray(\"4.3\")\n";
+        let files = [
+            ("a.gd", "var a := {\"x\": 1, \"y\": 2}\n"),
+            ("project.godot", old),
+        ];
+        let (found, _) = run(&[&RULE], &files, Path::new(""));
+        assert!(found[0].message.contains("small class"), "{found:?}");
+        assert!(!found[0].message.contains("Dictionary["), "{found:?}");
     }
 
     #[test]

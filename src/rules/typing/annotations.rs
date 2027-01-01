@@ -396,6 +396,9 @@ fn is_covered_return(cx: &Context, f: &SyntaxNode, is_array: bool, may_be_data: 
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
+    if wanted == Fault::Dictionary && cx.project.is_before_4_4 {
+        return;
+    }
     let mut nested = HashSet::new();
     for t in cx.nodes::<Type>(SyntaxKind::TYPE) {
         if classify(&t) != Some(wanted) {
@@ -514,6 +517,19 @@ mod tests {
     #[test]
     fn untyped_dictionary() {
         assert_marked(&UNTYPED_DICTIONARY, include_str!("untyped_dictionary.gd"));
+    }
+
+    /// `Dictionary[K, T]` exists since Godot 4.4.
+    #[test]
+    fn no_typed_dictionary_before_godot_4_4() {
+        let source = "var a: Dictionary\nvar b := {1: 2}\n";
+        for (version, lines) in [("4.3", vec![]), ("4.4", vec![1, 2])] {
+            let project = format!("config/features=PackedStringArray(\"{version}\")\n");
+            let files = [("a.gd", source), ("project.godot", project.as_str())];
+            let found = project_findings(&UNTYPED_DICTIONARY, &files);
+            let found: Vec<_> = found.into_iter().map(|(_, line)| line).collect();
+            assert_eq!(found, lines, "{version}");
+        }
     }
 
     #[test]

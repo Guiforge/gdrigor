@@ -1348,6 +1348,8 @@ var ranks: Array[int] = [1, 2]
 
 A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet.
 
+Godot has typed dictionaries since 4.4: no rule asks for them when `config/features` in `project.godot` names an older version.
+
 ```gdscript
 # Bad
 var prices := {}
