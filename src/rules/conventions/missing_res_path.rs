@@ -2,7 +2,7 @@
 
 use std::path::Path;
 
-use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
+use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Const, Literal, NameRef, Var};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
@@ -21,8 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some((text, path)) = full_path(&literal) else {
             continue;
         };
-        // Asking whether a missing file exists is the right thing to do, and so is creating it.
-        if root.join(&path).exists() || may_be_missing(literal.syntax()) {
+        if root.join(&path).exists() || is_handled(cx, &literal) {
             continue;
         }
         report(
@@ -51,6 +50,26 @@ pub(super) fn full_path(literal: &Literal) -> Option<(String, String)> {
     full.then_some((text, path))
 }
 
+/// The file asks somewhere whether this path exists, or creates it: here, with the same text, or
+/// through the variable that holds it.
+fn is_handled(cx: &Context, literal: &Literal) -> bool {
+    let text = code(literal.syntax());
+    let holder = literal.syntax().parent().and_then(|p| {
+        let constant = Const::cast(p.clone()).and_then(|c| c.name());
+        constant.or_else(|| Var::cast(p)?.name())
+    });
+    let same_text = |l: Literal| code(l.syntax()) == text && may_be_missing(l.syntax());
+    let same_name = |n: NameRef| {
+        let is_holder = n
+            .name()
+            .zip(holder.as_ref())
+            .is_some_and(|(n, h)| n.text() == h.text());
+        is_holder && may_be_missing(n.syntax())
+    };
+    cx.nodes(SyntaxKind::LITERAL).any(same_text) || cx.nodes(SyntaxKind::NAME_REF).any(same_name)
+}
+
+/// Asking whether a missing file exists is the right thing to do, and so is creating it.
 fn may_be_missing(node: &SyntaxNode) -> bool {
     call_with_argument(node).is_some_and(|c| {
         let is_on = |class: &str| receiver_code(&c).as_deref() == Some(class);
@@ -95,5 +114,12 @@ mod tests {
                       \tFileAccess.open(\"res://absent.txt\", FileAccess.WRITE)\n\
                       \tprint(\"res://src/main.rs is gone.\")\n";
         assert_eq!(findings(&RULE, source), [0; 0]);
+        for source in [
+            "func f():\n\tif ResourceLoader.exists(\"res://absent.gd\"):\n\t\tload(\"res://absent.gd\")\n",
+            "func f():\n\tResourceSaver.save(r, \"res://absent.tres\")\n\tload(\"res://absent.tres\")\n",
+            "const A := \"res://absent.cfg\"\nfunc f():\n\tif FileAccess.file_exists(A):\n\t\tg(A)\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [], "{source}");
+        }
     }
 }
