@@ -15,7 +15,7 @@ use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_in_saver, is_loaded_data, writes_own_fields};
 use super::{
     common_type, enclosing_loose_virtual, infer, is_container, is_loose_virtual, is_object,
-    or_fractions, returns, returns_any, type_name,
+    or_fractions, returns, returns_any, shares_its_name, type_name,
 };
 use crate::context::{
     Context, called_name, code, enclosing_function, is_call_to, is_name, receiver_code, same_code,
@@ -342,6 +342,7 @@ fn is_callback_parameter(holder: &SyntaxNode) -> bool {
 fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool {
     let may_be_data = matches!(fault, Fault::Dictionary | Fault::VariantValue);
     if may_be_data && is_loaded_data(cx, holder)
+        || may_be_data && holder.kind() == SyntaxKind::PARAM && shares_its_name(cx, holder)
         || fault == Fault::Variant && is_fair_variant(cx, holder)
     {
         return true;

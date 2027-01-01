@@ -12,7 +12,7 @@ use super::{
     returns_any, text_keys, type_code,
 };
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, is_name, receiver_code,
+    Context, called_name, code, enclosing_function, is_call_to, is_name, receiver, receiver_code,
     string_value, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
@@ -96,22 +96,58 @@ fn is_name_exported(cx: &Context, place: &SyntaxNode, name: &str) -> bool {
         return false;
     };
     // Not `cx.calls`, which would read every call of the file for each dictionary.
-    EXPORTS.iter().any(|name| cx.writes(name))
-        && function
-            .descendants()
-            .filter_map(CallExpr::cast)
-            .filter(|call| is_call_to(call, EXPORTS))
-            .filter(|call| enclosing_function(call.syntax()).as_ref() == Some(&function))
-            .any(|call| {
-                let mut names = call.syntax().descendants().filter_map(NameRef::cast);
-                names.any(|n| {
-                    n.name().is_some_and(|token| token.text() == name)
-                        && outside_literals(n.syntax())
-                            .and_then(|list| list.parent())
-                            .as_ref()
-                            == Some(call.syntax())
-                })
+    if !EXPORTS.iter().any(|name| cx.writes(name)) {
+        return false;
+    }
+    let holders = holders(&function, name);
+    function
+        .descendants()
+        .filter_map(CallExpr::cast)
+        .filter(|call| is_call_to(call, EXPORTS))
+        .filter(|call| enclosing_function(call.syntax()).as_ref() == Some(&function))
+        .any(|call| {
+            let mut names = call.syntax().descendants().filter_map(NameRef::cast);
+            names.any(|n| {
+                n.name()
+                    .is_some_and(|token| holders.iter().any(|h| h == token.text()))
+                    && outside_literals(n.syntax())
+                        .and_then(|list| list.parent())
+                        .as_ref()
+                        == Some(call.syntax())
             })
+        })
+}
+
+/// `name`, and what it goes into: `list.push_back(name)`, then `result.items = list`.
+fn holders(function: &SyntaxNode, name: &str) -> Vec<String> {
+    let is_in = |held: &[String], e: Option<Expr>| {
+        matches!(e, Some(Expr::Name(n))
+            if n.name().is_some_and(|token| held.iter().any(|h| h == token.text())))
+    };
+    let first_name = |e: Option<Expr>| e?.syntax().descendants().find_map(NameRef::cast)?.name();
+    let mut held = vec![name.to_string()];
+    let mut count = 0;
+    while held.len() > count {
+        count = held.len();
+        for n in function.descendants() {
+            let into = match n.kind() {
+                SyntaxKind::CALL => CallExpr::cast(n)
+                    .filter(|c| is_call_to(c, &["append", "push_back"]))
+                    .filter(|c| is_in(&held, c.arguments().next()))
+                    .and_then(|c| first_name(receiver(&c))),
+                SyntaxKind::ASSIGNMENT => Assignment::cast(n)
+                    .filter(|a| is_in(&held, a.value()))
+                    .and_then(|a| first_name(a.target())),
+                _ => None,
+            };
+            if let Some(into) = into
+                && !held.iter().any(|h| h == into.text())
+            {
+                held.push(into.text().to_string());
+            }
+        }
+    }
+    held
 }
 
 /// The first parent that is not a dictionary or a list: what an imposed one holds is imposed too.
@@ -253,8 +289,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|t| format!("Dictionary[String, {t}]"))
             .map(|t| format!(", or if it is a table, declare `{t}`{}", or_fractions(&t)))
             .unwrap_or_default();
-        // `generate(image, {"color": c, "width": w})`: a class cannot replace it, a table can.
-        if table.is_empty() && is_walked(cx, d.syntax()) {
+        // A table can still get a precise type, except where `for key in params:` reads it: the
+        // keys are data, and the parameter is where to type them.
+        if table.is_empty() && is_walked(cx, d.syntax(), |s| &s.walked_parameters)
+            || is_walked(cx, d.syntax(), |s| &s.looped_parameters)
+        {
             continue;
         }
         report(
@@ -376,7 +415,8 @@ func all(items) -> void:
         // Another parameter, a list of objects, and a table whose precise type can be written.
         assert_eq!(lines("s.generate(L, 1)"), [2]);
         assert_eq!(lines("s.all([L])"), [2]);
-        assert_eq!(lines("s.handle({\"a\": 1, \"b\": 2})"), [2]);
+        // The keys are data, even where a typed table could be written.
+        assert_eq!(lines("s.handle({\"a\": 1, \"b\": 2})"), []);
     }
 
     #[test]
@@ -533,5 +573,12 @@ func f(v, bare: Dictionary) -> void:
             let found = project_findings(&RULE, &[("a.gd", source), ("b.gd", other)]);
             assert_eq!(found.len(), 1, "{other}");
         }
+    }
+    #[test]
+    fn stays_quiet_when_the_data_travels_to_json() {
+        let source = "func merge(file: FileAccess, result: Dictionary):\n\tvar list := []\n\tvar item := {\"a\": x, \"b\": y}\n\tlist.push_back(item)\n\tresult.items = list\n\tfile.store_string(JSON.stringify(result))\n";
+        assert_eq!(findings(&RULE, source), []);
+        let kept = source.replace("result.items = list", "result.items = other");
+        assert_eq!(findings(&RULE, &kept), [3]);
     }
 }

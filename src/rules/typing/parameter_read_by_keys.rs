@@ -6,7 +6,8 @@ use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{
-    enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
+    enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, shares_its_name,
+    type_code, type_name,
 };
 use crate::context::{
     Context, call_with_argument, called_name, enclosing_function, is_call_to, is_name,
@@ -170,6 +171,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if is_comparator(&function)
             || is_foreign_callback(cx, &function)
             || is_type_inherited(cx, &p)
+            || shares_its_name(cx, p.syntax())
             || is_used_whole(&function, name)
             || are_optional(&function, name, &keys)
         {
@@ -192,7 +194,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{assert_marked, findings};
+    use crate::testing::{assert_marked, findings, project_findings};
 
     #[test]
     fn marked_lines() {
@@ -216,5 +218,27 @@ mod tests {
     fn a_lambda_parameter_hides_the_outer_one() {
         let source = "func f(p: Dictionary):\n\tvar g := func(\n\t\tp: Dictionary\n\t):\n\t\tprint(p[\"a\"], p[\"b\"])\n\tg.call(p)\n";
         assert_eq!(findings(&RULE, source), [3]);
+    }
+    #[test]
+    fn stays_quiet_when_scripts_share_a_method_called_on_any_object() {
+        let state = "func enter(ctx: Dictionary):\n\tprint(ctx.a, ctx.b)\n";
+        let lines = |other: &str, call: &str| {
+            let machine = format!("func go(state):\n\t{call}\n");
+            let files = [("a.gd", state), ("b.gd", other), ("c.gd", &machine)];
+            let dictionary = &crate::rules::typing::annotations::UNTYPED_DICTIONARY;
+            [&RULE, dictionary].map(|rule| {
+                let found = project_findings(rule, &files);
+                found.iter().filter(|(file, _)| file == "a.gd").count()
+            })
+        };
+        let namesake = "func enter(ctx):\n\tpass\n";
+        assert_eq!(lines(namesake, "state.enter({})"), [0, 0]);
+        // Only one script has it, or nothing calls it through an object.
+        assert_eq!(lines("func leave():\n\tpass\n", "state.enter({})"), [1, 0]);
+        assert_eq!(lines(namesake, "enter({})"), [1, 0]);
+        let plain = "func enter(ctx: Dictionary):\n\tpass\n";
+        let files = [("a.gd", plain), ("b.gd", "func go(s):\n\ts.enter({})\n")];
+        let dictionary = &crate::rules::typing::annotations::UNTYPED_DICTIONARY;
+        assert_eq!(project_findings(dictionary, &files).len(), 1);
     }
 }

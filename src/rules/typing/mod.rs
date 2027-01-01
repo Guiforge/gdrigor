@@ -38,6 +38,28 @@ pub const RULES: &[Rule] = &[
     two_bool_parameters::RULE,
 ];
 
+/// Several scripts have the function around the node, and it is called on an object: in
+/// `state.enter(ctx)`, changing the type of one parameter alone breaks the call.
+// shortcut: quiet even where every caller types `state`, until gdrigor knows the types of values.
+fn shares_its_name(cx: &Context, node: &SyntaxNode) -> bool {
+    let function = enclosing_function(node).and_then(Func::cast);
+    // A static function is called on its class, whose type is known.
+    let method = function.filter(|f| !f.is_static());
+    method.and_then(|f| f.name()).is_some_and(|name| {
+        let name = name.text();
+        let mut namesakes = cx
+            .project
+            .declarations_of(name)
+            .filter(|(script, d)| d.kind == Kind::Function && !script.is_test);
+        namesakes.nth(1).is_some()
+            && cx
+                .project
+                .scripts
+                .iter()
+                .any(|s| s.called_on_objects.contains(name))
+    })
+}
+
 /// Virtual methods of Godot 4.8 whose signature imposes `Array`, `Dictionary` or `Variant`
 /// (taken from `ClassDB`, without the `*Extension` classes).
 const LOOSELY_TYPED_VIRTUALS: &[&str] = &[
