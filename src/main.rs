@@ -375,7 +375,12 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         let mut message = format!("no project.godot in {}", folder.display());
         let near: Vec<_> = nearby_projects(&folder)
             .iter()
-            .map(|p| format!("`gdrigor {}`", p.display()))
+            .map(|p| {
+                let path = p.display().to_string();
+                // A path with a space must be one argument.
+                let quote = if path.contains(' ') { "\"" } else { "" };
+                format!("`gdrigor {quote}{path}{quote}`")
+            })
             .collect();
         if !near.is_empty() {
             let _ = write!(message, ": try {}", near.join(" or "));
@@ -1300,6 +1305,7 @@ mod tests {
                 ("repo/game/project.godot", b"".as_slice()),
                 ("repo/game/scripts/ui/a.gd", b""),
                 ("repo/docs/a.md", b""),
+                ("other/My Game/project.godot", b""),
             ],
         );
         let message = |path: &str| {
@@ -1308,6 +1314,11 @@ mod tests {
         };
         let below = format!("try `gdrigor {}`", folder.0.join("repo/game").display());
         assert!(message("repo").ends_with(&below), "{}", message("repo"));
+        assert!(
+            message("other").ends_with("My Game\"`"),
+            "{}",
+            message("other")
+        );
         let above = message("repo/game/scripts/ui");
         assert!(above.ends_with("ui/../..`"), "{above}");
         assert!(!message("repo/docs").contains("try"));

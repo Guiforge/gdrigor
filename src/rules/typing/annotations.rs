@@ -190,6 +190,7 @@ fn is_from_engine(cx: &Context, value: Expr) -> bool {
         Expr::Call(call) => called_name(&call).is_some_and(|n| {
             (ENGINE_METHODS.contains(&n.as_str()) || ENGINE_RETURNS.lines().any(|m| m == n))
                 && cx.project.return_type(&n).is_none()
+                && !is_own_function(cx, &call, &n)
         }),
         // `json.data`, unless it is the `data` of a project class.
         Expr::Attribute(a) => {
@@ -199,6 +200,12 @@ fn is_from_engine(cx: &Context, value: Expr) -> bool {
         }
         _ => false,
     }
+}
+
+/// `get_names()` in a script that declares it: the project can give it a type.
+fn is_own_function(cx: &Context, call: &CallExpr, name: &str) -> bool {
+    receiver_code(call).is_none_or(|r| r == "self")
+        && cx.declarations().iter().any(|d| d.name == name)
 }
 
 fn is_engine_array(cx: &Context, value: &Expr) -> bool {
@@ -568,6 +575,14 @@ mod tests {
     #[test]
     fn project_function_named_like_an_engine_method() {
         let source = "func get_property_list() -> Array[int]:\n\treturn l\nfunc f(o):\n\tvar a: Array = o.get_property_list()\n";
+        assert_eq!(findings(&UNTYPED_ARRAY, source), [4]);
+    }
+
+    #[test]
+    fn own_function_without_a_type_named_like_an_engine_method() {
+        let source = "func get_names():\n\treturn l\nfunc f(o):\n\tvar a: Array = get_names()\n\t\
+                      var b: Array = o.get_names()\n";
+        // `o` may be an object of the engine.
         assert_eq!(findings(&UNTYPED_ARRAY, source), [4]);
     }
 

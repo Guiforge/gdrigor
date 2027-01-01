@@ -34,7 +34,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let project = cx.project;
     let run_by_hand = RUN_BY_HAND.iter().any(|name| cx.writes(name))
         && cx.tree.source().lines().any(|l| {
-            let mut words = l.split_whitespace().skip_while(|w| *w != "extends");
+            let line = l.trim_start_matches('\u{feff}');
+            let mut words = line.split_whitespace().skip_while(|w| *w != "extends");
             words.next().is_some() && words.next().is_some_and(|w| RUN_BY_HAND.contains(&w))
         });
     let class_mentioned = cx.declarations().iter().any(|d| {
@@ -336,5 +337,12 @@ mod tests {
             );
         }
         fs::remove_dir_all(&root).unwrap();
+    }
+
+    /// The mark some editors write at the start of a file.
+    #[test]
+    fn reads_past_a_byte_order_mark() {
+        let source = "\u{feff}extends SceneTree\nfunc _init():\n\tquit()\n";
+        assert_eq!(project_findings(&RULE, &[("tool.gd", source)]), []);
     }
 }
