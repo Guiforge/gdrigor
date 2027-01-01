@@ -370,7 +370,7 @@ func f(a):
 
 ### unnecessary-pass
 
-`pass` fills an empty block. Next to another statement, or a second `pass`, it is useless: delete it.
+`pass` fills an empty block. Next to another statement, or a second `pass`, it is useless: delete it. The `pass` at the end of a lambda, before a `,` or a `\`, is not reported: Godot needs it to find the end.
 
 ```gdscript
 # Bad
