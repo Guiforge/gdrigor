@@ -58,7 +58,18 @@ Run `gdrigor` before you say you are done. Fix the code, not the linter:
 no new ignore comment without a real reason, and no change to gdrigor.toml.
 ```
 
-It will not tell you whether the game is fun, or whether the code does what you asked. Read it, and play.
+Godot has the best defense against invented names, and leaves it off. In `project.godot`:
+
+```ini
+[debug]
+
+gdscript/warnings/unsafe_method_access=2
+gdscript/warnings/unsafe_property_access=2
+```
+
+These two make it an error to use a method or a property that the written type does not have. They need typed code: on an old project, expect a lot of errors at first.
+
+gdrigor will not tell you whether the game is fun, or whether the code does what you asked. Read it, and play.
 
 ## Install
 
