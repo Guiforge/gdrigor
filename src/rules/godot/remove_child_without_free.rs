@@ -3,8 +3,10 @@
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, NameRef, Var, WhileStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::descendants_of;
-use crate::context::{Context, code, enclosing_named_function, is_call_to, receiver_code, start};
+use super::{descendants_of, sources};
+use crate::context::{
+    Context, code, enclosing_named_function, is_call_to, is_local, receiver_code, start,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -18,25 +20,63 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(removed) = call.arguments().next() else {
             continue;
         };
-        if drains_children(&call, &removed) {
+        if drains_children(&call, &removed) && !reuses_members(cx) {
             report(
                 findings,
                 call.syntax(),
-                "child removed then dropped: keep it in a variable and `queue_free()` it",
+                "child removed, then lost if nothing else holds it: keep it in a variable and \
+                 `queue_free()` it",
             );
         }
         let (Expr::Name(_), Some(f)) = (&removed, enclosing_named_function(call.syntax())) else {
             continue;
         };
         let name = code(removed.syntax());
-        if is_taken_here(f.syntax(), &name) && !is_used_or_freed(f.syntax(), &call, &name) {
+        if is_taken_here(f.syntax(), &name)
+            && !is_used_or_freed(f.syntax(), &call, &name)
+            && !reuses_members(cx)
+        {
             report(
                 findings,
                 call.syntax(),
-                format!("`{name}` removed then dropped: add `{name}.queue_free()`"),
+                format!(
+                    "`{name}` removed, then lost if nothing else holds it: add \
+                     `{name}.queue_free()`"
+                ),
             );
         }
     }
+}
+
+/// `add_child(_pages[i])` or `for p in _pages: add_child(p)`: the script keeps nodes in a member and
+/// swaps them, so the removed one may still be held there.
+fn reuses_members(cx: &Context) -> bool {
+    cx.calls(&["add_child"]).any(|call| {
+        let (Some(added), Some(f)) = (
+            call.arguments().next(),
+            enclosing_named_function(call.syntax()),
+        ) else {
+            return false;
+        };
+        let f = f.syntax();
+        let is_member = |e: &Expr| base_name(e).is_some_and(|name| !is_local(f, &name));
+        is_member(&added)
+            || base_name(&added).is_some_and(|name| sources(f, &name).iter().any(is_member))
+    })
+}
+
+/// The `a` of `a`, `a.b` or `a[i].b`, `self` aside.
+fn base_name(e: &Expr) -> Option<String> {
+    let base = match e {
+        Expr::Name(n) => return Some(n.name()?.text().to_string()),
+        Expr::Attribute(a) => match a.base()? {
+            Expr::SelfExpr(_) => return Some(a.name()?.text().to_string()),
+            base => base,
+        },
+        Expr::Subscript(s) => s.base()?,
+        _ => return None,
+    };
+    base_name(&base)
 }
 
 /// A loop over the children, or a local taken from the tree or created here. A member, a parameter
@@ -143,6 +183,10 @@ mod tests {
             ("for c in p.get_children():\n\t\tp.remove_child(c)", 3),
             ("var c := get_child(0)\n\tremove_child(c)", 3),
             ("var c := Node.new()\n\tadd_child(c)\n\tremove_child(c)", 4),
+            (
+                "var c := get_child(0)\n\tremove_child(c)\n\tvar d := Node.new()\n\tadd_child(d)",
+                3,
+            ),
             ("var c := $N\n\tremove_child(c)", 3),
             ("var c := get_child(0) as Node\n\tremove_child(c)", 3),
             (
@@ -183,6 +227,19 @@ mod tests {
             "remove_child(get_child(0))",
         ] {
             let source = format!("func f(p):\n\t{body}\n");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
+        }
+        // The removed child is one of the nodes that a member holds.
+        for added in [
+            "add_child(_page)",
+            "add_child(self._page)",
+            "add_child(_pages[i])",
+            "for p in _pages:\n\t\tadd_child(p)",
+            "var p = _pages[i]\n\tadd_child(p)",
+        ] {
+            let source = format!(
+                "var _page\nvar _pages\nfunc f():\n\tfor c in get_children():\n\t\tremove_child(c)\n\t{added}\n"
+            );
             assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
