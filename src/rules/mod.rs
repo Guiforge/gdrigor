@@ -53,8 +53,11 @@ impl Edit {
 }
 
 /// Replaces `node` with `before`, then `kept`, one of its parts, then `after`. `kept` is not
-/// rewritten.
+/// rewritten. Nothing if `kept` has several lines: parentheses around it may hold them together.
 pub fn keep(node: &SyntaxNode, kept: &SyntaxNode, before: &str, after: &str) -> Vec<Edit> {
+    if kept.text().contains_char('\n') {
+        return Vec::new();
+    }
     let (Some(node), Some(kept)) = (ast::code_range(node), ast::code_range(kept)) else {
         return Vec::new();
     };

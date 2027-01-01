@@ -43,7 +43,7 @@ player.gd:25:6: unused-function: function never called: remove `heal`
 ```yaml
 repos:
   - repo: https://github.com/Guiforge/gdrigor
-    rev: v0.1.0
+    rev: v0.2.0
     hooks:
       - id: gdrigor
         args: [game]  # the folder of project.godot, if it is not the root
@@ -54,7 +54,7 @@ Then run `prek install` or `pre-commit install`. The first run compiles gdrigor,
 **As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Linux, Windows, macOS), or with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
-cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.1.0
+cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.2.0
 gdrigor path/to/project
 ```
 
@@ -102,11 +102,11 @@ Ten rules wait for a setting of their own, such as your palette or your banned w
 
 ## Compared with other linters
 
-Facts as of January 2027, read from each project's code and documentation. For gdrigor, `--fix` and `--format` are on `main`, not yet in a release. Something wrong or outdated? [Open an issue](https://github.com/Guiforge/gdrigor/issues/new).
+Facts as of January 2027, read from each project's code and documentation. Something wrong or outdated? [Open an issue](https://github.com/Guiforge/gdrigor/issues/new).
 
 | Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
 | --- | --- | --- | --- | --- | --- | --- |
-| **gdrigor** (Rust)<br>new, v0.1.0, Jan 2027 | 112 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| **gdrigor** (Rust)<br>new, v0.2.0, Jan 2027 | 112 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
 | [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
 | [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
 | [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |
@@ -120,7 +120,7 @@ Pick another when you want a formatter (gdtoolkit, GDScript-formatter, gdstyle),
 
 ## Good to know
 
-- **Fast.** My game, 523 scripts and 192,000 lines, takes about 0.3 s on a laptop (Ryzen 7 7840U). There is no cache: every run reads everything.
+- **Fast.** My game, 536 scripts and about 190,000 lines, takes under half a second on a laptop (Ryzen 7 7840U). There is no cache: every run reads everything.
 - **Careful.** There is no type inference: rules read what is written. When a name could mean two things, they stay quiet.
 - **Not always right.** Before the first release, I had AI reviewers judge 184 random alerts on eleven public projects it had never seen: about 80% useful, 15% a matter of taste, 5% wrong. An earlier round on other projects was worse, with 21% wrong, so yours may differ. [Report a false alarm](https://github.com/Guiforge/gdrigor/issues/new?template=false_alarm.yml): each one becomes a test.
 - **Only a linter.** To format your code, use [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter). To check types, trust Godot.

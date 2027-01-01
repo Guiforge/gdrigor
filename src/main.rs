@@ -99,7 +99,7 @@ fn main() -> ExitCode {
         let _ = writeln!(std::io::stdout(), "{answer}");
         return ExitCode::SUCCESS;
     }
-    if env::args_os().nth(1).is_some_and(|a| a == "--explain") {
+    if env::args_os().len() <= 3 && env::args_os().nth(1).is_some_and(|a| a == "--explain") {
         return explain_rule(env::args_os().nth(2).as_deref());
     }
     let cli = match arguments(env::args_os().skip(1)) {

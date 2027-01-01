@@ -272,6 +272,43 @@ mod tests {
         );
     }
 
+    /// Without its parentheses, a receiver on several lines would end at the first one.
+    #[test]
+    fn keeps_parentheses_around_line_breaks() {
+        untouched(
+            "lines",
+            &[
+                "n = (l\n[0].size()) == 0",
+                "n = k in (d\n[\"a\"].keys())",
+                "n = (l\n.items.size()) > 0",
+            ],
+        );
+        // The rest of the file is fixed all the same.
+        check(
+            "beside",
+            &[
+                ("n = (l\n.a.size()) == 0", "n = (l\n.a.size()) == 0"),
+                ("n = l.size() == 0", "n = l.is_empty()"),
+            ],
+        );
+    }
+
+    /// It may lead to an excluded folder, or out of the project.
+    #[cfg(unix)]
+    #[test]
+    fn does_not_write_through_a_link() {
+        let root = std::env::temp_dir().join(format!("gdrigor-fix-{}-link", std::process::id()));
+        fs::create_dir_all(root.join("addons")).unwrap();
+        let target = root.join("addons/a.gd");
+        let source = "func f(l):\n\treturn l.size() == 0\n";
+        fs::write(&target, source).unwrap();
+        std::os::unix::fs::symlink(&target, root.join("b.gd")).unwrap();
+        let (count, refusals) = run_once(&root);
+        assert_eq!(fs::read_to_string(&target).unwrap(), source);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!((count, refusals.len()), (0, 1), "{refusals:?}");
+    }
+
     #[test]
     fn keeps_what_may_change_behaviour() {
         untouched(

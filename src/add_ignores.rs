@@ -236,17 +236,19 @@ fn same_code(original: &str, new: &str) -> bool {
 
 /// All or nothing: writes a file next to it, then renames it.
 pub fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
-    // Renaming over a link would replace the link.
-    let path = fs::canonicalize(path)?;
-    if fs::read(&path)? != original.as_bytes() {
+    // It may lead to an excluded folder, or out of the project.
+    if fs::symlink_metadata(path)?.is_symlink() {
+        return Err(io::Error::other("a link: change the file it leads to"));
+    }
+    if fs::read(path)? != original.as_bytes() {
         return Err(io::Error::other("the file changed during the run"));
     }
-    let permissions = fs::metadata(&path)?.permissions();
+    let permissions = fs::metadata(path)?.permissions();
     // A rename would not mind, but someone locked this file.
     if permissions.readonly() {
         return Err(io::Error::other("read-only"));
     }
-    let mut temporary = path.clone().into_os_string();
+    let mut temporary = path.as_os_str().to_os_string();
     temporary.push(".gdrigor-tmp");
     // Never over an existing file. Outside `write`, whose failure deletes the temporary file.
     let mut file = fs::File::create_new(&temporary)
@@ -255,7 +257,7 @@ pub fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
         file.write_all(new.as_bytes())?;
         file.set_permissions(permissions.clone())?;
         file.sync_all()?;
-        fs::rename(&temporary, &path)
+        fs::rename(&temporary, path)
     };
     write().inspect_err(|_| {
         let _ = fs::remove_file(&temporary);
