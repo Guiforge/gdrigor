@@ -131,7 +131,7 @@ mod tests {
             "\tfor u in l:\n\t\tvar g = func(): l.erase(u)\n",
         ];
         for source in clean {
-            assert!(lines(source).is_empty(), "{source}");
+            assert_eq!(lines(source), [], "{source}");
         }
     }
 
@@ -143,6 +143,6 @@ mod tests {
         assert_eq!(lines(guarded), [3]);
         // The `continue` of an inner loop does not resume ours.
         let nested = "\tfor u in l:\n\t\tl.erase(u)\n\t\tfor v in u:\n\t\t\tcontinue\n\t\treturn\n";
-        assert!(lines(nested).is_empty());
+        assert_eq!(lines(nested), []);
     }
 }

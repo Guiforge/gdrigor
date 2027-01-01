@@ -81,7 +81,7 @@ mod tests {
             "func f():\n\tt.kill()\n\tawait t.step_finished\n",
             "func f():\n\tvar x := create_tween()\n\tawait x.finished\n\tx.kill()\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

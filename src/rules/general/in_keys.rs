@@ -48,6 +48,6 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tvar _a = k in d\n\tvar _b = k in d.values()\n\
                       \tfor k: String in d.keys():\n\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

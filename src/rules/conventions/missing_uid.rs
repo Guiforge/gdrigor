@@ -67,10 +67,10 @@ mod tests {
         };
         assert_eq!(lines(""), [1, 2]);
         assert_eq!(lines("# gdrigor: ignore=missing-uid (r)\n"), [3]);
-        assert!(lines("# gdrigor: ignore-file=missing-uid (r)\n").is_empty());
+        assert_eq!(lines("# gdrigor: ignore-file=missing-uid (r)\n"), []);
         std::fs::write(folder.join("a.gd.uid"), "").unwrap();
         std::fs::write(folder.join("s.gdshader.uid"), "").unwrap();
-        assert!(lines("").is_empty());
+        assert_eq!(lines(""), []);
         std::fs::remove_dir_all(&folder).unwrap();
     }
 }

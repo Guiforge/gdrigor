@@ -79,7 +79,7 @@ mod tests {
             "\tif a:\n\t\tif b:\n\t\t\tg()\n\t\th()\n",
         ] {
             let source = format!("func f():\n{body}");
-            assert!(findings(&RULE, &source).is_empty(), "{body}");
+            assert_eq!(findings(&RULE, &source), [], "{body}");
         }
     }
 
@@ -90,9 +90,9 @@ mod tests {
         let source = "func f():\n\tif a:\n\t\tpass\n\telse:\n\t\tif b:\n\t\t\tif c:\n\t\t\t\tg()\n";
         assert_eq!(findings(&RULE, source), [5]);
         let fixed = "func f():\n\tif a:\n\t\tpass\n\telif b and c:\n\t\tg()\n";
-        assert!(findings(&RULE, fixed).is_empty());
+        assert_eq!(findings(&RULE, fixed), []);
         for rule in general::RULES {
-            assert!(findings(rule, fixed).is_empty(), "{}", rule.name);
+            assert_eq!(findings(rule, fixed), [], "{}", rule.name);
         }
     }
 }

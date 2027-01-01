@@ -80,7 +80,7 @@ mod tests {
             "get_parent()",
         ] {
             let source = format!("func f():\n\tvar a = {path}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 

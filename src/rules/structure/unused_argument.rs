@@ -55,16 +55,12 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(a, _b, c, d, e, ...rest):\n\ta.g(c[0])\n\tvar _h = func(): return d\n\th(func():\n\t\tif true:\n\t\t\te += 1\n\t)\n\nfunc g():\n\tvar _i = func(w): pass\n";
-        assert!(
-            findings(&RULE, source).is_empty(),
-            "{:?}",
-            findings(&RULE, source)
-        );
+        assert_eq!(findings(&RULE, source), [], "{:?}", findings(&RULE, source));
     }
 
     #[test]
     fn reads_init_and_default_values() {
         assert_eq!(findings(&RULE, "func _init(a: int):\n\tpass\n"), [1]);
-        assert!(findings(&RULE, "func f(a, b = a):\n\tg(b)\n").is_empty());
+        assert_eq!(findings(&RULE, "func f(a, b = a):\n\tg(b)\n"), []);
     }
 }

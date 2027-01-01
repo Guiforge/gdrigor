@@ -47,6 +47,6 @@ mod tests {
 
     #[test]
     fn stays_quiet() {
-        assert!(findings(&RULE, &source(6)).is_empty());
+        assert_eq!(findings(&RULE, &source(6)), []);
     }
 }

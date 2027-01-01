@@ -84,7 +84,7 @@ mod tests {
             "func f(a, b):\n\tif a:\n\t\tg()\n\telif b:\n\t\tg() # why\n",
             "func f(a, b):\n\tif a:\n\t\t# why\n\t\tg()\n\telif b:\n\t\tg()\n",
         ] {
-            assert!(findings(&RULE, source).is_empty(), "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 
@@ -93,7 +93,7 @@ mod tests {
         let fixed = "func f(a, b):\n\tif a or b:\n\t\treturn 1\n\treturn 2\n";
         for rule in general::RULES.iter().chain(structure::RULES) {
             if rule.name != "unused-argument" {
-                assert!(findings(rule, fixed).is_empty(), "{}", rule.name);
+                assert_eq!(findings(rule, fixed), [], "{}", rule.name);
             }
         }
     }

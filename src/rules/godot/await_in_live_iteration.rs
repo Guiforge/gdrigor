@@ -117,7 +117,7 @@ mod tests {
             "func f():\n\tfor u in units:\n\t\tif u:\n\t\t\tawait animate(u)\n\t\tbreak\n",
             "func f():\n\tfor u in units:\n\t\treturn await animate(u)\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

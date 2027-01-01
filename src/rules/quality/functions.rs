@@ -212,17 +212,17 @@ mod tests {
 
     #[test]
     fn too_long_stays_quiet() {
-        assert!(findings(&TOO_LONG, &long(80)).is_empty());
+        assert_eq!(findings(&TOO_LONG, &long(80)), []);
         let table = format!(
             "func f():\n\treturn {{\n{}\t}}\n",
             (0..100)
                 .map(|i| format!("\t\t{i}: Color({i}),\n"))
                 .collect::<String>()
         );
-        assert!(findings(&TOO_LONG, &table).is_empty());
+        assert_eq!(findings(&TOO_LONG, &table), []);
         // Suppressing another finding adds a line, which must not create this one.
         let suppression = "\t# gdrigor: ignore=size-zero (test)\n\tg()\n";
-        assert!(findings(&TOO_LONG, &(long(79) + suppression)).is_empty());
+        assert_eq!(findings(&TOO_LONG, &(long(79) + suppression)), []);
     }
 
     fn ifs(count: usize) -> String {
@@ -261,12 +261,12 @@ mod tests {
 
     #[test]
     fn too_complex_stays_quiet() {
-        assert!(findings(&TOO_COMPLEX, &ifs(14)).is_empty());
-        assert!(findings(&TOO_COMPLEX, &match_of(15)).is_empty());
+        assert_eq!(findings(&TOO_COMPLEX, &ifs(14)), []);
+        assert_eq!(findings(&TOO_COMPLEX, &match_of(15)), []);
         // Lambdas count apart.
         let lambda = "\t\t\tif a:\n\t\t\t\tg()\n".repeat(8);
         let source = format!("{}\tg(func():\n{lambda}\t)\n", ifs(8));
-        assert!(findings(&TOO_COMPLEX, &source).is_empty());
+        assert_eq!(findings(&TOO_COMPLEX, &source), []);
     }
 
     fn nested(depth: usize) -> String {
@@ -290,8 +290,8 @@ mod tests {
 
     #[test]
     fn deep_nesting_stays_quiet() {
-        assert!(findings(&DEEP_NESTING, &nested(4)).is_empty());
+        assert_eq!(findings(&DEEP_NESTING, &nested(4)), []);
         let elif = "func f():\n\tif a:\n\t\tpass\n\telif b:\n\t\tif c:\n\t\t\tif d:\n\t\t\t\tif e:\n\t\t\t\t\tpass\n";
-        assert!(findings(&DEEP_NESTING, elif).is_empty());
+        assert_eq!(findings(&DEEP_NESTING, elif), []);
     }
 }

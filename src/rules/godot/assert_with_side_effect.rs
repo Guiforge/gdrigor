@@ -110,7 +110,7 @@ mod tests {
             "assert(p.duplicate().pop_back() == 1)",
         ] {
             let source = format!("func f():\n\t{statement}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

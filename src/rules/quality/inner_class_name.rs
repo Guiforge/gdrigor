@@ -40,6 +40,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "class City:\n\tpass\nclass _State2:\n\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

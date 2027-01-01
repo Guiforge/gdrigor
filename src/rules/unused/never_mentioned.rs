@@ -106,7 +106,7 @@ mod tests {
 
         // The editor reads exported variables.
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n";
-        assert!(findings(&MEMBER, source).is_empty());
+        assert_eq!(findings(&MEMBER, source), []);
 
         // An enum read as a whole uses all its values.
         let files = [

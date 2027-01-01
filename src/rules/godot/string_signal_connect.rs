@@ -48,7 +48,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -90,18 +90,14 @@ mod tests {
 	o.call("refresh")
 "#,
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 
     #[test]
     fn suggests_the_typed_form() {
         let source = "func f():\n\tb.connect(\"pressed\", g)\n";
-        let (diagnostics, _) = crate::testing::run(&[&RULE], &[("a.gd", source)], "".as_ref());
-        assert!(
-            diagnostics[0].message.contains("`b.pressed.connect(...)`"),
-            "{}",
-            diagnostics[0].message
-        );
+        let message = &messages(&RULE, source)[0];
+        assert!(message.contains("`b.pressed.connect(...)`"), "{message}");
     }
 }

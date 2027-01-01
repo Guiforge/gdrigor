@@ -63,13 +63,13 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "pass\n\nvar a = 1\n\nclass A:\n\tpass\n\nfunc f():\n\t# nothing\n\tpass\n\nfunc g(x):\n\tmatch x:\n\t\t1:\n\t\t\tpass\n\tif x:\n\t\t@warning_ignore_start(\"unused_variable\")\n\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn reports_after_extends_and_double_pass() {
         assert_eq!(findings(&RULE, "class A:\n\textends Node\n\tpass\n"), [3]);
         assert_eq!(findings(&RULE, "func f():\n\tpass;pass\n"), [2]);
-        assert!(findings(&RULE, "class A extends Node:\n\tpass\n").is_empty());
+        assert_eq!(findings(&RULE, "class A extends Node:\n\tpass\n"), []);
     }
 }

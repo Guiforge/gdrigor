@@ -86,7 +86,7 @@ mod tests {
             "func _process():\n\tset_process(false)\n\tawait x.done\n\tset_process(true)\n",
             "func _physics_process():\n\tset_physics_process(false)\n\tawait x.done\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

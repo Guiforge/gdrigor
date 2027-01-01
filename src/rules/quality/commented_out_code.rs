@@ -204,7 +204,7 @@ mod tests {
             "# capitale (voir plus haut)\n",
             "# Exemple :\n# var a = 1\n",
         ] {
-            assert!(findings(&RULE, block).is_empty(), "{block}");
+            assert_eq!(findings(&RULE, block), [], "{block}");
         }
     }
 }

@@ -63,7 +63,7 @@ fn emitted_before(wait: &SyntaxNode, signal: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, run};
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -81,8 +81,7 @@ mod tests {
     #[test]
     fn advises() {
         let source = "func f():\n\tdone.emit()\n\tawait done\n";
-        let (found, _) = run(&[&RULE], &[("a.gd", source)], std::path::Path::new(""));
-        let message = &found[0].message;
+        let message = &messages(&RULE, source)[0];
         assert!(message.contains("emit.call_deferred()"), "{message}");
     }
 
@@ -96,7 +95,7 @@ mod tests {
             "other.emit()\n\tawait done",
         ] {
             let source = format!("func f():\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

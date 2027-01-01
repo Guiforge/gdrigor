@@ -53,11 +53,11 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tvar _a = is_nan(x)\n\tx = NAN\n\tvar _b = x == INF\n\
                       \tvar _c = x + NAN\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn stays_quiet_with_nan_on_both_sides() {
-        assert!(findings(&RULE, "func f():\n\tvar _a = NAN == NAN\n").is_empty());
+        assert_eq!(findings(&RULE, "func f():\n\tvar _a = NAN == NAN\n"), []);
     }
 }

@@ -41,8 +41,8 @@ mod tests {
 
     #[test]
     fn stays_quiet() {
-        assert!(findings(&RULE, &"var a\n".repeat(1000)).is_empty());
+        assert_eq!(findings(&RULE, &"var a\n".repeat(1000)), []);
         let suppression = "# gdrigor: ignore=size-zero (test)\n";
-        assert!(findings(&RULE, &("var a\n".repeat(1000) + suppression)).is_empty());
+        assert_eq!(findings(&RULE, &("var a\n".repeat(1000) + suppression)), []);
     }
 }

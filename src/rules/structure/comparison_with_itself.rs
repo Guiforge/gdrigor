@@ -47,6 +47,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(x, y):\n\tvar _a = x == y\n\tvar _b = x + x\n\tvar _c = g() == g()\n\tvar _d = x.h() > x.h()\n\tvar _e = await x == await x\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

@@ -49,6 +49,6 @@ mod tests {
         let source = "func f():\n\tvar _a = not (a < b)\n\tvar _b = not (a == b and c)\n\
                       \tvar _c = (not a) == b\n\tvar _d = a != b\n\
                       \tvar _e = -(a == b)\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

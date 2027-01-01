@@ -66,7 +66,7 @@ fn inexact(e: Expr) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -85,8 +85,8 @@ mod tests {
     #[test]
     fn the_advice_keeps_the_meaning() {
         let source = "func f(x):\n\tif x != -0.3:\n\t\tpass\n";
-        let (found, _) = crate::testing::run(&[&RULE], &[("a.gd", source)], "".as_ref());
-        assert!(found[0].message.contains("`not is_equal_approx(x, -0.3)`"));
+        let message = &messages(&RULE, source)[0];
+        assert!(message.contains("`not is_equal_approx(x, -0.3)`"));
     }
 
     #[test]
@@ -104,7 +104,7 @@ mod tests {
             "x < 0.1",
         ] {
             let source = format!("func f(x):\n\tif {condition}:\n\t\tpass\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

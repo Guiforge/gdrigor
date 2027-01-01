@@ -167,7 +167,7 @@ mod tests {
             "s.changed.connect(g)",
         ] {
             let source = format!("func update(s):\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
         let verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
         for name in verbs.chain(&["_update_panel"]) {
@@ -188,7 +188,7 @@ mod tests {
             "_on_child_added",
         ] {
             let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

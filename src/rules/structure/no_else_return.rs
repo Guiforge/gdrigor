@@ -66,7 +66,7 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(a, b):\n\tif a:\n\t\tg()\n\telse:\n\t\treturn 2\n\tif b:\n\t\treturn 1\n\treturn 0\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
         // The second `elif` follows one that does not return, so it cannot become an `if`.
         let source = "func f(a, b, c):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\tg()\n\telif c:\n\t\treturn 3\n\telse:\n\t\treturn 4\n";
         assert_eq!(findings(&RULE, source), [4]);
@@ -75,6 +75,6 @@ mod tests {
     #[test]
     fn stays_quiet_when_needless_bool_applies() {
         let source = "func f(a):\n\tif a > 1:\n\t\treturn true\n\telse:\n\t\treturn false\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

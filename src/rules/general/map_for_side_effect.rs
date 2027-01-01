@@ -45,6 +45,6 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tvar _a = l.map(g)\n\tg(l.map(h))\n\tmap(g)\n\
                       \tgrid.map(a, b)\n\treturn l.map(g)\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

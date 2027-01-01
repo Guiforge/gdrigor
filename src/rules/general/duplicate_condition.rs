@@ -55,13 +55,13 @@ mod tests {
                       \tif a == 1:\n\t\tpass\n\
                       \tif rng.randf() < 0.5:\n\t\tpass\n\telif rng.randf() < 0.5:\n\t\tpass\n\
                       \tif await g():\n\t\tpass\n\telif await g():\n\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn stays_quiet_on_calls() {
         let source =
             "func f():\n\tif g.get_8() == 0:\n\t\tpass\n\telif g.get_8() == 0:\n\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

@@ -66,8 +66,7 @@ fn is_literal_or_name(e: Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, run};
-    use std::path::Path;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -81,8 +80,7 @@ mod tests {
     #[test]
     fn advice_mentions_the_type() {
         let source = "func f(d):\n\tvar a := d[0] if d.has(0) else 0\n";
-        let (found, _) = run(&[&RULE], &[("a.gd", source)], Path::new(""));
-        let message = &found[0].message;
+        let message = &messages(&RULE, source)[0];
         assert!(message.contains("type on the left"), "{message}");
     }
 
@@ -93,6 +91,6 @@ mod tests {
                       \tvar _d = d[k].x if d.has(k) else 0\n\tvar _e = d[k] if k not in d else 0\n\
                       \tvar _f = d[k] if d.has(k) else V.ZERO\n\
                       \tvar _g = o[\"x\"] if \"x\" in o else 0\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

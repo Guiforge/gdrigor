@@ -58,6 +58,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(x):\n\tmatch x:\n\t\t1 when x:\n\t\t\tpass\n\t\t1:\n\t\t\tpass\n\t\t[var a]:\n\t\t\tpass\n\t\t[var a]:\n\t\t\tpass\n\tmatch x:\n\t\t1:\n\t\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

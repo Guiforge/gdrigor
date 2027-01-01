@@ -55,6 +55,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "const A = preload(\"res://a.gd\")\nfunc f(c: String):\n\tvar _b = load(\"res://b.gd\")\n\tvar _c = load(c)\n\tvar _d = load(c)\n\tvar _e = ResourceLoader.load(\"res://a.gd\")\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

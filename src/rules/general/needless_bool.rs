@@ -129,7 +129,7 @@ mod tests {
                       \tvar _c = 1 if a > 1 else 0\n\
                       \tif a > 1:\n\t\tg()\n\t\treturn true\n\telse:\n\t\treturn false\n\
                       \tif a > 1:\n\t\treturn true\n\telif b:\n\t\treturn true\n\telse:\n\t\treturn false\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]

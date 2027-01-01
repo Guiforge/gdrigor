@@ -144,10 +144,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "class_name Me\n\nvar m: Me\n\nstatic func f(o: Me):\n\to._x = 1\n\tm._x = 2\n\tMe._y()\n\tMe.new()._x = 3\n\tvar n := Me.new()\n\tn._x = 4\n\tvar p = o as Me\n\tp._x = 5\n\tfor q: Me in []:\n\t\tq._x = 6\n\t(func(r: Me): r._x = 7).call(o)\n\nfunc g():\n\tself._x = 1\n\tsuper._ready()\n\nclass Inner:\n\tfunc h(d: Inner, m: Me):\n\t\td._x = 1\n\t\tm._x = 2\n";
-        assert!(
-            findings(&RULE, source).is_empty(),
-            "{:?}",
-            findings(&RULE, source)
-        );
+        assert_eq!(findings(&RULE, source), [], "{:?}", findings(&RULE, source));
     }
 }

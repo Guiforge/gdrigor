@@ -61,7 +61,7 @@ mod tests {
             "func _draw():\n\tif tex == null:\n\t\ttex = load(p)\n",
             "func _draw():\n\tif not tex:\n\t\ttex = load(p)\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

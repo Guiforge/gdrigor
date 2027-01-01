@@ -53,12 +53,12 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tif a:\n\t\tpass\n\telse:\n\t\tif b:\n\t\t\tpass\n\t\tg()\n\
                       \tif a:\n\t\tpass\n\telif b:\n\t\tpass\n\telse:\n\t\tg()\n\t\tif c:\n\t\t\tpass\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn stays_quiet_after_return() {
         let source = "func f():\n\tif a:\n\t\treturn 1\n\telse:\n\t\tif b:\n\t\t\treturn 2\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

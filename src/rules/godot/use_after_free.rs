@@ -131,7 +131,7 @@ mod tests {
             "n.free()\n\tif x:\n\t\tn = Node.new()\n\t\tn.show()",
         ] {
             let source = format!("func f(x, l, m):\n\tvar n := Node.new()\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
         for source in [
             "var b\nfunc f():\n\tb.free()\n\t_rebuild()\n\tb.show()\n",
@@ -139,7 +139,7 @@ mod tests {
             "var b\nfunc f():\n\tb.free()\n\tawait done\n\tb.show()\n",
             "var a\nfunc f():\n\ta.b.free()\n\ta = A.new()\n\ta.b.show()\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

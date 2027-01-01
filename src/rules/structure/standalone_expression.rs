@@ -71,6 +71,6 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(a):\n\ta = 1\n\ta += 1\n\tg(a)\n\ta.h()\n\tawait a.i()\n\ta.j\n\ta and g()\n\tvar _b = a == 1\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

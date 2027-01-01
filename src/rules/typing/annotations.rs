@@ -385,7 +385,7 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
 mod tests {
     use super::*;
     use crate::rules::typing::dictionary_as_object;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn array_reports() {
@@ -402,7 +402,7 @@ mod tests {
     #[test]
     fn array_stays_quiet() {
         let source = "var a: Array[int] = [1]\nfunc f(v):\n\tif v is Array:\n\t\tpass\nfunc _get_property_list() -> Array:\n\treturn []\nfunc _iter_init(i: Array) -> bool:\n\treturn true\nfunc g() -> Array:\n\treturn [1, 2]\nfunc h(l):\n\tl.map(func(p) -> Array: return [p, 1])\n";
-        assert!(findings(&UNTYPED_ARRAY, source).is_empty());
+        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
     }
 
     #[test]
@@ -416,7 +416,7 @@ mod tests {
         // An object literal, a parameter read by keys, a returned object, the engine, a virtual
         // method.
         let source = "var a: Dictionary = {\"x\": 1, \"y\": 2}\nfunc f(p: Dictionary):\n\tprint(p[\"a\"], p[\"b\"])\nfunc g() -> Dictionary:\n\treturn {\"x\": 1, \"y\": 2}\nfunc h(o):\n\tfor p: Dictionary in o.get_property_list():\n\t\tpass\nfunc _validate_property(p: Dictionary):\n\tpass\nvar b: Dictionary[String, int] = {}\nfunc i():\n\tvar c := {\"x\": 1, \"y\": 2}\n";
-        assert!(findings(&UNTYPED_DICTIONARY, source).is_empty());
+        assert_eq!(findings(&UNTYPED_DICTIONARY, source), []);
     }
 
     #[test]
@@ -424,16 +424,16 @@ mod tests {
         // `dictionary-as-object` reports the literal with fixed keys.
         let source = "var a: Dictionary[String, Variant]\nvar b: Dictionary[String, int]\nvar c: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
         assert_eq!(findings(&VARIANT_VALUE, source), [1]);
-        assert!(findings(&UNTYPED_DICTIONARY, source).is_empty());
+        assert_eq!(findings(&UNTYPED_DICTIONARY, source), []);
     }
 
     #[test]
     fn nested_container() {
         let source = "var a: Array[Dictionary]\nvar b: Array[Array]\nvar c: Dictionary[String, Array]\nvar d: Array[City]\nvar e: Dictionary[Array, int]\n";
         assert_eq!(findings(&NESTED_CONTAINER, source), [1, 2, 3, 5]);
-        assert!(findings(&UNTYPED_ARRAY, source).is_empty());
+        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
         let imposed = "func _get_property_list() -> Array[Dictionary]:\n\tvar l: Array[Dictionary] = []\n\treturn l\n";
-        assert!(findings(&NESTED_CONTAINER, imposed).is_empty());
+        assert_eq!(findings(&NESTED_CONTAINER, imposed), []);
     }
 
     #[test]
@@ -460,14 +460,8 @@ mod tests {
         // member.
         let varies = "var m: Variant\nfunc f(n: Variant) -> void:\n\tif is_instance_valid(n) or m is int:\n\t\tpass\nfunc g(l) -> void:\n\tvar a: Variant = l[0]\n\tif a != null:\n\t\tpass\n\tfor b: Variant in l:\n\t\tif null == (b):\n\t\t\tpass\n\tfor c: Variant in l:\n\t\tif not is_instance_valid(c):\n\t\t\tpass\n\tvar d: Variant = l[1]\n\tif d is int:\n\t\tpass\n";
         for source in [imposed, type_tested, nullable, received, varies] {
-            assert!(findings(&EXPLICIT_VARIANT, source).is_empty(), "{source}");
+            assert_eq!(findings(&EXPLICIT_VARIANT, source), [], "{source}");
         }
-    }
-
-    fn messages(rule: &Rule, source: &str) -> Vec<String> {
-        let root = std::path::Path::new("");
-        let (found, _) = crate::testing::run(&[rule], &[("source.gd", source)], root);
-        found.into_iter().map(|d| d.message).collect()
     }
 
     #[test]
@@ -491,10 +485,10 @@ mod tests {
     #[test]
     fn a_returned_ternary_is_reported_once() {
         let source = "func f(c) -> Dictionary:\n\treturn {\"a\": 1, \"b\": 2} if c else {}\nfunc g(c) -> Array:\n\treturn [1, c] if c else []\n";
-        assert!(findings(&UNTYPED_DICTIONARY, source).is_empty());
-        assert!(findings(&UNTYPED_ARRAY, source).is_empty());
+        assert_eq!(findings(&UNTYPED_DICTIONARY, source), []);
+        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
         assert_eq!(findings(&returns::DICTIONARY_RETURN, source), [2]);
         assert_eq!(findings(&returns::TUPLE_RETURN, source), [4]);
-        assert!(findings(&dictionary_as_object::RULE, source).is_empty());
+        assert_eq!(findings(&dictionary_as_object::RULE, source), []);
     }
 }

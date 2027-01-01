@@ -109,7 +109,7 @@ mod tests {
         let added = "func g():\n\tInputMap.add_action(\"jumpp\")\n";
         assert_eq!(lines(&[("a.gd", source), ("b.gd", added)]), [4]);
         let computed = "func g(n):\n\tInputMap.add_action(n)\n";
-        assert!(lines(&[("a.gd", source), ("b.gd", computed)]).is_empty());
+        assert_eq!(lines(&[("a.gd", source), ("b.gd", computed)]), []);
         let own = "func is_action(a):\n\tpass\n";
         assert_eq!(lines(&[("a.gd", source), ("b.gd", own)]), [4]);
         fs::remove_dir_all(&root).unwrap();

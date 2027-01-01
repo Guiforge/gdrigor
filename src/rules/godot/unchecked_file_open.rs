@@ -234,7 +234,7 @@ mod tests {
 	h.close()
 "#,
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

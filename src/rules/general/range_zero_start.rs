@@ -44,6 +44,6 @@ mod tests {
     fn stays_quiet() {
         let source =
             "func f():\n\tvar _a = [range(n), range(1, n), range(0, n, 2), m.range(0, n)]\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

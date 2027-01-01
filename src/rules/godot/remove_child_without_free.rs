@@ -174,7 +174,7 @@ mod tests {
             "remove_child(get_child(0))",
         ] {
             let source = format!("func f(p):\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

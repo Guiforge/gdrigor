@@ -173,14 +173,14 @@ mod tests {
             "class I:\n\tfunc f():\n\t\tpass\n\t## d\n\tvar a := 1\n",
         ] {
             let source = format!("{HEADER}{rest}");
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
         for source in [
             "extends Node\n\n## script\n\nconst A := 1\n",
             "## script\n# note\nextends Node\n",
             "extends Node\n## script\n# fmt: off\nconst A := 1\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

@@ -67,7 +67,7 @@ mod tests {
             "func _draw():\n\tvar r := TextureRect.new()\n\tvar o := Thing.new()\n",
             "func _draw():\n\ts.connect(func(): StyleBoxFlat.new())\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

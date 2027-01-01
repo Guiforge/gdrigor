@@ -93,10 +93,10 @@ mod tests {
     fn stays_quiet() {
         // A constant, a typed table (declared, assigned), JSON, a single key, a returned value.
         let source = "const R := {\"a\": 1, \"b\": {\"c\": 2, \"d\": 3}}\nvar t: Dictionary[String, int] = {\"a\": 1, \"b\": 2}\nfunc f():\n\tt = {\"a\": 1, \"b\": 2}\n\tsend(JSON.stringify({\"a\": 1, \"b\": 2}))\n\tg({\"a\": 1})\n\th({\"2\": 1, \"a b\": 2})\n\treturn {\"a\": 1, \"b\": 2}\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
         // Keys that cannot be fields, a query string, a computed key.
         let source = "func f():\n\th({R.X: 1, \"a\": 2, \"b\": 3})\n\th({\"2\": 1, \"3\": 2})\n\th({\"a b\": 1, \"c d\": 2})\n\to.query_string_from_dict({\"a\": 1, \"b\": 2})\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
@@ -131,9 +131,9 @@ mod tests {
                 ("city.gd", city),
                 ("base.gd", base),
             ];
-            assert!(project_findings(&RULE, &files).is_empty(), "{line}");
+            assert_eq!(project_findings(&RULE, &files), [], "{line}");
             // The `get:` of `table`.
-            assert!(project_findings(&returns::DICTIONARY_RETURN, &files).is_empty());
+            assert_eq!(project_findings(&returns::DICTIONARY_RETURN, &files), []);
         }
     }
 

@@ -103,7 +103,7 @@ mod tests {
             "\tfor s in l:\n\t\tother = s\n",
         ];
         for source in clean {
-            assert!(lines(source).is_empty(), "{source}");
+            assert_eq!(lines(source), [], "{source}");
         }
     }
 }

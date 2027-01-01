@@ -100,7 +100,7 @@ fn may_be_callable(cx: &Context, r: &Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings, run};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -120,8 +120,7 @@ mod tests {
     fn advises() {
         let message = |call: &str| {
             let source = format!("func f(x, k):\n\t{call}\n");
-            let (found, _) = run(&[&RULE], &[("a.gd", &source)], std::path::Path::new(""));
-            found[0].message.clone()
+            messages(&RULE, &source).remove(0)
         };
         let m = message("k.callback.call(\"peace\")");
         assert!(m.contains("unless `k.callback` is a `Callable`"), "{m}");
@@ -158,13 +157,13 @@ mod tests {
                 "var _r: Callable\nvar callback: Callable\nvar r := func(): pass\n\
                  func f(callback: Callable, x, g):\n\t{call}\n"
             );
-            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
         // The member is declared as a `Callable` by another script.
         let files = [
             ("a.gd", "func f(k):\n\tk.callback.call(\"peace\")\n"),
             ("b.gd", "var callback: Callable\n"),
         ];
-        assert!(project_findings(&RULE, &files).is_empty());
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 }

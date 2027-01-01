@@ -81,6 +81,6 @@ mod tests {
     fn stays_quiet() {
         let source = "## Pays [param price] to [param city].\nstatic func pay(price, city):\n\tpass\n\
                       \n## [param x]\nvar v\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

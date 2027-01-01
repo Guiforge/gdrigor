@@ -79,6 +79,6 @@ mod tests {
                       func f():\n\tvar a = icon_of(\"spearman\")\n\tvar c = {\"what\": \"spearman\"}\n\
                       \tif t == Unit.SPEARMAN: pass\n\tif t == \"unknown\": pass\n\
                       \tmatch k:\n\t\t[\"spearman\", 0]:\n\t\t\tpass\n";
-        assert_eq!(lines(source), [0usize; 0]);
+        assert_eq!(lines(source), []);
     }
 }

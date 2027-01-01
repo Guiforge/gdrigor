@@ -119,7 +119,7 @@ mod tests {
     fn dictionary_stays_quiet() {
         // A single key, a typed table, a virtual method, computed keys.
         let source = "func f():\n\treturn {\"a\": 1}\nfunc g() -> Dictionary[String, int]:\n\treturn {\"a\": 1, \"b\": 2}\nfunc _get_state() -> Dictionary:\n\treturn {\"a\": 1, \"b\": 2}\nfunc h():\n\treturn {R.GOLD: 1, R.WOOD: 2}\n";
-        assert!(findings(&DICTIONARY_RETURN, source).is_empty());
+        assert_eq!(findings(&DICTIONARY_RETURN, source), []);
     }
 
     #[test]
@@ -134,6 +134,6 @@ mod tests {
     fn tuple_stays_quiet() {
         // A typed list, one value, a long list, a virtual method, a packed array.
         let source = "func f() -> Array[Vector2i]:\n\treturn [a, b]\nfunc g():\n\treturn [a]\nfunc h():\n\treturn [1, 2, 3, 4, 5]\nfunc _structured_text_parser(a, t):\n\treturn [a, t]\nfunc i() -> PackedInt32Array:\n\treturn [1, 2]\n";
-        assert!(findings(&TUPLE_RETURN, source).is_empty());
+        assert_eq!(findings(&TUPLE_RETURN, source), []);
     }
 }

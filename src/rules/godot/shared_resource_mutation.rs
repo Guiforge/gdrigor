@@ -123,7 +123,7 @@ mod tests {
             "func f():\n\tvar s = load(p)\nfunc g(s):\n\ts.a = 1\n",
             "func f():\n\tvar s = cfg.load(p)\n\ts.a = 1\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

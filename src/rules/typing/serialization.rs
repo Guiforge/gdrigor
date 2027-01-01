@@ -116,7 +116,7 @@ mod tests {
             )
         };
         let loader = source("static func from_data(d: Dictionary) -> Report");
-        assert!(findings(&parameter_read_by_keys::RULE, &loader).is_empty());
+        assert_eq!(findings(&parameter_read_by_keys::RULE, &loader), []);
         // Not static, or not its own class.
         for header in [
             "func from_data(d: Dictionary) -> Report",
@@ -140,7 +140,7 @@ mod tests {
             )
         };
         let saved = source("\"a\": a, \"o\": null if a else o");
-        assert!(findings(&returns::DICTIONARY_RETURN, &saved).is_empty());
+        assert_eq!(findings(&returns::DICTIONARY_RETURN, &saved), []);
         // Another value, another field, a parameter, a computation, an object left out.
         for values in [
             "\"a\": a, \"b\": 2",

@@ -210,10 +210,10 @@ mod tests {
         let source = "func f():\n\tvar r := RegEx.create_from_string(\"a\")\n\
                       \tfor m in RegEx.create_from_string(\"a\").search_all(l):\n\t\tpass\n\
                       \tfor shape in shapes:\n\t\tpatterns.append(RegEx.create_from_string(shape))\n";
-        assert_eq!(findings(&IN_LOOP, source), [0usize; 0]);
+        assert_eq!(findings(&IN_LOOP, source), []);
         let source = "func f():\n\tvar m := r.search(s)\n\tif m:\n\t\tm.get_string()\n\
                       \tif r.search(s) != null:\n\t\tpass\n\tvar n = r.search_all(s).size()\n";
-        assert_eq!(findings(&UNCHECKED_MATCH, source), [0usize; 0]);
+        assert_eq!(findings(&UNCHECKED_MATCH, source), []);
         for pattern in [
             "a]",
             "a{",

@@ -62,6 +62,6 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\ta = a + [1]\n\ta = a + b\n\ta = 1 + a\n\ta = b + 1\n\
                       \ta = a * 2 + 1\n\ta[g()] = a[g()] + 1\n\ta += 1\n\ta = a + \"s\"\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

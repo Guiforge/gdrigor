@@ -83,13 +83,13 @@ mod tests {
         let source = "func f():\n\tl.sort_custom(func(a, b): return a.v < b.v)\n\
                       \tl.sort_custom(func(a, b): return a.v > b.v or a.n <= 2)\n\
                       \tl.sort_custom(by_value)\n\tl.filter(func(a): return a <= 1)\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn stays_quiet_under_a_not_equal_guard() {
         let source = "func f():\n\tl.sort_custom(func(a, b):\n\t\tif a.x != b.x:\n\t\t\treturn a.x <= b.x\n\t\treturn a.y < b.y\n\t)\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
         let other_key = "func f():\n\tl.sort_custom(func(a, b):\n\t\tif a.y != b.y:\n\t\t\treturn a.x <= b.x\n\t\treturn a.y < b.y\n\t)\n";
         assert_eq!(findings(&RULE, other_key), [2]);
     }

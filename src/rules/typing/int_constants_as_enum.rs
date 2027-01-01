@@ -57,7 +57,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -69,18 +69,16 @@ mod tests {
     fn stays_quiet() {
         // Only two, a gap, a cut, settings, a start at 1.
         let source = "const A := 0\nconst B := 1\nvar x\nconst C := 2\nconst D := 0\nconst E := 2\nconst F := 3\nconst G := 10\nconst H := 11\nconst I := 12\nvar y\nconst J := 1\nconst K := 2\nconst L := 3\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
         let source = "const A: float = 0\nconst B: float = 1\nconst C: float = 2\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
     fn message_keeps_the_names() {
         // `enum Node {A, B, 2D}` does not compile.
         let source = "const NODE_A := 0\nconst NODE_B := 1\nconst NODE_2D := 2\n";
-        let root = std::path::Path::new("");
-        let (found, _) = crate::testing::run(&[&RULE], &[("source.gd", source)], root);
-        let message = &found[0].message;
+        let message = &messages(&RULE, source)[0];
         assert!(
             message.contains("`enum Name {NODE_A, NODE_B, NODE_2D}`"),
             "{message}"

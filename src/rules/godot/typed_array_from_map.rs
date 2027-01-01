@@ -165,7 +165,7 @@ func f():
 	var a: Array[int] = c.map(g)
 "#,
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

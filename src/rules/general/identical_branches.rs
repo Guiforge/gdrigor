@@ -74,6 +74,6 @@ mod tests {
                       \tif c:\n\t\tg(1)\n\telse:\n\t\tg(2)\n\
                       \tif c:\n\t\tg()\n\telif d:\n\t\th()\n\telse:\n\t\tg()\n\
                       \tif c:\n\t\tif d:\n\t\t\tg()\n\t\t\th()\n\telse:\n\t\tif d:\n\t\t\tg()\n\t\th()\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

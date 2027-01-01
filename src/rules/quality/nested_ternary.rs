@@ -62,6 +62,6 @@ mod tests {
         let source = "func f():\n\tvar _a = 1 if a else 2\n\
                       \tvar _b = g(1 if a else 2) if b else 3\n\
                       \tvar _c = (1 if a else 2) + (3 if b else 4)\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }

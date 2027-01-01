@@ -76,7 +76,7 @@ mod tests {
             "func f():\n\tvar a = json.load(\"user://a.json\")\n",
             "const D := \"res://\"\nfunc f():\n\tvar a = load(D + \"a.tres\")\n",
         ] {
-            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+            assert_eq!(findings(&RULE, source), [], "{source}");
         }
     }
 }

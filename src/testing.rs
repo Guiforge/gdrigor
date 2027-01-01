@@ -38,6 +38,12 @@ pub fn findings(rule: &Rule, source: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The messages of the rule on this source, sorted by line.
+pub fn messages(rule: &Rule, source: &str) -> Vec<String> {
+    let (found, _) = run(&[rule], &[("source.gd", source)], Path::new(""));
+    found.into_iter().map(|d| d.message).collect()
+}
+
 /// The sorted (file, line) pairs the rule reports. A `.tscn`, a `.tres` or `project.godot` counts
 /// as mentions and is not checked itself.
 pub fn project_findings(rule: &Rule, files: &[(&str, &str)]) -> Vec<(String, usize)> {

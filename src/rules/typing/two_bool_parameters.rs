@@ -67,8 +67,11 @@ mod tests {
 
     #[test]
     fn stays_quiet() {
-        assert!(findings(&RULE, "func f(a: bool, b: int, c = 1):\n\tpass\n").is_empty());
+        assert_eq!(
+            findings(&RULE, "func f(a: bool, b: int, c = 1):\n\tpass\n"),
+            []
+        );
         let imposed = "func _process(t: float, s: bool, e: bool, u: bool) -> float:\n\treturn t\nfunc _commit_handle(g: Node, i: int, s: bool, r: Variant, c: bool):\n\tpass\n";
-        assert!(findings(&RULE, imposed).is_empty());
+        assert_eq!(findings(&RULE, imposed), []);
     }
 }

@@ -44,6 +44,6 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tself.city = city\n\tx += x\n\ta().b = a().b\n\tx = y\n\
                       \tvar _z = x == x\n";
-        assert!(findings(&RULE, source).is_empty());
+        assert_eq!(findings(&RULE, source), []);
     }
 }
