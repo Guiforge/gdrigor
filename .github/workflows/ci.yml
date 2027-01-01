@@ -54,6 +54,7 @@ jobs:
         run: |
           mkdir /tmp/game && cd /tmp/game && git init -q
           touch project.godot player.gd.uid
+          echo 'strict = true' > gdrigor.toml
           printf 'extends Node\n\n\nfunc _ready() -> void:\n\tprint(get_children().size() == 0)\n' > player.gd
           git add .
           if pipx run pre-commit try-repo "$GITHUB_WORKSPACE" gdrigor --verbose | tee out.txt; then

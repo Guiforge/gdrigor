@@ -46,6 +46,7 @@ More solid:
 - The Linux programs of the releases are several times faster. They now need glibc 2.35 or later (Ubuntu 22.04, Debian 12): on older or musl systems, build with `cargo install`.
 - `--fix` no longer turns `var a := k in d.keys()` into a line Godot refuses to load when `d` has no type.
 - `--add-ignores` leaves a file with an ignore comment that silences nothing: run `gdrigor --fix` first, it removes such comments.
+- Deeply nested code can no longer overflow the stack, which was smaller on Windows.
 - `--add-ignores` no longer takes minutes on a very long file with thousands of alerts.
 - Tested on several hundred thousand damaged projects: no crash, no broken file.
 - Each published program is started on its system before the release goes out.

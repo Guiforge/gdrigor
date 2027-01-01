@@ -412,6 +412,10 @@ fn damaged_projects() {
 /// A stack overflow would kill the program: too deep must be a read error, or nothing at all.
 #[test]
 fn extreme_depth() {
+    crate::with_deep_stack(check_extreme_depth);
+}
+
+fn check_extreme_depth() {
     // Far beyond any stack; `FUZZ_LEVELS=100000` for a longer try.
     let levels = env::var("FUZZ_LEVELS").map_or(1_000, |v| v.parse().expect("a number"));
     let active: Vec<_> = rules::all().collect();

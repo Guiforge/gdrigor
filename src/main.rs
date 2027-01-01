@@ -10,6 +10,7 @@ use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread::{Scope, ScopedJoinHandle};
 use std::time::Instant;
 use std::{env, fs, thread};
 
@@ -93,7 +94,36 @@ struct Cli {
     format: Format,
 }
 
+/// Room for the deepest code gdsyntax accepts: Windows gives the main thread only 1 MB.
+const STACK: usize = 16 * 1024 * 1024;
+
+/// Like `scope.spawn`, with enough stack to read deeply nested code.
+#[expect(
+    clippy::expect_used,
+    reason = "`scope.spawn` panics too when no thread can start"
+)]
+fn spawn_deep<'scope, T: Send + 'scope>(
+    scope: &'scope Scope<'scope, '_>,
+    f: impl FnOnce() -> T + Send + 'scope,
+) -> ScopedJoinHandle<'scope, T> {
+    thread::Builder::new()
+        .stack_size(STACK)
+        .spawn_scoped(scope, f)
+        .expect("cannot start a thread")
+}
+
+fn with_deep_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    thread::scope(|scope| {
+        let result = spawn_deep(scope, f).join();
+        result.unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
+}
+
 fn main() -> ExitCode {
+    with_deep_stack(lint)
+}
+
+fn lint() -> ExitCode {
     let started = Instant::now();
     let answer = match env::args_os().nth(1).as_deref().and_then(OsStr::to_str) {
         Some("--version" | "-V") => concat!("gdrigor ", env!("CARGO_PKG_VERSION")),
@@ -409,7 +439,9 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
                 let (to_worker, project) = mpsc::channel();
                 let to_main = to_main.clone();
                 let next = &next;
-                let handle = scope.spawn(move || work(sources, next, active, to_main, &project));
+                let handle = spawn_deep(scope, move || {
+                    work(sources, next, active, to_main, &project)
+                });
                 (to_worker, handle)
             })
             .collect();
