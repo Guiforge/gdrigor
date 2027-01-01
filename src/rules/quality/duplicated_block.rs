@@ -40,6 +40,7 @@ struct Token {
     hash: u64,
     /// How many indented blocks hold it.
     depth: u32,
+    line: usize,
 }
 
 /// The windows of a script, none for what this rule does not judge.
@@ -76,6 +77,7 @@ pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings
                     end: t.text_range().end().into(),
                     hash: hasher.finish(),
                     depth: 0,
+                    line: tree.position(t.text_range().start().into()).line,
                 }
             })
             .collect();
@@ -96,19 +98,13 @@ pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings
             }
         }
         for block in &blocks {
-            add_block(tree, block, &tokens, add_on, &mut found);
+            add_block(block, &tokens, add_on, &mut found);
         }
     }
     found
 }
 
-fn add_block(
-    tree: &SyntaxTree,
-    block: &SyntaxNode,
-    tokens: &[Token],
-    add_on: Option<&str>,
-    found: &mut Vec<Window>,
-) {
+fn add_block(block: &SyntaxNode, tokens: &[Token], add_on: Option<&str>, found: &mut Vec<Window>) {
     // The tokens of each statement.
     let statements: Vec<(usize, usize)> = block
         .children()
@@ -122,7 +118,6 @@ fn add_block(
         let Some(head) = tokens.get(from) else {
             continue;
         };
-        let line = tree.position(head.start).line;
         // The shortest run from here that is long enough, in tokens and in lines: a copy gives the
         // same one.
         let long_enough =
@@ -130,10 +125,10 @@ fn add_block(
                 .iter()
                 .skip(first + MIN_STATEMENTS - 1)
                 .find_map(|&(_, to)| {
-                    let tail = tokens.get(to.checked_sub(1)?)?;
-                    let long = to - from >= MIN_TOKENS
-                        && tree.position(tail.start).line + 1 - line >= MIN_LINES;
-                    long.then_some((tokens.get(from..to)?, tail.end))
+                    let run = tokens.get(from..to).filter(|r| r.len() >= MIN_TOKENS)?;
+                    // Only the lines that hold code: a comment in one copy changes nothing.
+                    let lines = run.chunk_by(|a, b| a.line == b.line).count();
+                    (lines >= MIN_LINES).then_some((run, run.last()?.end))
                 });
         let Some((run, end)) = long_enough else {
             return;
@@ -149,7 +144,7 @@ fn add_block(
             fingerprint: hasher.finish(),
             start: head.start,
             end,
-            line,
+            line: head.line,
         });
     }
 }
@@ -265,6 +260,13 @@ mod tests {
         let a = format!("func f():\n{body}");
         let files = [("a.gd", a.as_str()), ("b.gd", a.as_str())];
         assert_eq!(project_findings(&RULE, &files), [("b.gd".to_string(), 2)]);
+        // Whatever the blank lines and the comments of one copy, the same place.
+        let airy = format!("func f():\n{}", body.replace('\n', "\n\n\t# Why.\n"));
+        let files = [("a.gd", a.as_str()), ("b.gd", airy.as_str())];
+        let (found, _) = run(&[&RULE], &files, std::path::Path::new(""));
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].line, 2);
+        assert!(found[0].message.contains("a.gd:2"), "{}", found[0].message);
     }
 
     #[test]

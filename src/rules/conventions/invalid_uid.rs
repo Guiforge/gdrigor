@@ -188,8 +188,8 @@ fn message(id: &str, at: &Use, others: usize) -> String {
     };
     let others = match others {
         0 => String::new(),
-        1 => " (1 other place uses it)".to_string(),
-        n => format!(" ({n} other places use it)"),
+        1 => " (1 other place has it)".to_string(),
+        n => format!(" ({n} other places have it)"),
     };
     format!("`{PREFIX}{id}` was not made by Godot, which cannot read it: {what}{others}")
 }
