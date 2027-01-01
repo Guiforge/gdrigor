@@ -118,10 +118,11 @@ fn build_project(
         .zip(indexes)
         .map(|((path, tree), index)| project::script(tree, index, path, &settings))
         .collect();
-    let scenes: Vec<String> = files
-        .iter()
-        .filter(|(path, _)| !is_script(path))
+    let others = files.iter().filter(|(path, _)| !is_script(path));
+    let scenes: Vec<String> = others
+        .clone()
         .map(|(_, text)| (*text).to_string())
         .collect();
-    Project::new(scripts, &scenes, root, settings)
+    let other_files = others.map(|(path, _)| root.join(path)).collect();
+    Project::new(scripts, &scenes, other_files, root, settings)
 }

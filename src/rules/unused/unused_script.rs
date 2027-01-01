@@ -1,7 +1,8 @@
-//! A script that nothing refers to: not by its path, its `class_name` or its uid.
+//! A script that no file of the project refers to: not by its path, its `class_name` or its uid.
 
 use std::collections::HashSet;
 use std::fs;
+use std::io::Read;
 use std::path::Path;
 
 use super::is_script_class;
@@ -63,13 +64,36 @@ fn is_linked_sample(cx: &Context) -> bool {
         .any(|link| link.trim_start_matches("./").trim_end_matches('/') == folder)
 }
 
-/// Another script, a scene or a resource names this script by its path or its uid.
+/// Another script, a scene, a resource or any other text of the project names this script by its
+/// path or its uid.
 pub fn is_referenced(cx: &Context) -> bool {
     let project = cx.project;
     let keys = keys(cx);
     let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(k));
     let mut others = project.scripts.iter().filter(|s| s.path != cx.file);
-    refers(&project.scene_references) || others.any(|s| refers(&s.referenced))
+    refers(&project.scene_references)
+        || others.any(|s| refers(&s.referenced))
+        || refers(project.other_references.get_or_init(|| {
+            let texts = project.other_files.iter().filter_map(|path| text_of(path));
+            texts.flat_map(|text| referenced(&text)).collect()
+        }))
+}
+
+/// `None` for an image, a sound or any other binary file, and for a large text, such as a 3D model.
+fn text_of(path: &Path) -> Option<String> {
+    const LIMIT: u64 = 128 * 1024;
+    let mut file = fs::File::open(path).ok()?;
+    if file.metadata().ok()?.len() > LIMIT {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    // The start is enough to recognize a binary file.
+    file.by_ref().take(1024).read_to_end(&mut bytes).ok()?;
+    if bytes.contains(&0) {
+        return None;
+    }
+    file.read_to_end(&mut bytes).ok()?;
+    Some(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 /// The game loads code at run time, such as extensions, and this script is an autoload: that code
@@ -168,6 +192,24 @@ mod tests {
             let scene = format!("[ext_resource type=\"Script\" uid=\"{uid}\"]\n");
             let files = [("a.gd", "extends Node\n"), ("b.tscn", scene.as_str())];
             assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{uid}");
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn named_by_another_file_of_the_project() {
+        let root = std::env::temp_dir().join(format!("gdrigor-other-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let text = "[check path=\"view/dead.gd\"]\n";
+        for (file, text, count) in [
+            ("lesson.bbcode", text, 0),
+            ("levels.json", "{\"script\": \"res://view/dead.gd\"}", 0),
+            ("lesson.bbcode", "[check path=\"view/other.gd\"]\n", 1),
+            ("image.bin", "\0 view/dead.gd\n", 1),
+        ] {
+            fs::write(root.join(file), text).unwrap();
+            let files = [DEAD, (file, "")];
+            assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{file} {text}");
         }
         fs::remove_dir_all(&root).unwrap();
     }

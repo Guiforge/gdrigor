@@ -145,7 +145,7 @@ fn insert_ignores(source: &str, diagnostics: &[&Diagnostic]) -> String {
 /// Where and what to write to silence these rules in the whole file.
 fn file_insertion(tree: &SyntaxTree, is_long: bool, rules: &str, newline: &str) -> (usize, String) {
     let index = Index::new(tree);
-    let project = Project::new(Vec::new(), &[], "".into(), Settings::default());
+    let project = Project::new(Vec::new(), &[], Vec::new(), "".into(), Settings::default());
     let cx = Context::new(tree, &index, "", &project);
     let known: Vec<_> = rules::names().collect();
     if let Some(offset) = file_list_end(&cx, &known) {

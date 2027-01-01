@@ -368,6 +368,11 @@ pub struct Project {
     tested_strings: HashMap<String, Vec<usize>>,
     /// The scripts that scenes, resources and `.cfg` files refer to.
     pub scene_references: HashSet<String>,
+    /// Every other file of the folder, unread.
+    pub other_files: Vec<PathBuf>,
+    /// The scripts that these files refer to. Read by the first rule that needs it: a project where
+    /// every script is used never pays for it.
+    pub other_references: OnceLock<HashSet<String>>,
     /// Computed by the first rule that needs it, once for all files.
     pub reachability: OnceLock<Reachability>,
 }
@@ -377,6 +382,7 @@ impl Project {
     pub fn new(
         mut scripts: Vec<Script>,
         scenes: &[String],
+        other_files: Vec<PathBuf>,
         root: PathBuf,
         settings: Settings,
     ) -> Self {
@@ -422,6 +428,8 @@ impl Project {
             names,
             tested_strings,
             scene_references,
+            other_files,
+            other_references: OnceLock::new(),
             reachability: OnceLock::new(),
         }
     }
