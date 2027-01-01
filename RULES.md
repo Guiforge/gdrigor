@@ -562,7 +562,7 @@ func f(items):
 
 ### nan-comparison
 
-`NAN` is equal to nothing, not even itself, so the comparison gives the same answer for every `x`. Use `is_nan(x)`.
+`NAN` is equal to nothing, not even itself, so the comparison gives the same answer for every `x`. Use `is_nan(x)`, or `not is_nan(x)` for `!=`.
 
 ```gdscript
 # Bad

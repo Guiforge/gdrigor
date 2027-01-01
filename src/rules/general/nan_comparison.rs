@@ -29,10 +29,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .count();
         // `NAN == NAN` belongs to `comparison-with-itself`.
         if nan_sides == 1 {
+            let not = if comparison.op() == Some(NotEqual) {
+                "not "
+            } else {
+                ""
+            };
             findings.push(Finding {
                 offset: start(comparison.syntax()),
-                message: "comparison with `NAN` always gives the same result: write `is_nan(x)`"
-                    .to_string(),
+                message: format!(
+                    "comparison with `NAN` always gives the same result: write `{not}is_nan(x)`"
+                ),
             });
         }
     }
@@ -41,12 +47,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
         let source = "func f():\n\tvar _a = x == NAN\n\tvar _b = (NAN) != x\n";
         assert_eq!(findings(&RULE, source), [2, 3]);
+        let advice = messages(&RULE, source);
+        assert!(!advice[0].contains("`not "), "{advice:?}");
+        assert!(advice[1].contains("`not is_nan(x)`"), "{advice:?}");
     }
 
     #[test]
