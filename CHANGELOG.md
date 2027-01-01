@@ -8,6 +8,7 @@ Rules about data that comes from elsewhere, and a few silent mistakes.
 - New optional rule `expression-from-data`: `Expression.parse` on a text that is not written in the project.
 - New rule `archive-path-traversal`: a file from a zip written without refusing `..`.
 - `typed-array-from-map` also reports the `[...]` of a ternary and `d.get(key, [])` stored in a typed array.
+- New rule `strip-characters`: `lstrip("res://")` removes letters, not a prefix.
 
 ## 0.5.0
 

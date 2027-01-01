@@ -23,6 +23,7 @@ mod range_zero_start;
 pub mod repeated_string;
 mod self_assignment;
 mod size_zero;
+mod strip_characters;
 mod too_many_arguments;
 
 pub const RULES: &[Rule] = &[
@@ -31,6 +32,7 @@ pub const RULES: &[Rule] = &[
     duplicate_match_pattern::RULE,
     duplicate_condition::RULE,
     in_keys::RULE,
+    strip_characters::RULE,
     modified_while_iterating::RULE,
     ignored_result::RULE,
     map_for_side_effect::RULE,

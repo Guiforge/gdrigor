@@ -55,6 +55,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [duplicate-match-pattern](#duplicate-match-pattern) | the same pattern twice in a `match` |
 | [duplicate-condition](#duplicate-condition) | the same condition twice in an `if`/`elif` chain |
 | [in-keys](#in-keys) | `k in d.keys()` |
+| [strip-characters](#strip-characters) | `lstrip` or `rstrip` given a prefix or a suffix |
 | [modified-while-iterating](#modified-while-iterating) | removing from a list while looping over it |
 | [ignored-result](#ignored-result) | a computed result that is thrown away |
 | [map-for-side-effect](#map-for-side-effect) | `map()` used as a loop |
@@ -485,6 +486,19 @@ func f(k, d):
 # Good
 func f(k, d):
 	var found = k in d
+```
+
+### strip-characters
+
+`lstrip` and `rstrip` remove characters, not a text: `"res://sprites".lstrip("res://")` gives `"prites"`. Use `trim_prefix` or `trim_suffix`. Only a text that reads as a word, a prefix or a suffix is reported, not a set such as `" \t"`, `"0."` or `"abc"`.
+
+```gdscript
+# Bad
+func f(path: String):
+	return path.lstrip("res://")
+# Good
+func f(path: String):
+	return path.trim_prefix("res://")
 ```
 
 ### modified-while-iterating
