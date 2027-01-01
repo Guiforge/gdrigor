@@ -34,7 +34,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 offset: start(outer.syntax()),
                 message: "`if` that only holds another `if`: join the conditions with `and`, \
-                          with parentheses around an `or`"
+                          with parentheses around an `or` or a ternary"
                     .to_string(),
             });
         }
@@ -49,13 +49,16 @@ fn is_plain(stmt: &IfStmt) -> bool {
 mod tests {
     use super::*;
     use crate::rules::general;
-    use crate::testing::{findings, run};
+    use crate::testing::{findings, messages, run};
     use std::path::Path;
 
     #[test]
     fn reports() {
         let source = "func f(a, b):\n\tif a:\n\t\tif b:\n\t\t\tg()\n";
         assert_eq!(findings(&RULE, source), [2]);
+        // `x if a else y and b` is `x if a else (y and b)`.
+        let message = &messages(&RULE, source)[0];
+        assert!(message.contains("an `or` or a ternary"), "{message}");
     }
 
     #[test]

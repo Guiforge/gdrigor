@@ -1558,7 +1558,7 @@ class MyCity:
 
 ### collapsible-if
 
-An `if` that only holds another `if` is easier to read as one, with `and`. Put parentheses around an `or`. No alert if one of them has an `else` or an `elif`, or if there is a comment between the two.
+An `if` that only holds another `if` is easier to read as one, with `and`. Put parentheses around an `or` or a ternary. No alert if one of them has an `else` or an `elif`, or if there is a comment between the two.
 
 ```gdscript
 # Bad
