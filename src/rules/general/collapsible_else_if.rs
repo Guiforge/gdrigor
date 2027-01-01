@@ -1,7 +1,7 @@
 //! An `else` that only holds an `if` reads better as `elif`.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, IfStmt, Stmt};
+use gdsyntax::ast::{AstNode, IfStmt, Stmt, Suite};
 
 use crate::context::{Context, start};
 use crate::rules::structure::no_else_return::ends_with_return;
@@ -24,12 +24,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         {
             continue;
         }
-        let Some(body) = else_clause.body() else {
-            continue;
-        };
-        let mut statements = body.statements();
-        if matches!(statements.next(), Some(Stmt::If(_)))
-            && statements.next().is_none()
+        // With an `if` alone on both sides, the two cases read side by side.
+        if only_holds_if(else_clause.body())
+            && !only_holds_if(if_stmt.body())
             && !is_labelled(cx, start(else_clause.syntax()))
         {
             report(
@@ -39,6 +36,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+fn only_holds_if(body: Option<Suite>) -> bool {
+    body.is_some_and(|body| {
+        let mut statements = body.statements();
+        matches!(statements.next(), Some(Stmt::If(_))) && statements.next().is_none()
+    })
 }
 
 /// `else:  # the rest`, or a comment just above at the same level: the author names this case.
@@ -70,6 +74,12 @@ mod tests {
     fn stays_quiet() {
         let source = "func f():\n\tif a:\n\t\tpass\n\telse:\n\t\tif b:\n\t\t\tpass\n\t\tg()\n\
                       \tif a:\n\t\tpass\n\telif b:\n\t\tpass\n\telse:\n\t\tg()\n\t\tif c:\n\t\t\tpass\n";
+        assert_eq!(findings(&RULE, source), []);
+    }
+
+    #[test]
+    fn stays_quiet_when_both_sides_only_hold_an_if() {
+        let source = "func f():\n\tif a:\n\t\tif b:\n\t\t\tpass\n\telse:\n\t\tif c:\n\t\t\tpass\n";
         assert_eq!(findings(&RULE, source), []);
     }
 

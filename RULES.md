@@ -575,7 +575,7 @@ func f(x):
 
 ### collapsible-else-if
 
-An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead. No alert if a comment labels the `else`, on its line or just above.
+An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead. No alert if a comment labels the `else`, on its line or just above, or if the `if` side also holds only an `if`: the two cases then read side by side.
 
 ```gdscript
 # Bad
