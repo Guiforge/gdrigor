@@ -1,10 +1,10 @@
 //! `true if c else false` and `if c: return true else: return false` only repeat the condition.
 
-use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryOp, Expr, IfStmt, Stmt, Suite, TernaryExpr, UnaryOp};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, bool_value, called_name, strip_parens};
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Edit, Finding, Rule, keep, report_fix};
 
 pub const RULE: Rule = Rule {
     name: "needless-bool",
@@ -21,29 +21,70 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         ) else {
             continue;
         };
-        if let Some(fix) = fix(cx, c, bool_value(yes), bool_value(no)) {
-            report(
+        if let Some(advice) = advice(cx, c.clone(), bool_value(yes.clone()), bool_value(no)) {
+            let fix = if is_inferred(ternary.syntax()) {
+                Vec::new()
+            } else {
+                rewrite(ternary.syntax(), &c, bool_value(yes), "")
+            };
+            report_fix(
                 findings,
                 ternary.syntax(),
-                format!("`true`/`false` picked by a condition: write {fix}"),
+                format!("`true`/`false` picked by a condition: write {advice}"),
+                fix,
             );
         }
     }
     for if_stmt in cx.nodes::<IfStmt>(SyntaxKind::IF_STMT) {
-        if let Some(fix) = if_fix(cx, &if_stmt) {
-            report(
+        if let Some(advice) = if_advice(cx, &if_stmt) {
+            let yes = if_stmt.body().and_then(|s| returned_bool(&s));
+            let fix = match if_stmt.condition() {
+                Some(c) => rewrite(if_stmt.syntax(), &c, yes, "return "),
+                None => Vec::new(),
+            };
+            report_fix(
                 findings,
                 if_stmt.syntax(),
                 format!(
-                    "`return true`/`return false` picked by a condition: write `return` followed by {fix}"
+                    "`return true`/`return false` picked by a condition: write `return` followed by {advice}"
                 ),
+                fix,
             );
         }
     }
 }
 
-/// The fix for an `if` made of two boolean `return`s.
-pub(in crate::rules) fn if_fix(cx: &Context, if_stmt: &IfStmt) -> Option<&'static str> {
+/// Replaces `node` with the condition, negated when it picks `false`. Nothing unless the condition
+/// is a boolean whatever its names mean: a call is trusted by its name only, enough to report.
+fn rewrite(node: &SyntaxNode, c: &Expr, yes: Option<bool>, prefix: &str) -> Vec<Edit> {
+    if matches!(strip_parens(c.clone()), Expr::Call(_)) {
+        return Vec::new();
+    }
+    let (open, close) = match (yes, c) {
+        (Some(true), _) => ("", ""),
+        (_, Expr::Paren(_)) => ("not ", ""),
+        _ => ("not (", ")"),
+    };
+    keep(node, c.syntax(), &format!("{prefix}{open}"), close)
+}
+
+/// The value of a `:=`: Godot infers the type of `true if c else false`, not always that of `c`.
+fn is_inferred(node: &SyntaxNode) -> bool {
+    use SyntaxKind::{COLON, CONST, EQUAL, PARAM, VAR};
+    node.ancestors()
+        .filter(|a| matches!(a.kind(), VAR | CONST | PARAM))
+        .any(|declaration| {
+            let mut kinds = declaration
+                .children_with_tokens()
+                .map(|e| e.kind())
+                .filter(|kind| !kind.is_trivia());
+            let mut previous = None;
+            kinds.any(|kind| previous.replace(kind) == Some(COLON) && kind == EQUAL)
+        })
+}
+
+/// What to write instead of an `if` made of two boolean `return`s.
+pub(in crate::rules) fn if_advice(cx: &Context, if_stmt: &IfStmt) -> Option<&'static str> {
     if if_stmt.elif_clauses().next().is_some() {
         return None;
     }
@@ -52,11 +93,11 @@ pub(in crate::rules) fn if_fix(cx: &Context, if_stmt: &IfStmt) -> Option<&'stati
         .else_clause()?
         .body()
         .and_then(|s| returned_bool(&s));
-    fix(cx, if_stmt.condition()?, yes, no)
+    advice(cx, if_stmt.condition()?, yes, no)
 }
 
 /// `None` unless the condition is surely a boolean: alone, anything else would change the value.
-fn fix(cx: &Context, c: Expr, yes: Option<bool>, no: Option<bool>) -> Option<&'static str> {
+fn advice(cx: &Context, c: Expr, yes: Option<bool>, no: Option<bool>) -> Option<&'static str> {
     let (yes, no) = (yes?, no?);
     if yes == no || !is_boolean(cx, strip_parens(c)) {
         return None;

@@ -105,6 +105,7 @@ fn judge(block: &[(usize, &str)], findings: &mut Vec<Finding>) {
         });
     if is_commented_code {
         findings.push(Finding {
+            fix: Vec::new(),
             offset,
             message: "commented-out code: delete it, git keeps it".to_string(),
         });

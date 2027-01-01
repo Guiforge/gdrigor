@@ -17,6 +17,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for d in cx.declarations() {
         if d.kind == Kind::Function && unchecked.contains(&d.name) {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset: d.offset,
                 message: format!(
                     "test step `{}` checks nothing: call the check function",

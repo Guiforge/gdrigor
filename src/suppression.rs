@@ -6,7 +6,7 @@ use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 use crate::context::{Context, start};
-use crate::rules::{Finding, INVALID_IGNORE, UNUSED_IGNORE};
+use crate::rules::{Edit, Finding, INVALID_IGNORE, UNUSED_IGNORE};
 
 /// One rule named by an ignore comment.
 struct Ignore {
@@ -44,7 +44,17 @@ pub fn apply(
                 rule,
                 used: false,
             })),
-            Err(message) => invalid.push((INVALID_IGNORE, Finding { offset, message })),
+            Err(message) => {
+                let fix = Vec::new();
+                invalid.push((
+                    INVALID_IGNORE,
+                    Finding {
+                        offset,
+                        message,
+                        fix,
+                    },
+                ));
+            }
         }
     }
     let before = findings.len();
@@ -72,8 +82,9 @@ pub fn apply(
         });
     }
     let silenced = before - findings.len();
-    for ignore in ignores {
-        if !ignore.used && ran.contains(&ignore.rule.as_str()) {
+    let is_stale = |i: &Ignore| !i.used && ran.contains(&i.rule.as_str());
+    for ignore in &ignores {
+        if is_stale(ignore) {
             let place = match ignore.scope {
                 Scope::Lines(_) => "here",
                 Scope::File => "in this file",
@@ -83,11 +94,63 @@ pub fn apply(
                 ignore.rule
             );
             let offset = ignore.offset;
-            findings.push((UNUSED_IGNORE, Finding { offset, message }));
+            // One fix for the whole comment, which every stale rule of it carries.
+            let kept: Vec<_> = ignores
+                .iter()
+                .filter(|i| i.offset == offset && !is_stale(i))
+                .map(|i| i.rule.as_str())
+                .collect();
+            let fix = comment_fix(cx, known, offset, &kept);
+            findings.push((
+                UNUSED_IGNORE,
+                Finding {
+                    offset,
+                    message,
+                    fix,
+                },
+            ));
         }
     }
     findings.append(&mut invalid);
     silenced
+}
+
+/// Leaves only the `kept` rules in the comment at `offset`, or removes it when none is left.
+fn comment_fix(cx: &Context, known: &[&str], offset: usize, kept: &[&str]) -> Vec<Edit> {
+    let found = ignore_comments(cx, known)
+        .into_iter()
+        .find(|(o, _, _)| *o == offset);
+    let Some((_, comment, Ok(parsed))) = found else {
+        return Vec::new();
+    };
+    let text = comment.text();
+    let end = offset + text.len();
+    if !kept.is_empty() {
+        let Some(list) = text.find("ignore").and_then(|at| {
+            let equals = at + text.get(at..)?.find('=')?;
+            Some(equals + 1..parsed.list_end)
+        }) else {
+            return Vec::new();
+        };
+        return vec![Edit::new(
+            offset + list.start..offset + list.end,
+            kept.join(","),
+        )];
+    }
+    let source = cx.tree.source();
+    let before = source.get(..offset).unwrap_or_default();
+    let line_start = before.rfind('\n').map_or(0, |at| at + 1);
+    let indent = before.get(line_start..).unwrap_or_default();
+    let code = indent.trim_start_matches('\u{feff}');
+    if code.trim().is_empty() {
+        // Alone on its line, which goes away. A BOM stays.
+        let start = line_start + indent.len() - code.len();
+        let rest = source.get(end..).unwrap_or_default();
+        let line_end = rest.find('\n').map_or(source.len(), |at| end + at + 1);
+        vec![Edit::new(start..line_end, "")]
+    } else {
+        vec![Edit::new(before.trim_end().len()..end, "")]
+    }
 }
 
 struct Parsed {
@@ -404,7 +467,11 @@ mod tests {
             check: |cx, findings| {
                 for (offset, _) in cx.tree.source().match_indices("bad") {
                     let message = String::new();
-                    findings.push(Finding { offset, message });
+                    findings.push(Finding {
+                        offset,
+                        message,
+                        fix: Vec::new(),
+                    });
                 }
             },
         };
@@ -442,7 +509,11 @@ mod tests {
                 for c in cx.comments.iter().filter(|c| c.text().contains("bad")) {
                     let offset = c.text_range().start().into();
                     let message = String::new();
-                    findings.push(Finding { offset, message });
+                    findings.push(Finding {
+                        offset,
+                        message,
+                        fix: Vec::new(),
+                    });
                 }
             },
         };

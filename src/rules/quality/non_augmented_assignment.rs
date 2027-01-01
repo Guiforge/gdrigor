@@ -2,11 +2,11 @@
 //! `a = a + [x]` makes a copy while `a += [x]` changes the original.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, BinaryOp, Expr};
+use gdsyntax::ast::{self, AssignOp, Assignment, AstNode, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
 use crate::context::{Context, may_change, same_code};
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Edit, Finding, Rule, report_fix};
 
 pub const RULE: Rule = Rule {
     name: "non-augmented-assignment",
@@ -38,10 +38,24 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         );
         // A call in the target may pick another element the second time.
         if is_number && !may_change(target.syntax()) && same_code(target.syntax(), left.syntax()) {
-            report(
+            // From the end of the target to the number: ` = a + ` becomes ` += `.
+            // shortcut: `a.b.c += 1` calls the getter of `b` once rather than twice, which
+            // only a getter with side effects can tell.
+            let fix = match (
+                ast::code_range(target.syntax()),
+                operation.rhs().and_then(|r| ast::code_range(r.syntax())),
+            ) {
+                (Some(target), Some(number)) => vec![Edit::new(
+                    target.end().into()..number.start().into(),
+                    format!(" {augmented} "),
+                )],
+                _ => Vec::new(),
+            };
+            report_fix(
                 findings,
                 assignment.syntax(),
                 format!("variable repeated on the right: use `{augmented}`"),
+                fix,
             );
         }
     }

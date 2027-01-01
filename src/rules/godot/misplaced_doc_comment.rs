@@ -69,6 +69,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
         };
         findings.push(Finding {
+            fix: Vec::new(),
             offset: comment.text_range().start().into(),
             message: format!("Godot ignores this `##` (line {}): {cause}", first + 1),
         });

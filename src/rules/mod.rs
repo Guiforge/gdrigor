@@ -1,6 +1,8 @@
 //! What a rule is, and the list of rule families.
 
-use gdsyntax::SyntaxNode;
+use std::ops::Range;
+
+use gdsyntax::{SyntaxNode, ast};
 
 use crate::context::{Context, start};
 use crate::suppression;
@@ -28,13 +30,56 @@ pub struct Rule {
 pub struct Finding {
     pub offset: usize,
     pub message: String,
+    /// What `--fix` writes, empty when only a person can decide.
+    pub fix: Vec<Edit>,
+}
+
+/// One replacement, in byte offsets of the file.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub struct Edit {
+    pub start: usize,
+    pub end: usize,
+    pub text: String,
+}
+
+impl Edit {
+    pub fn new(range: Range<usize>, text: impl Into<String>) -> Self {
+        Self {
+            start: range.start,
+            end: range.end,
+            text: text.into(),
+        }
+    }
+}
+
+/// Replaces `node` with `before`, then `kept`, one of its parts, then `after`. `kept` is not
+/// rewritten.
+pub fn keep(node: &SyntaxNode, kept: &SyntaxNode, before: &str, after: &str) -> Vec<Edit> {
+    let (Some(node), Some(kept)) = (ast::code_range(node), ast::code_range(kept)) else {
+        return Vec::new();
+    };
+    vec![
+        Edit::new(node.start().into()..kept.start().into(), before),
+        Edit::new(kept.end().into()..node.end().into(), after),
+    ]
 }
 
 /// Records a problem where the code of the node starts.
 pub fn report(findings: &mut Vec<Finding>, node: &SyntaxNode, message: impl Into<String>) {
+    report_fix(findings, node, message, Vec::new());
+}
+
+/// `report` for a problem that `--fix` can solve without changing what the code does.
+pub fn report_fix(
+    findings: &mut Vec<Finding>,
+    node: &SyntaxNode,
+    message: impl Into<String>,
+    fix: Vec<Edit>,
+) {
     findings.push(Finding {
         offset: start(node),
         message: message.into(),
+        fix,
     });
 }
 
@@ -46,6 +91,7 @@ pub struct Diagnostic {
     pub column: usize,
     pub rule: &'static str,
     pub message: String,
+    pub fix: Vec<Edit>,
 }
 
 /// Not a rule: a file that could not be read or parsed. It cannot be silenced.
@@ -110,6 +156,7 @@ pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
                 column: position.column,
                 rule,
                 message: finding.message,
+                fix: finding.fix,
             }
         })
         .collect();
@@ -143,6 +190,7 @@ mod tests {
             findings.push(Finding {
                 offset: 0,
                 message: String::new(),
+                fix: Vec::new(),
             });
         }
         let files = [

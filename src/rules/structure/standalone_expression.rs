@@ -53,6 +53,7 @@ fn has_no_effect(e: &Expr) -> bool {
 
 fn finding(node: &SyntaxNode) -> Finding {
     Finding {
+        fix: Vec::new(),
         offset: start(node),
         message:
             "line with no effect: assign or use the value, or delete it (comments start with `#`)"

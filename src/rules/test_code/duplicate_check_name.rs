@@ -25,6 +25,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let first = *first_uses.entry(name).or_insert(offset);
         if first != offset {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset,
                 message: format!(
                     "check name already used on line {}: give it another name",

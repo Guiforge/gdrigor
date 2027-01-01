@@ -22,6 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
     if lacks_uid(&root.join(cx.file)) {
         findings.push(Finding {
+            fix: Vec::new(),
             offset: cx.file_start(),
             message: "script without a `.uid`: run `godot --headless --import` and commit it"
                 .to_string(),

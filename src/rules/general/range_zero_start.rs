@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr};
+use gdsyntax::ast::{self, AstNode, CallExpr, Expr};
 use gdsyntax::literal::LiteralValue;
 
 use crate::context::{Context, enclosing_function};
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Edit, Finding, Rule, report_fix};
 
 pub const RULE: Rule = Rule {
     name: "range-zero-start",
@@ -36,12 +36,29 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if starts_at_zero(&call) == Some(true)
             && !lined_up.contains(&enclosing_function(call.syntax()))
         {
-            report(
+            report_fix(
                 findings,
                 call.syntax(),
                 "`range(0, n)` starts at zero anyway: write `range(n)`",
+                // A `range` of the project is another function.
+                if cx.project.declares_function("range") {
+                    Vec::new()
+                } else {
+                    drop_first(&call)
+                },
             );
         }
+    }
+}
+
+/// Removes the first argument, and what separates it from the second.
+fn drop_first(call: &CallExpr) -> Vec<Edit> {
+    let mut ranges = call.arguments().map(|a| ast::code_range(a.syntax()));
+    match (ranges.next(), ranges.next()) {
+        (Some(Some(first)), Some(Some(second))) => {
+            vec![Edit::new(first.start().into()..second.start().into(), "")]
+        }
+        _ => Vec::new(),
     }
 }
 

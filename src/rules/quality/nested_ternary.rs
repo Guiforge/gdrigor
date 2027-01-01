@@ -22,6 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     offsets.sort_unstable();
     offsets.dedup();
     findings.extend(offsets.into_iter().map(|offset| Finding {
+        fix: Vec::new(),
         offset,
         message: "nested ternary: use an `if`, a `match` or an intermediate variable".to_string(),
     }));

@@ -1,4 +1,5 @@
-//! `gdrigor [FOLDER] [--disable rule,rule] [--add-ignores [rule,rule]]`: always the whole project.
+//! `gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]`: always the whole
+//! project.
 
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
@@ -15,6 +16,7 @@ use gdsyntax::{Position, SyntaxTree};
 
 mod add_ignores;
 mod context;
+mod fix;
 mod index;
 mod project;
 mod rules;
@@ -29,7 +31,7 @@ use project::{Project, Script};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--add-ignores [rule,rule]] | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] | --version | --help";
 
 struct Report {
     files: usize,
@@ -78,6 +80,7 @@ struct Cli {
     settings: Settings,
     active: Vec<&'static Rule>,
     add_ignores: bool,
+    fix: bool,
 }
 
 fn main() -> ExitCode {
@@ -102,6 +105,11 @@ fn main() -> ExitCode {
     let mut sources = Sources::read(&cli.folder, cli.settings);
     let mut report = run(&cli.folder, &sources, &cli.active);
     let mut refusals = Vec::new();
+    let mut fixed = None;
+    if cli.fix {
+        let (count, left) = fix::fix(&cli.folder, &mut sources, &cli.active, &mut report);
+        (fixed, refusals) = (Some(count), left);
+    }
     if cli.add_ignores {
         refusals = add_ignores::add_ignores(&cli.folder, &mut sources, &cli.active, &mut report);
     }
@@ -132,6 +140,9 @@ fn main() -> ExitCode {
     for refusal in &refusals {
         let _ = writeln!(stderr, "left as is: {refusal}");
     }
+    if let Some(fixed) = fixed {
+        let _ = writeln!(stderr, "{fixed} fixed");
+    }
     let _ = writeln!(
         stderr,
         "{} files, {} read errors, {} silenced, {} ms",
@@ -155,10 +166,13 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut folder = None;
     let mut disabled = Vec::new();
     let mut add_ignores = None;
+    let mut fix = false;
     while let Some(arg) = args.next() {
         if arg == "--disable" {
             let list = args.next().ok_or("`--disable` needs rule names")?;
             disabled.extend(rule_names(&list)?);
+        } else if arg == "--fix" {
+            fix = true;
         } else if arg == "--add-ignores" {
             // Its list is optional: an option or the folder may come next instead.
             let list = args.next_if(|a| {
@@ -170,6 +184,9 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         } else {
             folder = Some(PathBuf::from(arg));
         }
+    }
+    if fix && add_ignores.is_some() {
+        return Err("`--fix` and `--add-ignores` go one at a time".to_string());
     }
     let folder = folder.unwrap_or_else(|| PathBuf::from("."));
     if !folder.is_dir() {
@@ -207,6 +224,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         settings,
         active,
         add_ignores: add_ignores.is_some(),
+        fix,
     })
 }
 
@@ -309,6 +327,7 @@ fn read_error(file: &str, position: Option<Position>, message: String) -> Diagno
         column: position.column,
         rule: READ_ERROR,
         message,
+        fix: Vec::new(),
     }
 }
 
@@ -548,11 +567,13 @@ mod tests {
             &[root, "--add-ignores", "global-random"],
             &[root, "--add-ignores", two, "--disable", "in-keys"],
             &[root, "other"],
+            &[root, "--fix", "--add-ignores"],
         ] {
             assert!(parse_arguments(args).is_err(), "{args:?}");
         }
         let cli = parse_arguments(&[root, "--disable", "size-zero"]).unwrap();
         assert!(cli.active.iter().all(|r| r.name != "size-zero") && !cli.add_ignores);
+        assert!(parse_arguments(&[root, "--fix"]).unwrap().fix);
         let default = rules::names().count() - rules::OPT_IN.len();
         for (args, count) in [
             (&[root, "--add-ignores"][..], default),

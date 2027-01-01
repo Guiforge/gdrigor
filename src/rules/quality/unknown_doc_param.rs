@@ -58,6 +58,7 @@ fn judge(
                     "write code as `[code]...[/code]`"
                 };
                 findings.push(Finding {
+                    fix: Vec::new(),
                     offset,
                     message: format!(
                         "`[param {name}]` in the documentation is not a parameter: {fix}"

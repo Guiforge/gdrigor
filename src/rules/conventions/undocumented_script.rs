@@ -19,6 +19,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     });
     if !documented {
         findings.push(Finding {
+            fix: Vec::new(),
             offset: cx.file_start(),
             message: "script without a `##` comment at the top: say in one line what it is for"
                 .to_string(),

@@ -105,6 +105,7 @@ fn too_long(cx: &Context, findings: &mut Vec<Finding>) {
             .count();
         if count > MAX_LINES {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset,
                 message: format!(
                     "function of {count} lines (at most {MAX_LINES}): move parts into named \
@@ -146,6 +147,7 @@ fn too_complex(cx: &Context, findings: &mut Vec<Finding>) {
             .sum::<usize>();
         if count > MAX_COMPLEXITY {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset,
                 message: format!(
                     "complexity {count} (at most {MAX_COMPLEXITY}): split the function, or replace \
@@ -178,6 +180,7 @@ fn deep_nesting(cx: &Context, findings: &mut Vec<Finding>) {
         {
             let line = cx.tree.position(block).line;
             findings.push(Finding {
+                fix: Vec::new(),
                 offset,
                 message: format!(
                     "{depth} nested blocks at line {line} (at most {MAX_DEPTH}): exit early with \

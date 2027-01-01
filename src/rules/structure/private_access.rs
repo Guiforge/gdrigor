@@ -47,6 +47,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         findings.push(Finding {
+            fix: Vec::new(),
             offset: name.text_range().start().into(),
             message: format!(
                 "`{}` is private to its class: go through a public method, or drop the `_`",

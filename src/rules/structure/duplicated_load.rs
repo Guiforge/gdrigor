@@ -32,7 +32,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
     for (path, offsets) in paths {
         if offsets.len() > 1 {
-            findings.extend(offsets.into_iter().map(|offset| Finding {
+            findings.extend(offsets.into_iter().map(|offset| Finding { fix: Vec::new(),
                 offset,
                 message: format!(
                     "`{path}` loaded more than once: keep it in a constant, or just its path if that \

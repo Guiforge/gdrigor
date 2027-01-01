@@ -1,11 +1,11 @@
 //! `x.size() == 0` reads better as `x.is_empty()`.
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
+use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr, UnaryOp};
 use gdsyntax::literal::LiteralValue;
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, literal, strip_parens};
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Edit, Finding, Rule, keep, report_fix};
 
 pub const RULE: Rule = Rule {
     name: "size-zero",
@@ -19,21 +19,51 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         return;
     }
     for comparison in cx.nodes::<BinaryExpr>(SyntaxKind::BINARY_EXPR) {
-        let Some(message) = message(&comparison) else {
+        let Some((negated, receiver)) = judge(&comparison) else {
             continue;
         };
-        report(findings, comparison.syntax(), message);
+        let message = if negated {
+            "`size()` compared with zero: write `not ... is_empty()`"
+        } else {
+            "`size()` compared with zero: write `is_empty()`"
+        };
+        // shortcut: no type inference, so a `size()` from outside the project, as on
+        // `PackedDataContainer`, is taken for the one of `Array`.
+        let fix = fix(comparison.syntax(), &receiver, negated);
+        report_fix(findings, comparison.syntax(), message, fix);
     }
 }
 
-fn message(comparison: &BinaryExpr) -> Option<&'static str> {
+fn fix(comparison: &SyntaxNode, receiver: &Expr, negated: bool) -> Vec<Edit> {
+    let receiver = receiver.syntax();
+    if !negated {
+        return keep(comparison, receiver, "", ".is_empty()");
+    }
+    // `not` binds looser than almost everything: `not a == b` is `not (a == b)`.
+    match comparison.parent().and_then(Expr::cast) {
+        Some(Expr::Unary(not)) if not.op() == Some(UnaryOp::Not) => {
+            keep(not.syntax(), receiver, "", ".is_empty()")
+        }
+        Some(Expr::Binary(b)) if !matches!(b.op(), Some(BinaryOp::And | BinaryOp::Or)) => {
+            keep(comparison, receiver, "(not ", ".is_empty())")
+        }
+        Some(Expr::Unary(_) | Expr::Cast(_) | Expr::TypeTest(_)) => {
+            keep(comparison, receiver, "(not ", ".is_empty())")
+        }
+        _ => keep(comparison, receiver, "not ", ".is_empty()"),
+    }
+}
+
+/// Whether the fix is `not x.is_empty()`, and the `x`.
+fn judge(comparison: &BinaryExpr) -> Option<(bool, Expr)> {
     use BinaryOp::{Equal, Greater, GreaterEqual, Less, LessEqual, NotEqual};
     let left = strip_parens(comparison.lhs()?);
     let right = strip_parens(comparison.rhs()?);
     let mut op = comparison.op()?;
-    let count = if is_size(&left) {
-        right
-    } else if is_size(&right) {
+    let (receiver, count) = if let Some(receiver) = sized(&left) {
+        (receiver, right)
+    } else {
+        let receiver = sized(&right)?;
         // Judge `0 < a.size()` like `a.size() > 0`.
         op = match op {
             Less => Greater,
@@ -42,31 +72,26 @@ fn message(comparison: &BinaryExpr) -> Option<&'static str> {
             GreaterEqual => LessEqual,
             other => other,
         };
-        left
-    } else {
-        return None;
+        (receiver, left)
     };
     let LiteralValue::Int(count) = literal(count)? else {
         return None;
     };
     match (op, count) {
-        (Equal | LessEqual, 0) | (Less, 1) => {
-            Some("`size()` compared with zero: write `is_empty()`")
-        }
-        (NotEqual | Greater, 0) | (GreaterEqual, 1) => {
-            Some("`size()` compared with zero: write `not ... is_empty()`")
-        }
+        (Equal | LessEqual, 0) | (Less, 1) => Some((false, receiver)),
+        (NotEqual | Greater, 0) | (GreaterEqual, 1) => Some((true, receiver)),
         _ => None,
     }
 }
 
-/// `x.size()` with no argument.
-fn is_size(e: &Expr) -> bool {
-    let Expr::Call(call) = e else { return false };
+/// The `x` of `x.size()` with no argument.
+fn sized(e: &Expr) -> Option<Expr> {
+    let Expr::Call(call) = e else { return None };
     let Some(Expr::Attribute(method)) = call.callee() else {
-        return false;
+        return None;
     };
-    method.name().is_some_and(|n| n.text() == "size") && call.arguments().next().is_none()
+    let is_size = method.name()?.text() == "size" && call.arguments().next().is_none();
+    method.base().filter(|_| is_size)
 }
 
 #[cfg(test)]

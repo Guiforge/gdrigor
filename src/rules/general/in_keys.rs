@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
 use crate::context::{Context, strip_parens};
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Finding, Rule, keep, report_fix};
 
 pub const RULE: Rule = Rule {
     name: "in-keys",
@@ -28,10 +28,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if method.name().is_some_and(|n| n.text() == "keys") && call.arguments().next().is_none() {
-            report(
+            let fix = match (test.rhs(), method.base()) {
+                (Some(rhs), Some(base)) => keep(rhs.syntax(), base.syntax(), "", ""),
+                _ => Vec::new(),
+            };
+            report_fix(
                 findings,
                 test.syntax(),
                 "`in d.keys()` builds an array: write `in d`",
+                fix,
             );
         }
     }

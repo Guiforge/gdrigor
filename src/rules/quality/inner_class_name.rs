@@ -19,6 +19,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             && !pascal(name.text().trim_start_matches('_'))
         {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset: name.text_range().start().into(),
                 message: format!("inner class `{}`: rename it in PascalCase", name.text()),
             });

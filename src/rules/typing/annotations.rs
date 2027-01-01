@@ -512,6 +512,7 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
         };
         let receives = refuses_untyped(&holder);
         findings.push(Finding {
+            fix: Vec::new(),
             offset,
             message: format!("literal stored as an untyped `{container}`: {advice}{receives}"),
         });

@@ -23,6 +23,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             && !reached.is_some_and(|names| names.contains(&d.name))
         {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset: d.offset,
                 message: format!(
                     "no test that runs calls `{}`: add it to the tests, or remove it",

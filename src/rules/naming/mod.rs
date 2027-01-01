@@ -187,6 +187,7 @@ fn judge(
             return;
         }
         findings.push(Finding {
+            fix: Vec::new(),
             offset,
             message: message(token.text()),
         });

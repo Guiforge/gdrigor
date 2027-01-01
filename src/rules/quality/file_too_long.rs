@@ -21,6 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         .count();
     if count > MAXIMUM {
         findings.push(Finding {
+            fix: Vec::new(),
             offset: 0,
             message: format!(
                 "file of {count} lines (at most {MAXIMUM}): move one topic to another script"

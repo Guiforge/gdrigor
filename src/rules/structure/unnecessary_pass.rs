@@ -33,6 +33,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // With nothing else in the block, one `pass` is needed.
         let needed = usize::from(others.is_empty());
         findings.extend(passes.iter().skip(needed).map(|p| Finding {
+            fix: Vec::new(),
             offset: start(p),
             message: "useless `pass` next to another statement: delete it".to_string(),
         }));

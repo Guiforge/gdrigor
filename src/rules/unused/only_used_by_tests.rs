@@ -17,6 +17,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let is_loaded = || is_script_class(cx, d) && unused_script::is_referenced(cx);
         if mentions.test_code > 0 && !is_base_of_tests(cx) && !is_loaded() {
             findings.push(Finding {
+                fix: Vec::new(),
                 offset: d.offset,
                 message: format!(
                     "`{}` is only used by tests or tools: move it there, or remove both",

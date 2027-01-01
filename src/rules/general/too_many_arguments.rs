@@ -27,7 +27,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // Filling the fields of a class is the whole job of a constructor.
         let constructor = function.name().is_some_and(|n| n.text() == "_init");
         if !constructor && !has_imposed_signature(&function) && !follows_another(cx, &function) {
-            findings.push(Finding {
+            findings.push(Finding { fix: Vec::new(),
                 offset: func_offset(function.syntax()),
                 message: format!(
                     "{count} required parameters (at most {MAXIMUM}): group those that belong together in a small class"

@@ -81,6 +81,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
                 ""
             };
             findings.push(Finding {
+                fix: Vec::new(),
                 offset: d.offset,
                 message: format!("{problem}: remove `{}`{warning}", d.name),
             });

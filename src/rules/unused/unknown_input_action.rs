@@ -57,6 +57,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 continue;
             }
             findings.push(Finding {
+                fix: Vec::new(),
                 offset,
                 message: format!(
                     "action `{action}` is not in `project.godot`: fix the name, or add it to the \

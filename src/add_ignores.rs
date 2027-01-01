@@ -235,7 +235,7 @@ fn same_code(original: &str, new: &str) -> bool {
 }
 
 /// All or nothing: writes a file next to it, then renames it.
-fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
+pub fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
     // Renaming over a link would replace the link.
     let path = fs::canonicalize(path)?;
     if fs::read(&path)? != original.as_bytes() {
@@ -395,6 +395,7 @@ mod tests {
             column,
             rule: "size-zero",
             message: String::new(),
+            fix: Vec::new(),
         };
         insert_ignores(source, &[&diagnostic])
     }

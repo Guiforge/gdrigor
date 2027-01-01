@@ -55,6 +55,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         return;
     }
     findings.push(Finding {
+        fix: Vec::new(),
         offset: cx.file_start(),
         message:
             "nothing refers to this script (path, `class_name`, uid): remove it and its `.uid`"

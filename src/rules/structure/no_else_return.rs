@@ -16,7 +16,7 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for if_stmt in cx.nodes::<IfStmt>(SyntaxKind::IF_STMT) {
         // `needless-bool` gives better advice, and dropping this `else` first would hide the case from it.
-        if needless_bool::if_fix(cx, &if_stmt).is_some() {
+        if needless_bool::if_advice(cx, &if_stmt).is_some() {
             continue;
         }
         // Three returning branches or more read like a `match`: aligned, they are easier to compare.
