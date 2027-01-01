@@ -92,14 +92,19 @@ pub fn add_ignores(
     report.silenced += before - report.diagnostics.len();
     // Scenes, `project.godot` and `.uid` files: Godot rewrites them, and their alerts stay.
     let scripts: BTreeSet<&str> = sources.files.iter().map(|f| f.relative.as_str()).collect();
-    let others: BTreeSet<&str> = report
-        .diagnostics
-        .iter()
-        .map(|d| d.file.as_str())
-        .filter(|file| !scripts.contains(file))
-        .collect();
-    refusals.extend(others.into_iter().map(|file| {
-        format!("{file}: no comment can silence it, `exclude` its folder or `disable` the rule")
+    let mut others: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for d in &report.diagnostics {
+        if !scripts.contains(d.file.as_str()) {
+            others.entry(&d.file).or_default().insert(d.rule);
+        }
+    }
+    // `exclude` does not reach them: only `[ignore-in]` does.
+    refusals.extend(others.into_iter().map(|(file, rules)| {
+        let rules = rules.into_iter().collect::<Vec<_>>().join("\", \"");
+        format!(
+            "{file}: no comment can silence it: in gdrigor.toml, under [ignore-in], write \
+             `\"{file}\" = [\"{rules}\"]`"
+        )
     }));
     refusals
 }
@@ -365,7 +370,6 @@ mod tests {
         let mut sources = Sources::read(&root, Settings::default());
         let mut report = run(&root, &sources, &active);
         let refusals = add_ignores(&root, &mut sources, &active, &mut report);
-        fs::remove_dir_all(&root).unwrap();
         assert_eq!(
             (report.diagnostics.len(), refusals.len()),
             (1, 1),
@@ -375,6 +379,12 @@ mod tests {
             refusals[0].starts_with("a.tscn: no comment"),
             "{refusals:?}"
         );
+        // The advice is a line of `gdrigor.toml` that works.
+        let line = refusals[0].split('`').nth_back(1).unwrap();
+        let settings = Settings::read(&format!("[ignore-in]\n{line}\n")).unwrap();
+        let sources = Sources::read(&root, settings);
+        assert_eq!(run(&root, &sources, &active).diagnostics.len(), 0, "{line}");
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

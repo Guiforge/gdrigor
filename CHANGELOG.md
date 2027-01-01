@@ -6,6 +6,7 @@
 - `--help` says what each option does, and the exit codes. An error no longer repeats it.
 - The summary counts all the alerts, lists the most frequent rules first and says what to do next. "silenced" is now "hidden by ignore comments".
 - `--add-ignores` and `--fix` say which files they changed, and how many alerts each.
+- For an alert no comment can silence, such as one in `project.godot`, `--add-ignores` gives the `[ignore-in]` line to write.
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.
