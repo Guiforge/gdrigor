@@ -6,7 +6,7 @@ use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 use crate::context::{Context, start};
-use crate::rules::{Edit, Finding, INVALID_IGNORE, UNUSED_IGNORE};
+use crate::rules::{self, Edit, Finding, INVALID_IGNORE, UNUSED_IGNORE};
 
 /// One rule named by an ignore comment.
 struct Ignore {
@@ -24,15 +24,10 @@ enum Scope {
 /// Removes the silenced findings, adds the invalid and unused ignore comments, and returns how many
 /// findings were silenced. `ran`: the rules that checked this file, the only ones whose ignore
 /// comment can be called unused.
-pub fn apply(
-    cx: &Context,
-    known: &[&str],
-    ran: &[&str],
-    findings: &mut Vec<(&'static str, Finding)>,
-) -> usize {
+pub fn apply(cx: &Context, ran: &[&str], findings: &mut Vec<(&'static str, Finding)>) -> usize {
     let mut ignores = Vec::new();
     let mut invalid = Vec::new();
-    for (offset, comment, parsed) in ignore_comments(cx, known) {
+    for (offset, comment, parsed) in ignore_comments(cx) {
         match parsed {
             Ok(parsed) => ignores.extend(parsed.rules.into_iter().map(|rule| Ignore {
                 offset,
@@ -100,7 +95,7 @@ pub fn apply(
                 .filter(|i| i.offset == offset && !is_stale(i))
                 .map(|i| i.rule.as_str())
                 .collect();
-            let fix = comment_fix(cx, known, offset, &kept);
+            let fix = comment_fix(cx, offset, &kept);
             findings.push((
                 UNUSED_IGNORE,
                 Finding {
@@ -116,8 +111,8 @@ pub fn apply(
 }
 
 /// Leaves only the `kept` rules in the comment at `offset`, or removes it when none is left.
-fn comment_fix(cx: &Context, known: &[&str], offset: usize, kept: &[&str]) -> Vec<Edit> {
-    let found = ignore_comments(cx, known)
+fn comment_fix(cx: &Context, offset: usize, kept: &[&str]) -> Vec<Edit> {
+    let found = ignore_comments(cx)
         .into_iter()
         .find(|(o, _, _)| *o == offset);
     let Some((_, comment, Ok(parsed))) = found else {
@@ -161,10 +156,7 @@ struct Parsed {
 }
 
 /// The ignore comments of the file with their offset, and what is wrong with the invalid ones.
-fn ignore_comments<'a>(
-    cx: &Context<'a>,
-    known: &[&str],
-) -> Vec<(usize, &'a SyntaxToken, Result<Parsed, String>)> {
+fn ignore_comments<'a>(cx: &Context<'a>) -> Vec<(usize, &'a SyntaxToken, Result<Parsed, String>)> {
     let mut found = Vec::new();
     // `##` is documentation, never an ignore comment.
     for comment in cx
@@ -177,7 +169,7 @@ fn ignore_comments<'a>(
             continue;
         };
         let offset = usize::from(comment.text_range().start());
-        let mut parsed = parse(directive, known);
+        let mut parsed = parse(directive);
         if let Ok(p) = &mut parsed {
             p.list_end += comment.text().find(directive).unwrap_or_default();
             // Further down, nobody would see it when opening the file.
@@ -198,8 +190,9 @@ pub fn first_function(cx: &Context) -> usize {
 }
 
 /// Where to add `,rule` to the first valid `ignore-file`, if there is one.
-pub fn file_list_end(cx: &Context, known: &[&str]) -> Option<usize> {
-    ignore_comments(cx, known)
+// shortcut: the second argument is unused, drop it with the one of the caller in `add_ignores.rs`.
+pub fn file_list_end(cx: &Context, _: &[&str]) -> Option<usize> {
+    ignore_comments(cx)
         .into_iter()
         .filter_map(|(offset, _, parsed)| Some((offset, parsed.ok()?)))
         .find(|(_, parsed)| parsed.whole_file)
@@ -207,7 +200,7 @@ pub fn file_list_end(cx: &Context, known: &[&str]) -> Option<usize> {
 }
 
 /// Reads what follows `gdrigor:`.
-fn parse(directive: &str, known: &[&str]) -> Result<Parsed, String> {
+fn parse(directive: &str) -> Result<Parsed, String> {
     let usage = "write `# gdrigor: ignore=rule,rule (reason)` or `ignore-file=`";
     let (whole_file, rest) = [(false, "ignore="), (true, "ignore-file=")]
         .into_iter()
@@ -216,7 +209,7 @@ fn parse(directive: &str, known: &[&str]) -> Result<Parsed, String> {
     let (list, reason) = rest.split_at(rest.find('(').unwrap_or(rest.len()));
     let mut rules = Vec::new();
     for rule in list.split(',').map(str::trim) {
-        if !known.contains(&rule) {
+        if !rules::names().any(|name| name == rule) {
             return Err(format!("unknown rule `{rule}`: {usage}"));
         }
         if !rules.iter().any(|r| r == rule) {

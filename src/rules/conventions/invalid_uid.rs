@@ -11,7 +11,7 @@ use gdsyntax::{SyntaxKind, SyntaxTree};
 use crate::context::{Context, call_with_argument, is_call_to, nodes, start, string_value};
 use crate::index::Index;
 use crate::project::Project;
-use crate::rules::{Diagnostic, Finding, Rule, is_generated, position};
+use crate::rules::{Diagnostic, Finding, Rule, position, reads};
 use crate::settings::Settings;
 
 pub const RULE: Rule = Rule {
@@ -57,11 +57,7 @@ pub struct Use {
 
 /// The wrong ids a script writes as a text of its own.
 pub fn in_script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings) -> Vec<Use> {
-    if !settings.is_enabled(RULE.name)
-        || settings.is_test(path)
-        || settings.excluded(path)
-        || is_generated(tree.source())
-    {
+    if !reads(&RULE, tree, path, settings) {
         return Vec::new();
     }
     let found = nodes::<Literal>(index, SyntaxKind::LITERAL).filter_map(|literal| {

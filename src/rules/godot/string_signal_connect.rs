@@ -88,8 +88,7 @@ fn is_declared(cx: &Context, object: Option<Expr>, signal: &str) -> bool {
         }
         None => name.text().to_string(),
     };
-    let mut scripts = cx.project.scripts.iter();
-    match scripts.find(|s| s.class_name.as_deref() == Some(class.as_str())) {
+    match cx.project.class(&class) {
         Some(script) => {
             let (chain, base) = engine::lineage(cx.project, script);
             let declares = |d: &Declaration| d.kind == Kind::Signal && d.name == signal;

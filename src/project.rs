@@ -703,8 +703,7 @@ impl Project {
         let found = if is_path {
             self.script(&scene::project_path(from, extends))
         } else {
-            let named = |s: &&Script| s.class_name.as_deref() == Some(extends);
-            self.scripts.iter().find(named)
+            self.class(extends)
         };
         if let Some(script) = found {
             return Base::Script(script);
@@ -771,6 +770,12 @@ impl Project {
     /// The project asks for an older Godot than 4.`minor`. Unknown: a recent one.
     pub fn is_before_4(&self, minor: u32) -> bool {
         self.godot_minor.is_some_and(|written| written < minor)
+    }
+
+    /// The script that declares this `class_name`.
+    pub fn class(&self, name: &str) -> Option<&Script> {
+        let mut scripts = self.scripts.iter();
+        scripts.find(|s| s.class_name.as_deref() == Some(name))
     }
 
     /// Every declaration of this name, with its script.

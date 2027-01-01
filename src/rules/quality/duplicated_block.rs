@@ -12,7 +12,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxTree};
 use crate::context::{Context, nodes};
 use crate::index::Index;
 use crate::project::{Project, Script};
-use crate::rules::{Finding, Rule, is_generated};
+use crate::rules::{Finding, Rule, reads};
 use crate::settings::Settings;
 
 pub const RULE: Rule = Rule {
@@ -45,11 +45,7 @@ struct Token {
 
 /// The windows of a script, none for what this rule does not judge.
 pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings) -> Vec<Window> {
-    if !settings.is_enabled(RULE.name)
-        || settings.is_test(path)
-        || settings.excluded(path)
-        || is_generated(tree.source())
-    {
+    if !reads(&RULE, tree, path, settings) {
         return Vec::new();
     }
     // Copies across add-ons, or from an add-on into the game, are not for the author to merge.

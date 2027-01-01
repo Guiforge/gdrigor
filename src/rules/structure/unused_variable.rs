@@ -149,8 +149,7 @@ fn creation(cx: &Context, value: &Expr) -> Option<Made> {
 }
 
 fn class_made(cx: &Context, class: &str) -> Option<Made> {
-    let mut scripts = cx.project.scripts.iter();
-    let script = scripts.find(|s| s.class_name.as_deref() == Some(class));
+    let script = cx.project.class(class);
     let (base, runs_init) = match script {
         Some(script) => {
             let (chain, base) = engine::lineage(cx.project, script);

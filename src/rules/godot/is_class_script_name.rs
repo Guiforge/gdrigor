@@ -67,10 +67,7 @@ fn is_get_class(e: &Expr) -> bool {
 /// The text, when a script of the project declares this `class_name`.
 fn script_class(cx: &Context, e: Expr) -> Option<String> {
     let name = string_value(e)?;
-    let mut scripts = cx.project.scripts.iter();
-    scripts
-        .any(|s| s.class_name.as_ref() == Some(&name))
-        .then_some(name)
+    cx.project.class(&name).is_some().then_some(name)
 }
 
 #[cfg(test)]

@@ -6,6 +6,7 @@ use gdsyntax::{Position, SyntaxNode, SyntaxTree, ast};
 
 use crate::context::{Context, start};
 use crate::project::Project;
+use crate::settings::Settings;
 use crate::suppression;
 
 pub mod conventions;
@@ -307,6 +308,14 @@ fn forbids_edits(line: &str) -> bool {
     })
 }
 
+/// Whether a rule about the whole project reads this file, as `check` would.
+pub fn reads(rule: &Rule, tree: &SyntaxTree, path: &str, settings: &Settings) -> bool {
+    settings.is_enabled(rule.name)
+        && !settings.is_test(path)
+        && !settings.excluded(path)
+        && !is_generated(tree.source())
+}
+
 /// The diagnostics of a file that no comment silences, and how many were silenced.
 pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
     // Its declarations and mentions still count for the other files.
@@ -325,9 +334,7 @@ pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
         findings.extend(found.into_iter().map(|f| (rule.name, f)));
         ran.push(rule.name);
     }
-    // Every rule is known here, even those `--disable` turns off.
-    let known: Vec<_> = names().collect();
-    let silenced = suppression::apply(cx, &known, &ran, &mut findings);
+    let silenced = suppression::apply(cx, &ran, &mut findings);
     let diagnostics = findings
         .into_iter()
         .map(|(rule, finding)| {

@@ -156,8 +156,7 @@ fn known_callee<'a>(cx: &Context<'a>, call: &CallExpr) -> Option<&'a Script> {
         Some(found) => type_code(&declared_type(&found)?),
         None => name.text().to_string(),
     };
-    let mut scripts = cx.project.scripts.iter();
-    scripts.find(|s| s.class_name.as_deref() == Some(class.as_str()))
+    cx.project.class(&class)
 }
 
 /// The dictionaries and lists that hold this node, the closest first.
