@@ -271,6 +271,8 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
     settings.strict |= strict;
+    // What is off is not even prepared, such as the fingerprints of `duplicated-block`.
+    settings.disable.extend(disabled);
     // A typo would silently turn a rule off.
     let mut scripts = settings.names.iter().chain(&settings.palette);
     if let Some(script) = scripts.find(|s| s.starts_with('.') || !folder.join(s).is_file()) {
@@ -280,7 +282,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         ));
     }
     let wanted = add_ignores.as_ref().and_then(Option::as_ref);
-    let is_on = |rule: &str| settings.is_enabled(rule) && !disabled.iter().any(|n| n == rule);
+    let is_on = |rule: &str| settings.is_enabled(rule);
     if let Some(rule) = wanted.into_iter().flatten().find(|r| !is_on(r)) {
         return Err(format!("`{rule}` is off: there is nothing to silence"));
     }

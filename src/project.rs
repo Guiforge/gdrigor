@@ -12,7 +12,6 @@ use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
 use crate::context::{code, nodes, string_content, string_value};
 use crate::index::{Index, words};
-use crate::rules::Diagnostic;
 use crate::rules::conventions::{invalid_uid, missing_res_path};
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
@@ -143,6 +142,8 @@ pub struct Script {
     pub statics: HashSet<String>,
     /// See `duplicated_block`.
     pub windows: Vec<Window>,
+    /// For `invalid-uid`.
+    pub uids: Vec<invalid_uid::Use>,
 }
 
 pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings) -> Script {
@@ -217,6 +218,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         steps: call_graph::steps(index),
         statics: call_graph::statics(index),
         windows: duplicated_block::windows(tree, index, path, settings),
+        uids: invalid_uid::in_script(tree, index, path, settings),
     }
 }
 
@@ -484,7 +486,8 @@ pub struct Project {
     /// Some file could not be read, or an extension adds classes: a class nobody declares may exist.
     pub incomplete: bool,
     /// The wrong ids written in scenes, resources and `project.godot`, for `invalid-uid`.
-    pub bad_uids: Vec<Diagnostic>,
+    pub bad_uids: Vec<invalid_uid::Use>,
+    pub uid_alerts: OnceLock<Vec<invalid_uid::Alert>>,
     /// Script path by uid, from the `.uid` files.
     uids: OnceLock<HashMap<String, String>>,
     /// The text of `project.godot`.
@@ -592,8 +595,10 @@ impl Project {
             incomplete,
             bad_uids: files
                 .iter()
+                .filter(|_| settings.is_enabled(invalid_uid::RULE.name))
                 .flat_map(|(path, text)| invalid_uid::in_text(path, text))
                 .collect(),
+            uid_alerts: OnceLock::new(),
             uids: OnceLock::new(),
             missing_methods: OnceLock::new(),
             node_users: OnceLock::new(),
