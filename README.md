@@ -6,7 +6,7 @@
 
 **A strict, fast linter for GDScript.** It reads your whole Godot project, not one file at a time.
 
-[![CI](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml) ![Godot 4](https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white) ![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-2f5d8a)
+[![CI](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Guiforge/gdrigor?color=d9622b)](https://github.com/Guiforge/gdrigor/releases) ![Godot 4](https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white) ![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-2f5d8a)
 
 [Install](#install) · [Rules](RULES.md) · [Settings](#settings) · [Contribute](CONTRIBUTING.md)
 
