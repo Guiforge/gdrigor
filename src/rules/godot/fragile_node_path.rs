@@ -2,9 +2,10 @@
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, GetNodeExpr};
+use gdsyntax::literal::LiteralValue;
 
-use super::{report, text};
-use crate::context::Context;
+use super::report;
+use crate::context::{Context, literal};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -32,7 +33,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
     }
     for call in cx.calls(&["get_node", "get_node_or_null", "has_node"]) {
-        if let Some(path) = call.arguments().next().and_then(|a| text(&a)) {
+        let path = call.arguments().next().and_then(literal);
+        if let Some(
+            LiteralValue::String(path)
+            | LiteralValue::StringName(path)
+            | LiteralValue::NodePath(path),
+        ) = path
+        {
             judge(call.syntax(), path);
         }
     }

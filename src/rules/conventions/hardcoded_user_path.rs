@@ -2,11 +2,12 @@
 //! player's saved files.
 
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
+use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, called_name, receiver_code, start};
 use crate::project::{Declaration, Kind};
-use crate::rules::conventions::{call_with_argument, string_value};
+use crate::rules::conventions::call_with_argument;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -26,10 +27,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         return;
     }
     for literal in cx.nodes::<Literal>(SyntaxKind::LITERAL) {
-        let Some(text) = string_value(&literal).filter(|t| t.starts_with("user://")) else {
+        let Some(LiteralValue::String(text)) = literal.value() else {
             continue;
         };
-        if is_used_as_path(literal.syntax(), &text) {
+        if text.starts_with("user://") && is_used_as_path(literal.syntax(), &text) {
             findings.push(Finding {
                 offset: start(literal.syntax()),
                 message: format!("hardcoded `user://`: start from `{root}`"),

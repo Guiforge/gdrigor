@@ -1,11 +1,11 @@
 //! Constants that count 0, 1, 2 are an enum: its type then checks the values.
 
-use gdsyntax::ast::{AstNode, Const, Expr, Literal};
+use gdsyntax::ast::{AstNode, Const};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::type_name;
-use crate::context::{Context, start, strip_parens};
+use crate::context::{Context, literal, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -21,10 +21,7 @@ fn int_constant(n: &SyntaxNode) -> Option<(String, i64)> {
     if c.declared_type().is_some_and(|t| type_name(&t) != "int") {
         return None;
     }
-    let Expr::Literal(l) = strip_parens(c.initializer()?) else {
-        return None;
-    };
-    match Literal::value(&l)? {
+    match literal(c.initializer()?)? {
         LiteralValue::Int(v) => Some((c.name()?.text().to_string(), v)),
         _ => None,
     }

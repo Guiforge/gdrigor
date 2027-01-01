@@ -1,6 +1,7 @@
 //! What a rule receives for a file, and the helpers rules share.
 
 use gdsyntax::ast::{self, AstNode, CallExpr, Expr};
+use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 use crate::index::Index;
@@ -88,6 +89,29 @@ pub fn strip_parens(mut e: Expr) -> Expr {
         e = inner;
     }
     e
+}
+
+/// The value of a literal, parentheses aside.
+pub fn literal(e: Expr) -> Option<LiteralValue> {
+    match strip_parens(e) {
+        Expr::Literal(l) => l.value(),
+        _ => None,
+    }
+}
+
+/// The text of `"text"` or `&"text"`.
+pub fn string_value(e: Expr) -> Option<String> {
+    match literal(e)? {
+        LiteralValue::String(s) | LiteralValue::StringName(s) => Some(s),
+        _ => None,
+    }
+}
+
+pub fn bool_value(e: Expr) -> Option<bool> {
+    match literal(e)? {
+        LiteralValue::Bool(b) => Some(b),
+        _ => None,
+    }
 }
 
 /// The code tokens joined by one space, so that layout does not matter when comparing.

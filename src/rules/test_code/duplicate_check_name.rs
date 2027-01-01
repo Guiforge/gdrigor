@@ -2,11 +2,8 @@
 
 use std::collections::HashMap;
 
-use gdsyntax::ast::{AstNode, Expr};
-use gdsyntax::literal::LiteralValue;
-
 use super::checks;
-use crate::context::{Context, start};
+use crate::context::{Context, start, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -18,13 +15,13 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let mut first_uses: HashMap<String, usize> = HashMap::new();
     for call in checks(cx) {
-        let Some(Expr::Literal(literal)) = call.arguments().nth(1) else {
+        let Some(argument) = call.arguments().nth(1) else {
             continue;
         };
-        let Some(LiteralValue::String(name)) = literal.value() else {
+        let offset = start(argument.syntax());
+        let Some(name) = string_value(argument) else {
             continue;
         };
-        let offset = start(literal.syntax());
         let first = *first_uses.entry(name).or_insert(offset);
         if first != offset {
             findings.push(Finding {

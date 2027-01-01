@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
 
 use super::{descendants_of, direct_children, report};
-use crate::context::{Context, code, start, strip_self};
+use crate::context::{Context, bool_value, code, start, strip_self};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -46,9 +46,7 @@ fn is_behind_flag(f: &Func, wait: usize) -> bool {
     let before = |n: &gdsyntax::SyntaxNode| start(n) < wait;
     descendants_of::<Assignment>(f.syntax())
         .filter(|a| before(a.syntax()) && a.op() == Some(AssignOp::Assign))
-        .filter_map(|a| {
-            (code(a.value()?.syntax()) == "true").then(|| a.target().map(|t| code(t.syntax())))?
-        })
+        .filter_map(|a| bool_value(a.value()?)?.then(|| a.target().map(|t| code(t.syntax())))?)
         .any(|flag| {
             descendants_of::<IfStmt>(f.syntax())
                 .filter_map(|i| i.condition())

@@ -1,11 +1,10 @@
 //! Rules about Godot practices.
 
-use gdsyntax::ast::{Assignment, AstNode, Expr, Func, IfStmt};
-use gdsyntax::literal::LiteralValue;
+use gdsyntax::ast::{Assignment, AstNode, Func, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{Finding, Rule};
-use crate::context::{code, enclosing_function, start, strip_parens};
+use crate::context::{code, enclosing_function, start};
 
 mod allocation_in_draw;
 mod assert_with_side_effect;
@@ -68,19 +67,6 @@ fn report(findings: &mut Vec<Finding>, node: &SyntaxNode, message: impl Into<Str
         offset: start(node),
         message: message.into(),
     });
-}
-
-/// The value of a literal string, `&"name"` or `^"path"`.
-fn text(e: &Expr) -> Option<String> {
-    let Expr::Literal(l) = strip_parens(e.clone()) else {
-        return None;
-    };
-    match l.value()? {
-        LiteralValue::String(s) | LiteralValue::StringName(s) | LiteralValue::NodePath(s) => {
-            Some(s)
-        }
-        _ => None,
-    }
 }
 
 fn function(node: &SyntaxNode) -> Option<Func> {

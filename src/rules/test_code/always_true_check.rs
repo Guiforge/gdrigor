@@ -16,7 +16,7 @@ pub const RULE: Rule = Rule {
 
 fn is_always_true(condition: &Expr) -> bool {
     match condition {
-        Expr::Literal(l) => matches!(l.value(), Some(LiteralValue::Bool(true))),
+        Expr::Literal(l) => l.value() == Some(LiteralValue::Bool(true)),
         Expr::Binary(b) => {
             let accepts_equal = matches!(
                 b.op(),

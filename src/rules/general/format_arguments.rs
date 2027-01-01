@@ -2,9 +2,8 @@
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
-use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start, strip_parens};
+use crate::context::{Context, start, string_value, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -18,10 +17,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if binary.op() != Some(BinaryOp::Modulo) {
             continue;
         }
-        let Some(Expr::Literal(text)) = binary.lhs().map(strip_parens) else {
-            continue;
-        };
-        let Some(LiteralValue::String(text)) = text.value() else {
+        let Some(text) = binary.lhs().and_then(string_value) else {
             continue;
         };
         let message = match (placeholders(&text), binary.rhs().map(strip_parens)) {

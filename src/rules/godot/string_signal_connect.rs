@@ -2,8 +2,8 @@
 
 use gdsyntax::ast::{AstNode, Expr};
 
-use super::{report, text};
-use crate::context::{Context, called_name, receiver};
+use super::report;
+use crate::context::{Context, called_name, receiver, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -15,7 +15,7 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["emit_signal", "connect", "disconnect", "is_connected"]) {
         let mut arguments = call.arguments();
-        let Some(signal) = arguments.next().and_then(|a| text(&a)) else {
+        let Some(signal) = arguments.next().and_then(string_value) else {
             continue;
         };
         let Some(name) = called_name(&call) else {

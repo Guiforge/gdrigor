@@ -3,10 +3,9 @@
 use std::fs;
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{CallExpr, Expr};
-use gdsyntax::literal::LiteralValue;
+use gdsyntax::ast::CallExpr;
 
-use crate::context::{Context, called_name, nodes, receiver_code, start};
+use crate::context::{Context, called_name, nodes, receiver_code, start, string_value};
 use crate::index::Index;
 use crate::rules::{Finding, Rule};
 
@@ -45,7 +44,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         for argument in call.arguments().take(count) {
-            let Some(action) = text(&argument) else {
+            let offset = start(argument.syntax());
+            let Some(action) = string_value(argument) else {
                 continue;
             };
             let declared = declared.get_or_insert_with(|| declared_actions(cx));
@@ -61,21 +61,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 continue;
             }
             findings.push(Finding {
-                offset: start(argument.syntax()),
+                offset,
                 message: format!(
                     "action `{action}` is not in `project.godot`: fix the name, or add it to the \
                      input map"
                 ),
             });
         }
-    }
-}
-
-fn text(e: &Expr) -> Option<String> {
-    let Expr::Literal(l) = e else { return None };
-    match l.value()? {
-        LiteralValue::String(s) | LiteralValue::StringName(s) => Some(s),
-        _ => None,
     }
 }
 
@@ -102,7 +94,7 @@ pub fn added_actions(index: &Index) -> Vec<String> {
         .map(|c| {
             c.arguments()
                 .next()
-                .and_then(|e| text(&e))
+                .and_then(string_value)
                 .unwrap_or_else(|| "*".to_string())
         })
         .collect()

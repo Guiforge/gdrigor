@@ -3,10 +3,11 @@
 use std::path::Path;
 
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
+use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, called_name, receiver_code, start};
-use crate::rules::conventions::{call_with_argument, string_value};
+use crate::rules::conventions::call_with_argument;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -34,7 +35,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// The string and its path below `res://`, if the path is written in full.
 pub(super) fn full_path(literal: &Literal) -> Option<(String, String)> {
-    let text = string_value(literal)?;
+    let LiteralValue::String(text) = literal.value()? else {
+        return None;
+    };
     let path = text.strip_prefix("res://")?.to_string();
     // A piece of a path or a template cannot be checked.
     let composed = literal

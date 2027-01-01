@@ -4,8 +4,8 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Param, SubscriptExpr};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{enclosing_virtual, is_precise, serialization, text_literal, type_code, type_name};
-use crate::context::{Context, called_name, enclosing_function, receiver, start};
+use super::{enclosing_virtual, is_precise, serialization, type_code, type_name};
+use crate::context::{Context, called_name, enclosing_function, receiver, start, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -32,12 +32,12 @@ fn key_read(n: &SyntaxNode, name: &str, is_dictionary: bool) -> Option<String> {
     match n.kind() {
         SyntaxKind::SUBSCRIPT => {
             let s = SubscriptExpr::cast(n.clone())?;
-            (is_name(s.base(), name) && !is_only_written(n)).then(|| text_literal(&s.index()?))?
+            (is_name(s.base(), name) && !is_only_written(n)).then(|| string_value(s.index()?))?
         }
         SyntaxKind::CALL => {
             let call = CallExpr::cast(n.clone())?;
             (called_name(&call)? == "get" && is_name(receiver(&call), name))
-                .then(|| text_literal(&call.arguments().next()?))?
+                .then(|| string_value(call.arguments().next()?))?
         }
         // `p.x` is a key only on a declared `Dictionary`, and `p.x()` never is.
         SyntaxKind::ATTRIBUTE if is_dictionary => {

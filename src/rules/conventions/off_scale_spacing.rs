@@ -3,8 +3,8 @@
 use gdsyntax::ast::{AstNode, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start, strip_parens};
-use crate::rules::conventions::{palette, string_value};
+use crate::context::{Context, start, string_value, strip_parens};
+use crate::rules::conventions::palette;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -24,7 +24,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         // A negative spacing tightens two lines on purpose.
-        if n > 0 && is_spacing(&name) && !scale.contains(&n) {
+        if n > 0 && is_spacing(name) && !scale.contains(&n) {
             findings.push(Finding {
                 offset: start(value.syntax()),
                 message: format!("spacing {n} is off the scale: pick one of `{scale:?}`"),
@@ -47,18 +47,15 @@ fn scale(cx: &Context) -> Option<Vec<i64>> {
 }
 
 /// `"separation"`, `"margin_top"`, and also `"margin_" + side`.
-fn is_spacing(name: &Expr) -> bool {
-    match strip_parens(name.clone()) {
-        Expr::Literal(l) => string_value(&l).is_some_and(|s| {
-            matches!(s.as_str(), "separation" | "h_separation" | "v_separation")
-                || s.starts_with("margin_")
-        }),
-        Expr::Binary(b) => matches!(
-            b.lhs(),
-            Some(Expr::Literal(l)) if string_value(&l).is_some_and(|s| s.starts_with("margin_"))
-        ),
-        _ => false,
-    }
+fn is_spacing(name: Expr) -> bool {
+    let start = match strip_parens(name) {
+        Expr::Binary(b) => b.lhs(),
+        whole => Some(whole),
+    };
+    start.and_then(string_value).is_some_and(|s| {
+        matches!(s.as_str(), "separation" | "h_separation" | "v_separation")
+            || s.starts_with("margin_")
+    })
 }
 
 #[cfg(test)]

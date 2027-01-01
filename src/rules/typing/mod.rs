@@ -2,14 +2,15 @@
 //! One mistake gives one finding: the most precise rule reports it, the others stay quiet.
 
 use gdsyntax::ast::{
-    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, Literal, ReturnStmt, Type, UnaryExpr,
-    UnaryOp,
+    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, ReturnStmt, Type, UnaryExpr, UnaryOp,
 };
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
-use crate::context::{Context, called_name, code, enclosing_function, receiver_code, strip_parens};
+use crate::context::{
+    Context, called_name, code, enclosing_function, receiver_code, string_value, strip_parens,
+};
 
 mod annotations;
 mod dictionary_as_object;
@@ -204,19 +205,11 @@ fn is_field_name(key: &str) -> bool {
         && !key.is_empty()
 }
 
-fn text_literal(e: &Expr) -> Option<String> {
-    let Expr::Literal(l) = e else { return None };
-    match Literal::value(l)? {
-        LiteralValue::String(s) | LiteralValue::StringName(s) => Some(s),
-        _ => None,
-    }
-}
-
 /// The hard-coded key of an entry: `"a": 1` or `a = 1`.
 fn text_key(e: &DictEntry) -> Option<String> {
     match e.key()? {
         Expr::Name(n) if e.is_lua_style() => Some(n.name()?.text().to_string()),
-        key => text_literal(&key),
+        key => string_value(key),
     }
 }
 

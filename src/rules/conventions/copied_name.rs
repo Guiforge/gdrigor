@@ -2,9 +2,10 @@
 //! while playing. The `names` setting lists the scripts whose string constants are such names.
 
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, CallExpr, Literal};
+use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{class_or_path, string_value};
+use super::class_or_path;
 use crate::context::{Context, called_name, start, string_content};
 use crate::rules::{Finding, Rule};
 
@@ -21,11 +22,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         return;
     }
     for literal in cx.nodes::<Literal>(SyntaxKind::LITERAL) {
-        let Some(name) =
-            string_value(&literal).filter(|n| !n.is_empty() && is_compared(literal.syntax()))
-        else {
+        let Some(LiteralValue::String(name)) = literal.value() else {
             continue;
         };
+        if name.is_empty() || !is_compared(literal.syntax()) {
+            continue;
+        }
         let constants: Vec<String> = sources
             .iter()
             .filter_map(|path| project.script(path))

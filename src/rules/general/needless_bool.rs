@@ -2,9 +2,8 @@
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryOp, Expr, IfStmt, Stmt, Suite, TernaryExpr, UnaryOp};
-use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, called_name, start, strip_parens};
+use crate::context::{Context, bool_value, called_name, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -22,7 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         ) else {
             continue;
         };
-        if let Some(fix) = fix(cx, c, bool_literal(yes), bool_literal(no)) {
+        if let Some(fix) = fix(cx, c, bool_value(yes), bool_value(no)) {
             findings.push(Finding {
                 offset: start(ternary.syntax()),
                 message: format!("`true`/`false` picked by a condition: write {fix}"),
@@ -98,16 +97,6 @@ fn is_boolean(cx: &Context, c: Expr) -> bool {
     }
 }
 
-fn bool_literal(e: Expr) -> Option<bool> {
-    match strip_parens(e) {
-        Expr::Literal(l) => match l.value()? {
-            LiteralValue::Bool(b) => Some(b),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
 /// The value of a body made of a lone `return true` or `return false`.
 fn returned_bool(body: &Suite) -> Option<bool> {
     let mut statements = body.statements();
@@ -117,7 +106,7 @@ fn returned_bool(body: &Suite) -> Option<bool> {
     if statements.next().is_some() {
         return None;
     }
-    bool_literal(return_stmt.value()?)
+    bool_value(return_stmt.value()?)
 }
 
 #[cfg(test)]

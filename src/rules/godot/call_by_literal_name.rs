@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
-use super::{report, text};
-use crate::context::{Context, called_name, code, receiver, strip_parens};
+use super::report;
+use crate::context::{Context, called_name, code, receiver, string_value, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -24,7 +24,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         ) {
             continue;
         }
-        let Some(name) = call.arguments().next().and_then(|a| text(&a)) else {
+        let Some(name) = call.arguments().next().and_then(string_value) else {
             continue;
         };
         // Not an identifier: it is an argument of a `Callable`, not a name.

@@ -4,8 +4,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr};
 
-use super::{function, report, text};
-use crate::context::{Context, called_name, receiver_code};
+use super::{function, report};
+use crate::context::{Context, called_name, receiver_code, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const IN_LOOP: Rule = Rule {
@@ -35,7 +35,7 @@ fn compiled_patterns<'a>(cx: &'a Context) -> impl Iterator<Item = (CallExpr, Str
                 "compile" => matches!(call.callee(), Some(Expr::Attribute(_))),
                 _ => false,
             };
-            let pattern = text(&call.arguments().next()?)?;
+            let pattern = string_value(call.arguments().next()?)?;
             compiles.then_some((call, pattern))
         })
 }

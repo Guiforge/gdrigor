@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start, strip_parens};
+use crate::context::{Context, literal, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -31,7 +31,7 @@ fn message(comparison: &BinaryExpr) -> Option<&'static str> {
     let right = strip_parens(comparison.rhs()?);
     let mut op = comparison.op()?;
     let count = if is_size(&left) {
-        int_literal(&right)?
+        right
     } else if is_size(&right) {
         // Judge `0 < a.size()` like `a.size() > 0`.
         op = match op {
@@ -41,8 +41,11 @@ fn message(comparison: &BinaryExpr) -> Option<&'static str> {
             GreaterEqual => LessEqual,
             other => other,
         };
-        int_literal(&left)?
+        left
     } else {
+        return None;
+    };
+    let LiteralValue::Int(count) = literal(count)? else {
         return None;
     };
     match (op, count) {
@@ -63,16 +66,6 @@ fn is_size(e: &Expr) -> bool {
         return false;
     };
     method.name().is_some_and(|n| n.text() == "size") && call.arguments().next().is_none()
-}
-
-fn int_literal(e: &Expr) -> Option<i64> {
-    match e {
-        Expr::Literal(l) => match l.value()? {
-            LiteralValue::Int(n) => Some(n),
-            _ => None,
-        },
-        _ => None,
-    }
 }
 
 #[cfg(test)]

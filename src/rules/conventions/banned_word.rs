@@ -1,10 +1,10 @@
 //! Words listed in `[banned-words]` must not reach the text a player reads.
 
 use gdsyntax::ast::{AstNode, CallExpr, DictEntry, Literal};
+use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, called_name, start};
-use crate::rules::conventions::string_value;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -21,12 +21,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for literal in cx.nodes::<Literal>(SyntaxKind::LITERAL) {
         // A single lowercase word is a key or an identifier, all capitals an environment
         // variable. A sentence or a capitalized word is a label.
-        let Some(text) = string_value(&literal).filter(|t| {
-            t.trim().contains(' ')
-                || (t.starts_with(char::is_uppercase) && t.contains(char::is_lowercase))
-        }) else {
+        let Some(LiteralValue::String(text)) = literal.value() else {
             continue;
         };
+        let is_label = text.starts_with(char::is_uppercase) && text.contains(char::is_lowercase);
+        if !is_label && !text.trim().contains(' ') {
+            continue;
+        }
         let Some((word, better)) = find_banned(banned, &text) else {
             continue;
         };

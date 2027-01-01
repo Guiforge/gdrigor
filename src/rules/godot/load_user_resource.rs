@@ -2,8 +2,10 @@
 
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use super::{report, text};
-use crate::context::{Context, called_name, receiver_code, strip_parens};
+use super::report;
+use crate::context::{
+    Context, called_name, receiver_code, string_content, string_value, strip_parens,
+};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -29,18 +31,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// A path starting with `user://`: literal, concatenated, formatted or a constant of this file.
 fn is_user_path(cx: &Context, e: Expr) -> bool {
-    let e = strip_parens(e);
-    if let Some(t) = text(&e) {
+    if let Some(t) = string_value(e.clone()) {
         return t.starts_with("user://");
     }
-    match e {
+    match strip_parens(e) {
         Expr::Binary(b) => leftmost(&b).is_some_and(|l| is_user_path(cx, l)),
         Expr::Name(n) => n.name().is_some_and(|n| {
             cx.project
                 .script(cx.file)
                 .into_iter()
                 .flat_map(|f| &f.constants)
-                .any(|(name, v)| name == n.text() && v.starts_with("\"user://"))
+                .any(|(name, v)| {
+                    name == n.text() && string_content(v).is_some_and(|v| v.starts_with("user://"))
+                })
         }),
         _ => false,
     }
@@ -62,6 +65,7 @@ mod tests {
             "func f():\n\tvar a = ResourceLoader.load(\"user://%s.res\" % n)\n",
             "func f():\n\tResourceLoader.load_threaded_request(\"user://a.tres\")\n",
             "const D := \"user://mods/\"\nfunc f():\n\tvar a = load(D + \"a.tres\")\n",
+            "const D := 'user://mods/'\nfunc f():\n\tvar a = load(D + 'a.tres')\n",
         ] {
             assert_eq!(findings(&RULE, source).len(), 1, "{source}");
         }

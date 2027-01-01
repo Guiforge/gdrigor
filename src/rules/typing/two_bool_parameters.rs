@@ -1,11 +1,10 @@
 //! Nobody can read `f(true, false)`, and swapping the two raises no error.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Expr, Func, Param};
-use gdsyntax::literal::LiteralValue;
+use gdsyntax::ast::{AstNode, Func, Param};
 
 use super::{is_virtual, type_name};
-use crate::context::{Context, start};
+use crate::context::{Context, bool_value, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -22,8 +21,7 @@ const VIRTUAL_METHODS: &[&str] = &["_draw_rect", "_draw_rect_region", "_process"
 fn is_bool(p: &Param) -> bool {
     match p.declared_type() {
         Some(t) => type_name(&t) == "bool",
-        None => matches!(p.default_value(), Some(Expr::Literal(l))
-            if matches!(l.value(), Some(LiteralValue::Bool(_)))),
+        None => p.default_value().and_then(bool_value).is_some(),
     }
 }
 

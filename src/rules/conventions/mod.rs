@@ -1,7 +1,6 @@
 //! Conventions of a project, mostly set in `gdrigor.toml`, and the helpers they share.
 
-use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Literal, Var};
-use gdsyntax::literal::LiteralValue;
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, code, enclosing_function, is_local, strip_self};
@@ -37,13 +36,6 @@ pub const RULES: &[Rule] = &[
     missing_uid::RULE,
     undocumented_script::RULE,
 ];
-
-fn string_value(literal: &Literal) -> Option<String> {
-    match literal.value()? {
-        LiteralValue::String(s) => Some(s),
-        _ => None,
-    }
-}
 
 /// The call that has this node as a direct argument.
 fn call_with_argument(node: &SyntaxNode) -> Option<CallExpr> {

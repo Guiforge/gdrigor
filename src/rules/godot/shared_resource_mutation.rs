@@ -3,9 +3,10 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
-use super::{descendants_of, report, text};
+use super::{descendants_of, report};
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver_code, start, strip_parens,
+    Context, called_name, code, enclosing_function, receiver_code, start, string_value,
+    strip_parens,
 };
 use crate::rules::{Finding, Rule};
 
@@ -83,13 +84,13 @@ fn is_loaded_resource(value: Expr) -> bool {
         e = strip_parens(operand);
     }
     let path = match &e {
-        Expr::Preload(p) => p.path().and_then(|p| text(&p)),
+        Expr::Preload(p) => p.path().and_then(string_value),
         Expr::Call(a)
             if called_name(a).as_deref() == Some("load")
                 && (matches!(a.callee(), Some(Expr::Name(_)))
                     || receiver_code(a).as_deref() == Some("ResourceLoader")) =>
         {
-            a.arguments().next().and_then(|p| text(&p))
+            a.arguments().next().and_then(string_value)
         }
         _ => return false,
     };

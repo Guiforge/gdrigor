@@ -2,10 +2,9 @@
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
-use gdsyntax::literal::LiteralValue;
 
-use super::{report, text};
-use crate::context::{Context, called_name, code, receiver_code, strip_parens};
+use super::report;
+use crate::context::{Context, bool_value, called_name, code, receiver_code, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -48,11 +47,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let bare = matches!(call.callee(), Some(Expr::Name(_)));
         let unsafe_read = match name.as_str() {
-            "str_to_var" | "bytes_to_var_with_objects" => bare && text(&argument).is_none(),
-            "get_var" => !bare && is_true(&argument),
+            "str_to_var" | "bytes_to_var_with_objects" => bare && string_value(argument).is_none(),
+            "get_var" => !bare && bool_value(argument) == Some(true),
             "load" | "parse" | "load_encrypted" | "load_encrypted_pass" => {
                 receiver_code(&call).is_some_and(|r| config_files.contains(&r))
-                    && !text(&argument).is_some_and(|t| name == "parse" || t.starts_with("res://"))
+                    && !string_value(argument)
+                        .is_some_and(|t| name == "parse" || t.starts_with("res://"))
             }
             _ => false,
         };
@@ -67,10 +67,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
-}
-
-fn is_true(e: &Expr) -> bool {
-    matches!(strip_parens(e.clone()), Expr::Literal(l) if l.value() == Some(LiteralValue::Bool(true)))
 }
 
 #[cfg(test)]

@@ -5,7 +5,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{descendants_of, report};
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver, start, strip_parens,
+    Context, bool_value, called_name, code, enclosing_function, receiver, start, strip_parens,
 };
 use crate::rules::{Finding, Rule};
 
@@ -51,7 +51,7 @@ fn unwrapped(mut e: Expr) -> Expr {
 fn is_shallow_copy(e: Expr) -> bool {
     matches!(unwrapped(e), Expr::Call(a) if called_name(&a).as_deref() == Some("duplicate")
         && receiver(&a).is_some()
-        && a.arguments().all(|x| code(x.syntax()) == "false"))
+        && a.arguments().all(|x| bool_value(x) == Some(false)))
 }
 
 fn check_writes(origin: &SyntaxNode, copy: &str, findings: &mut Vec<Finding>) {

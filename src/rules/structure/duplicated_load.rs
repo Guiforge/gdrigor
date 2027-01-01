@@ -4,9 +4,8 @@ use std::collections::BTreeMap;
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Expr, PreloadExpr};
-use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start};
+use crate::context::{Context, start, string_value};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -26,14 +25,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         .filter_map(|p| p.path());
     let mut paths: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for argument in loads.chain(preloads) {
-        let Expr::Literal(literal) = &argument else {
-            continue;
-        };
-        if let Some(LiteralValue::String(path)) = literal.value() {
-            paths
-                .entry(path)
-                .or_default()
-                .push(start(argument.syntax()));
+        let offset = start(argument.syntax());
+        if let Some(path) = string_value(argument) {
+            paths.entry(path).or_default().push(offset);
         }
     }
     for (path, offsets) in paths {
