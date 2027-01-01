@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AstNode, IfStmt, code_range};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, same_code, start};
+use crate::context::{Context, code, same_code, start};
 use crate::rules::general::identical_branches::shape;
 use crate::rules::{Finding, Rule, report};
 use crate::suppression::is_ignore_line;
@@ -24,6 +24,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 && shape(a.syntax()) == shape(b.syntax())
                 // Same condition: `duplicate-condition` already reports it.
                 && !same_code(c1.syntax(), c2.syntax())
+                // Still to be written, or cases deliberately left out.
+                && !matches!(code(a.syntax()).as_str(), "pass" | "return null")
                 // A comment on either branch says why they stay apart.
                 && !has_comment(cx, c1.syntax(), b.syntax())
             {
@@ -82,6 +84,8 @@ mod tests {
              \tif a:\n\t\tg()\n\telse:\n\t\tg()\n",
             "func f(a):\n\tif a:\n\t\tg()\n\telif a:\n\t\tg()\n",
             "func f(a, b):\n\tif a:\n\t\tg()\n\telif b:\n\t\tg() # why\n",
+            "func f(a, b):\n\tif a:\n\t\tpass\n\telif b:\n\t\tpass\n",
+            "func f(a, b):\n\tif a:\n\t\treturn null\n\telif b:\n\t\treturn null\n",
             "func f(a, b):\n\tif a:\n\t\t# why\n\t\tg()\n\telif b:\n\t\tg()\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");

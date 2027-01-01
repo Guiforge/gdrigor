@@ -1542,7 +1542,7 @@ A script of more than 1000 lines mixes several topics. Move one of them to anoth
 
 ### identical-elif
 
-Two neighboring branches of an `if`/`elif` have the same body. Join their conditions with `or`. If you keep them apart on purpose, a comment in one of the branches is enough to silence the rule.
+Two neighboring branches of an `if`/`elif` have the same body. Join their conditions with `or`. If you keep them apart on purpose, a comment in one of the branches is enough to silence the rule. Branches that only hold `pass` or `return null` are fine.
 
 ```gdscript
 # Bad
