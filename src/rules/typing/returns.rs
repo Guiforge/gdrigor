@@ -4,6 +4,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{ArrayExpr, AstNode, Expr, ReturnStmt};
 
+use super::serialization::is_saved;
 use super::{
     enclosing_loose_virtual, expected_type, infer, is_container, is_object, or_fractions,
     returned_values, text_keys,
@@ -46,7 +47,7 @@ fn returned<T>(
 
 fn check_dictionary(cx: &Context, findings: &mut Vec<Finding>) {
     let objects = returned(cx, |v| match v {
-        Expr::Dict(d) if is_object(cx, &d) => Some(d),
+        Expr::Dict(d) if is_object(cx, &d) && !is_saved(cx, &d) => Some(d),
         _ => None,
     });
     for (statement, d) in objects {

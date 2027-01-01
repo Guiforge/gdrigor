@@ -23,6 +23,7 @@ mod parameter_read_by_keys;
 mod returns;
 mod serialization;
 mod two_bool_parameters;
+pub mod walked;
 
 pub const RULES: &[Rule] = &[
     annotations::UNTYPED_ARRAY,

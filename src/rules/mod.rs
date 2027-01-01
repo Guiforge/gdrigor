@@ -14,7 +14,7 @@ mod naming;
 mod quality;
 mod structure;
 pub mod test_code;
-mod typing;
+pub mod typing;
 pub mod unused;
 
 pub struct Rule {

@@ -2,6 +2,7 @@
 //! fails at run time.
 
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Param, SubscriptExpr};
+use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{
@@ -98,15 +99,46 @@ pub fn keys_read(cx: &Context, p: &Param) -> Option<Vec<String>> {
     (keys.len() >= MINIMUM && enclosing_loose_virtual(p.syntax()).is_none()).then_some(keys)
 }
 
+/// `func set_state(d: Dictionary)` in a parent script: Godot refuses a class in the override.
+fn is_type_inherited(cx: &Context, p: &Param) -> bool {
+    let position = p.syntax().siblings(Direction::Prev).skip(1);
+    let position = position.filter_map(Param::cast).count();
+    serialization::overridden(cx, p.syntax())
+        .and_then(|parent| parent.parameters.get(position))
+        .is_some_and(Option::is_some)
+}
+
+/// Most of these keys may be missing: `d.get("a", 0)` or `d.has("a")`. This is data from a file or a
+/// plugin, and a class always has its fields.
+fn are_optional(function: &SyntaxNode, name: &str, keys: &[String]) -> bool {
+    let optional: Vec<String> = function
+        .descendants()
+        .filter_map(CallExpr::cast)
+        .filter(|call| {
+            let has_default = call.arguments().count() == 2;
+            (is_call_to(call, &["has"]) || has_default && is_call_to(call, &["get"]))
+                && is_name(receiver(call), name)
+        })
+        .filter_map(|call| string_value(call.arguments().next()?))
+        .collect();
+    keys.iter().filter(|key| optional.contains(key)).count() * 2 > keys.len()
+}
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for p in cx.nodes::<Param>(SyntaxKind::PARAM) {
         let (Some(keys), Some(name)) = (keys_read(cx, &p), p.name()) else {
             continue;
         };
-        if enclosing_function(p.syntax()).is_some_and(|f| is_foreign_callback(cx, &f)) {
+        let Some(function) = enclosing_function(p.syntax()) else {
+            continue;
+        };
+        let name = name.text();
+        if is_foreign_callback(cx, &function)
+            || is_type_inherited(cx, &p)
+            || are_optional(&function, name, &keys)
+        {
             continue;
         }
-        let name = name.text();
         let quoted: Vec<String> = keys.iter().map(|key| format!("`\"{key}\"`")).collect();
         findings.push(Finding {
             offset: start(p.syntax()),

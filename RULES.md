@@ -1328,7 +1328,7 @@ var ranks: Array[int] = [1, 2]
 
 ### untyped-dictionary
 
-A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine.
+A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json` or `set_config`: it reads data that has no types yet.
 
 ```gdscript
 # Bad
@@ -1372,7 +1372,7 @@ var goal: Vector2i = plan.goal
 
 ### dictionary-return
 
-`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine.
+`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine. So are saved data, as for [dictionary-as-object](#dictionary-as-object), and a method that overrides one declared `-> Dictionary`, since Godot refuses a class there.
 
 ```gdscript
 # Bad
@@ -1400,6 +1400,8 @@ func fight() -> FightResult:
 
 A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
+Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)` or `p.has("x")`, and in functions named `deserialize`, `from_dict`, `from_json` or `set_config`. So is an override whose parent types the parameter: change the parent.
+
 ```gdscript
 # Bad
 func f(result: Dictionary):
@@ -1412,6 +1414,8 @@ func f(result: FightResult):
 ### dictionary-as-object
 
 *Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable: the engine chose that format. In a list of similar objects, only the first one is reported.
+
+Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`.
 
 ```gdscript
 # Bad
