@@ -1,8 +1,8 @@
 //! `find` gives a position: -1, which is true, when absent, and 0, which is false, at the start.
 
 use gdsyntax::ast::{
-    AstNode, BinaryExpr, BinaryOp, ElifClause, Expr, IfStmt, TernaryExpr, UnaryExpr, UnaryOp,
-    WhileStmt,
+    AssertStmt, AstNode, BinaryExpr, BinaryOp, ElifClause, Expr, IfStmt, TernaryExpr, UnaryExpr,
+    UnaryOp, WhileStmt,
 };
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
@@ -27,6 +27,23 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             || !is_condition(call.syntax())
             || cx.project.declares_function(&name)
         {
+            continue;
+        }
+        let negated = call
+            .syntax()
+            .ancestors()
+            .skip(1)
+            .find(|a| a.kind() != SyntaxKind::PAREN_EXPR)
+            .is_some_and(|a| a.kind() == SyntaxKind::UNARY_EXPR);
+        if negated {
+            report(
+                findings,
+                call.syntax(),
+                format!(
+                    "`not {name}` is true only at position 0, false when absent: write \
+                     `== 0` to keep that, or `== -1` to test for absence"
+                ),
+            );
             continue;
         }
         // `in` minds the case and searches from the start.
@@ -60,6 +77,10 @@ fn is_condition(node: &SyntaxNode) -> bool {
         SyntaxKind::TERNARY_EXPR => {
             TernaryExpr::cast(parent).is_some_and(|s| is_node(s.condition()))
         }
+        SyntaxKind::ARG_LIST => parent
+            .parent()
+            .and_then(AssertStmt::cast)
+            .is_some_and(|s| is_node(s.condition())),
         SyntaxKind::UNARY_EXPR => {
             UnaryExpr::cast(parent).is_some_and(|u| u.op() == Some(UnaryOp::Not))
         }
@@ -83,10 +104,18 @@ mod tests {
             "var v = not s.findn(x)",
             "var v = a and s.find(x, 2)",
             "var v = 1 if s.find(x) else 2",
+            "assert(s.find(x))",
         ] {
             let source = format!("func f(s, x, a):\n\t{body}\n");
             assert_eq!(findings(&RULE, &source).len(), 1, "{body}");
         }
+    }
+
+    /// `not s.find(x)` means "at the start", not "absent".
+    #[test]
+    fn says_what_not_does() {
+        let source = "func f(s, x):\n\treturn not s.find(x)\n";
+        assert!(crate::testing::messages(&RULE, source)[0].contains("== 0"));
     }
 
     #[test]
