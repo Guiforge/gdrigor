@@ -19,10 +19,11 @@ const RUN_BY_HAND: [&str; 3] = ["SceneTree", "MainLoop", "EditorScript"];
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let project = cx.project;
-    let run_by_hand = cx.tree.source().lines().any(|l| {
-        let mut words = l.split_whitespace().skip_while(|w| *w != "extends");
-        words.next().is_some() && words.next().is_some_and(|w| RUN_BY_HAND.contains(&w))
-    });
+    let run_by_hand = RUN_BY_HAND.iter().any(|name| cx.writes(name))
+        && cx.tree.source().lines().any(|l| {
+            let mut words = l.split_whitespace().skip_while(|w| *w != "extends");
+            words.next().is_some() && words.next().is_some_and(|w| RUN_BY_HAND.contains(&w))
+        });
     let class_mentioned = cx.declarations().iter().any(|d| {
         let m = project.mentions(&d.name);
         is_script_class(cx, d) && (m.by_game() || m.by_tests())
@@ -66,7 +67,10 @@ pub fn is_referenced(cx: &Context) -> bool {
 // shortcut: a computed path (`"res://x/%s.gd" % n`) is not seen, ignore the rule on that script.
 pub fn referenced(text: &str) -> HashSet<String> {
     let separates = |c: char| c.is_whitespace() || "\"'`=,;()[]{}<>*".contains(c);
-    text.split(separates)
+    // Most lines name no script: skip them without cutting them into words.
+    text.lines()
+        .filter(|line| line.contains(".gd") || line.contains("uid://"))
+        .flat_map(|line| line.split(separates))
         .filter_map(|word| {
             if word.starts_with("uid://") {
                 return Some(word.to_string());

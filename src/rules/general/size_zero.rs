@@ -15,7 +15,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // A project class with its own `size()` may have no `is_empty()`.
-    if cx.project.declares_function("size") {
+    if !cx.writes("size") || cx.project.declares_function("size") {
         return;
     }
     for comparison in cx.nodes::<BinaryExpr>(SyntaxKind::BINARY_EXPR) {

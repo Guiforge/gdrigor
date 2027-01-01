@@ -40,6 +40,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
     }
     for a in cx.nodes::<Assignment>(SyntaxKind::ASSIGNMENT) {
+        // First: looking for the type may read every variable of the file.
+        if !matches!(a.value().map(strip_parens), Some(Expr::Call(c)) if is_call_to(&c, &["map"])) {
+            continue;
+        }
         let declared = match (a.op(), a.target()) {
             (Some(AssignOp::Assign), Some(Expr::Name(n))) => n
                 .name()

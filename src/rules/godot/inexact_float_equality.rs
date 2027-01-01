@@ -40,7 +40,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// The text of a float literal that binary cannot hold exactly.
 fn inexact(e: Expr) -> Option<String> {
-    let literal = code(strip_parens(e).syntax());
+    let e = strip_parens(e);
+    if !matches!(e, Expr::Literal(_) | Expr::Unary(_)) {
+        return None;
+    }
+    let literal = code(e.syntax());
     let literal = literal.replace("- ", "-");
     let digits = literal
         .trim_start_matches('-')

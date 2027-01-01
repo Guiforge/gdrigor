@@ -53,6 +53,10 @@ fn is_count(member: &str) -> bool {
 
 /// The `class_name` of this script, not an inner class.
 fn is_script_class(cx: &Context, d: &Declaration) -> bool {
+    // Asked for every declaration, and finding `class_name` reads every member of the file.
+    if d.kind != Kind::Class {
+        return false;
+    }
     let name = cx.tree.file().class_name().and_then(|c| c.name());
     name.is_some_and(|n| usize::from(n.text_range().start()) == d.offset)
 }

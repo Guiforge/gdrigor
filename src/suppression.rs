@@ -2,6 +2,7 @@
 //! ours because GDQuest's linter already reads `gdlint-ignore`.
 
 use gdsyntax::ast::{self, AstNode, Func, Stmt};
+use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
 use crate::context::{Context, start};
@@ -229,22 +230,21 @@ pub fn statement_lines(tree: &SyntaxTree, offset: usize) -> Vec<usize> {
     let mut lines = Vec::new();
     let mut node = u32::try_from(offset)
         .ok()
-        .and_then(|o| tree.root().token_at_offset(o.into()).right_biased())
+        .map(|o| TextRange::at(o.into(), 1.into()))
+        .filter(|range| tree.root().text_range().contains_range(*range))
+        // Not `token_at_offset`, which visits every statement of a block to find one.
+        .and_then(|range| tree.root().covering_element(range).into_token())
         .filter(|t| !is_comment(t))
         .and_then(|t| t.parent_ancestors().find(is_statement));
     while let Some(statement) = node {
         lines.push(tree.position(start(&statement)).line);
         node = statement
             .parent()
-            .filter(|block| {
-                block
-                    .children()
-                    .filter(|n| Stmt::cast(n.clone()).is_some())
-                    .count()
-                    == 1
+            .and_then(|block| {
+                let lambda = block.parent().filter(|p| p.kind() == SyntaxKind::LAMBDA)?;
+                let statements = block.children().filter(|n| Stmt::cast(n.clone()).is_some());
+                (statements.count() == 1).then_some(lambda)
             })
-            .and_then(|block| block.parent())
-            .filter(|parent| parent.kind() == SyntaxKind::LAMBDA)
             .and_then(|lambda| lambda.ancestors().find(is_statement));
     }
     lines

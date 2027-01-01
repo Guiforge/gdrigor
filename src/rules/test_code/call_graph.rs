@@ -131,7 +131,7 @@ struct Graph<'a> {
 }
 
 impl<'a> Graph<'a> {
-    fn new(scripts: &'a [Script]) -> Self {
+    fn new(scripts: &'a [Script], check_function: Option<&String>) -> Self {
         let mut graph = Self {
             scripts,
             functions: HashMap::new(),
@@ -146,8 +146,17 @@ impl<'a> Graph<'a> {
                     _ => {}
                 }
             }
+        }
+        // Only a name that some test declares leads anywhere, and most names are not one.
+        let is_test = |i: &usize| scripts.get(*i).is_some_and(|s| s.is_test);
+        graph.functions.retain(|_, all| all.iter().any(is_test));
+        for (i, script) in scripts.iter().enumerate() {
             for (function, named) in &script.links {
-                graph.links.entry((i, function)).or_default().push(named);
+                if graph.functions.contains_key(named.1.as_str())
+                    || Some(&named.1) == check_function
+                {
+                    graph.links.entry((i, function)).or_default().push(named);
+                }
             }
         }
         graph
@@ -247,7 +256,7 @@ fn by_path<'a>(
 }
 
 pub fn reachability(project: &Project) -> Reachability {
-    let graph = Graph::new(&project.scripts);
+    let graph = Graph::new(&project.scripts, project.settings.check_function.as_ref());
     Reachability {
         reached: reached(project, &graph),
         unchecked: unchecked(project, &graph),

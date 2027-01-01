@@ -82,8 +82,8 @@ pub struct Script {
     pub is_test: bool,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
-    /// The strings it compares or looks up, without duplicates, for `repeated-string`.
-    pub strings: Vec<String>,
+    /// The strings it compares or looks up, without duplicates. Moved into `Project`.
+    strings: Vec<String>,
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,
     /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, and
@@ -127,6 +127,12 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         members.add_member(member, None);
     }
 
+    // Only the rules about checks read the call graph.
+    let links = if settings.check_function.is_some() {
+        call_graph::links(index)
+    } else {
+        Vec::new()
+    };
     Script {
         path: path.to_string(),
         is_test: settings.is_test(path),
@@ -139,7 +145,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         actions: unknown_input_action::added_names(index, "add_action"),
         user_signals: unknown_input_action::added_names(index, "add_user_signal"),
         referenced: unused_script::referenced(tree.source()),
-        links: call_graph::links(index),
+        links,
         steps: call_graph::steps(index),
         statics: call_graph::statics(index),
     }
@@ -328,6 +334,8 @@ pub struct Project {
     pub root: PathBuf,
     pub settings: Settings,
     names: HashMap<String, NameUse>,
+    /// For each string that the game compares or looks up, the scripts that do.
+    tested_strings: HashMap<String, Vec<usize>>,
     /// The scripts that scenes, resources and `.cfg` files refer to.
     pub scene_references: HashSet<String>,
     /// Computed by the first rule that needs it, once for all files.
@@ -344,7 +352,13 @@ impl Project {
     ) -> Self {
         scripts.sort_by(|a, b| a.path.cmp(&b.path));
         let mut names: HashMap<String, NameUse> = HashMap::new();
+        let mut tested_strings: HashMap<String, Vec<usize>> = HashMap::new();
         for (script_index, script) in scripts.iter_mut().enumerate() {
+            if !script.is_test {
+                for text in script.strings.drain(..) {
+                    tested_strings.entry(text).or_default().push(script_index);
+                }
+            }
             for (name, in_code, in_strings) in script.mentions.drain(..) {
                 let mentions = &mut names.entry(name).or_default().mentions;
                 if script.is_test {
@@ -376,6 +390,7 @@ impl Project {
             root,
             settings,
             names,
+            tested_strings,
             scene_references,
             reachability: OnceLock::new(),
         }
@@ -405,6 +420,13 @@ impl Project {
     /// Zero everywhere for a name that scripts never write.
     pub fn mentions(&self, name: &str) -> Mentions {
         self.names.get(name).map(|n| n.mentions).unwrap_or_default()
+    }
+
+    /// The files of the game that compare or look up this string, sorted.
+    pub fn files_testing(&self, text: &str) -> Vec<&str> {
+        let scripts = self.tested_strings.get(text).into_iter().flatten();
+        let scripts = scripts.filter_map(|&i| self.scripts.get(i));
+        scripts.map(|s| s.path.as_str()).collect()
     }
 
     /// Every declaration of this name, with its script.

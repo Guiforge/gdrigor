@@ -65,6 +65,12 @@ fn judge(block: &[(usize, &str)], findings: &mut Vec<Finding>) {
         .min()
         .unwrap_or(0);
     let lines: Vec<&str> = block.iter().filter_map(|(_, t)| t.get(indent..)).collect();
+    // All code that `is_unmistakable` accepts has one of these. Prose often has none, and a `##`
+    // line never is code: do not parse them.
+    let is_prose = |l: &&str| l.starts_with('#') || !l.contains(['(', '=', ':']);
+    if lines.iter().all(is_prose) {
+        return;
+    }
     let unit = if lines.iter().any(|l| l.starts_with(' ')) {
         "    "
     } else {

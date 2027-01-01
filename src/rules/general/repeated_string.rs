@@ -41,13 +41,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         seen.push(text.clone());
-        let files: Vec<&str> = cx
-            .project
-            .scripts
-            .iter()
-            .filter(|script| !script.is_test && script.strings.contains(&text))
-            .map(|script| script.path.as_str())
-            .collect();
+        let files = cx.project.files_testing(&text);
         // One finding per text, in the first file.
         if files.len() < MIN_FILES || files.first() != Some(&cx.file) {
             continue;
