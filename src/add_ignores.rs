@@ -86,6 +86,17 @@ pub fn add_ignores(
         .diagnostics
         .retain(|d| !written.contains(d.file.as_str()));
     report.silenced += before - report.diagnostics.len();
+    // Scenes, `project.godot` and `.uid` files: Godot rewrites them, and their alerts stay.
+    let scripts: BTreeSet<&str> = sources.files.iter().map(|f| f.relative.as_str()).collect();
+    let others: BTreeSet<&str> = report
+        .diagnostics
+        .iter()
+        .map(|d| d.file.as_str())
+        .filter(|file| !scripts.contains(file))
+        .collect();
+    refusals.extend(others.into_iter().map(|file| {
+        format!("{file}: no comment can silence it, `exclude` its folder or `disable` the rule")
+    }));
     refusals
 }
 
@@ -322,6 +333,29 @@ mod tests {
             "func f():\n\tif x:\n\t\tvar a = (\n\t\t\tl.size() == 0\n\t\t\tor k in d.keys()\n\t\t)\n",
             "func f():\n\tif x:\n\t\t# gdrigor: ignore=in-keys,size-zero (existing, to fix)\n\
              \t\tvar a = (\n\t\t\tl.size() == 0\n\t\t\tor k in d.keys()\n\t\t)\n",
+        );
+    }
+
+    /// Godot rewrites these files: no comment can go there, and the alerts stay.
+    #[test]
+    fn says_what_no_comment_can_silence() {
+        let root = std::env::temp_dir().join(format!("gdrigor-ignores-{}-uid", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.tscn"), "[gd_scene uid=\"uid://a_b\"]\n").unwrap();
+        fs::write(root.join("a.gd"), "").unwrap();
+        let active: Vec<_> = rules::all().filter(|r| r.name == "invalid-uid").collect();
+        let mut sources = Sources::read(&root, Settings::default());
+        let mut report = run(&root, &sources, &active);
+        let refusals = add_ignores(&root, &mut sources, &active, &mut report);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(
+            (report.diagnostics.len(), refusals.len()),
+            (1, 1),
+            "{refusals:?}"
+        );
+        assert!(
+            refusals[0].starts_with("a.tscn: no comment"),
+            "{refusals:?}"
         );
     }
 
