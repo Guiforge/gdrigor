@@ -24,6 +24,13 @@ Version 0.4 only makes gdrigor more reliable:
 - **False alarms**: a new blind count, on projects never used before. Any rule above 10% is fixed, or turned off by default.
 - **Bugs first**: no open bug report or false alarm left when it ships.
 
+## After that, things written twice
+
+Version 0.5, each one measured on real projects first:
+
+- **`repeated-string` inside one file**: today it needs three files. Three tests on the same word in one script deserve a constant too. Text shown to the player does not count.
+- **`repeated-expression`**: the same calculation with a number, such as `WIDTH - 28.0`, three times in a function. Not numbers alone: two things that are both `0.8` are mostly a coincidence, and sharing a constant would tie them together.
+
 ## Later
 
 - **Godot's own types**: nodes, methods, signals. It lets `missing-signal-method` check every name.
