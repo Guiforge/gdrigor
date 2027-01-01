@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.10.0
+
+- New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.
+
 ## 0.9.0
 
 - New rule `godot3-connect`: `connect("pressed", self, "_on_pressed")` is Godot 3, and connects nothing in Godot 4.

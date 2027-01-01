@@ -21,6 +21,7 @@ Only with a real bug to show for it.
 
 - **Threads and servers**: `rid-not-freed`, `scene-tree-from-thread`, `unlocked-resize`, `server-thread-setting`, and `thread-not-joined` for a thread kept in a member, as only its local form is checked. A collection filled by `add_group_task` without a `Mutex` crashes, but its one site in the projects tried is not enough for a rule. `rid-not-freed` found nothing in the 5 files that create a RID.
 - **A signal connected to a node without a script.** None found in the projects tried.
+- **`flag-left-set`**: a `return` that leaves a lock at `true` around an `await`. One file found, and correct code looks the same: another function resets it, a newer call holds the lock, or it stays set on purpose.
 
 ## Not planned
 
