@@ -10,7 +10,7 @@ No new rule: this version is about being right and being solid.
 strict = true
 ```
 
-Or pass `--strict` once, or list the ones you want in `enable`. Ignore comments for the rules that no longer run stay silent. `RULES.md` marks each strict rule. `dictionary-return`, `tween-without-kill` and `parameter-read-by-keys` are optional: list them in `enable` even with `strict = true`.
+Or pass `--strict` once, or list the ones you want in `enable`. Ignore comments for the rules that no longer run stay silent. `RULES.md` marks each strict rule. `dictionary-as-object`, `dictionary-return`, `tween-without-kill` and `parameter-read-by-keys` are optional: list them in `enable` even with `strict = true`.
 
 Fewer wrong alerts:
 
@@ -29,6 +29,10 @@ Fewer wrong alerts:
 - `only-used-by-tests` skips `mock`, `mocks` and `fixtures` folders.
 - `missing-res-path` skips an add-on that `.gitignore` leaves out.
 - `dictionary-return` is now off by default: none of the alerts read on real projects was useful.
+- `dictionary-as-object` is now optional too: of ten wrong alerts read on real projects, eight were its own. It also follows a second variable on the way to `JSON.stringify`.
+- A `test` or `tests` folder at any depth is a folder of tests by default.
+- A function named in a `.csv` or `.json` table, and the virtual methods of the `*Extension` classes, are used. A function only called by a dead one of the same name says so.
+- `repeated-lambda-connect`, `missing-res-path`, `unconditional-redraw`, `await-in-process` and `shared-resource-mutation` skip early returns, ignored files, animations and the theme of the project.
 - Test suites of GUT and GdUnit4, their base suites and their switched off tests are not reported as unused.
 - `unused-function` skips overrides in scripts whose base class is unknown, and no longer asks to remove a handler that a scene calls under another name.
 - `unused-script` stays quiet when the project has a scene or resource that cannot be read.
