@@ -1019,7 +1019,7 @@ func f(numbers):
 
 ### shallow-nested-copy
 
-`duplicate()` only copies the first level. Writing deeper, as in `copy["a"]["b"]`, also changes the original. Use `duplicate(true)`. It is fine if the function replaces `copy["a"]` first, or every key in a loop.
+`duplicate()` only copies the first level. Writing deeper, as in `copy["a"]["b"]`, also changes the original. Use `duplicate(true)`. It is fine if the function replaces `copy["a"]` first, or every key in a loop over `copy` or `data`.
 
 ```gdscript
 # Bad

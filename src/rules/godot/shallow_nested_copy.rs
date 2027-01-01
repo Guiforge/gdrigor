@@ -112,8 +112,16 @@ fn check_writes(
         };
         if keys.len() == 1 {
             // `for k in d: copy[k] = d[k].duplicate()` replaces them all.
+            let all_keys = |list: Expr| {
+                let list = code(list.syntax());
+                let list = list.strip_suffix(" . keys ( )").unwrap_or(&list);
+                list == copy || list == original
+            };
             let mut loops = a.syntax().ancestors().filter_map(ForStmt::cast);
-            if loops.any(|l| l.variable().is_some_and(|v| v.text() == first)) {
+            if loops.any(|l| {
+                l.variable().is_some_and(|v| v.text() == first)
+                    && l.iterable().is_some_and(all_keys)
+            }) {
                 return;
             }
             replaced.push(first.clone());
@@ -166,6 +174,16 @@ mod tests {
 "#,
                 3,
             ),
+            // Only replaces the keys of `changes`.
+            (
+                r#"func f():
+	var c := d.duplicate()
+	for k in changes:
+		c[k] = changes[k]
+	c["a"]["b"] = 1
+"#,
+                5,
+            ),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
         }
@@ -174,6 +192,12 @@ mod tests {
     #[test]
     fn stays_quiet() {
         for source in [
+            r#"func f():
+	var c := d.duplicate()
+	for k in c.keys():
+		c[k] = c[k].duplicate()
+	c["a"]["b"] = 1
+"#,
             r#"func f():
 	var c := d.duplicate()
 	for k in d:
