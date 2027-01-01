@@ -844,7 +844,7 @@ var path = "res://project.godot"
 
 ### missing-uid
 
-A script, or a shader named by a script, has no `.uid` file next to it. Godot would then lose its references when the file moves. Run `godot --headless --import` and commit the `.uid`.
+A script, or a shader named by a script, has no `.uid` file next to it. Godot would then lose its references when the file moves. Run `godot --headless --import` and commit the `.uid`. The rule stays silent if `project.godot` names a version older than 4.4, the first to write these files.
 
 ```gdscript
 # Bad

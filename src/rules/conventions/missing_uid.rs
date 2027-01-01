@@ -17,6 +17,9 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let root = &cx.project.root;
+    if is_before_uids(root) {
+        return;
+    }
     if lacks_uid(&root.join(cx.file)) {
         findings.push(Finding {
             offset: cx.file_start(),
@@ -39,6 +42,17 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
+/// Godot writes `.uid` files since 4.4.
+fn is_before_uids(root: &Path) -> bool {
+    let project = std::fs::read_to_string(root.join("project.godot")).unwrap_or_default();
+    let features = project.lines().find(|l| l.starts_with("config/features="));
+    let minor = features
+        .into_iter()
+        .flat_map(|line| line.split('"'))
+        .find_map(|feature| feature.strip_prefix("4.")?.parse::<u32>().ok());
+    minor.is_some_and(|minor| minor < 4)
+}
+
 /// False for a missing file, which `missing-res-path` already reports.
 fn lacks_uid(file: &Path) -> bool {
     let needs_uid = file
@@ -54,23 +68,43 @@ mod tests {
     use super::*;
     use crate::testing::run;
 
+    /// The lines reported in a folder with these files.
+    fn lines(name: &str, files: &[(&str, &str)]) -> Vec<usize> {
+        let folder = std::env::temp_dir().join(format!("gdrigor-{name}-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for (file, text) in files {
+            std::fs::write(folder.join(file), text).unwrap();
+        }
+        let (found, _) = run(&[&RULE], files, &folder);
+        std::fs::remove_dir_all(&folder).unwrap();
+        found.iter().map(|d| d.line).collect()
+    }
+
+    const SCRIPT: &str = "extends Node\nconst S := preload(\"res://s.gdshader\")\n";
+
     #[test]
     fn reports() {
-        let folder = std::env::temp_dir().join(format!("gdrigor-uid-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).unwrap();
-        std::fs::write(folder.join("a.gd"), "").unwrap();
-        std::fs::write(folder.join("s.gdshader"), "").unwrap();
-        let lines = |head: &str| {
-            let source = format!("{head}extends Node\nconst S := preload(\"res://s.gdshader\")\n");
-            let (found, _) = run(&[&RULE], &[("a.gd", &source)], &folder);
-            found.iter().map(|d| d.line).collect::<Vec<_>>()
-        };
-        assert_eq!(lines(""), [1, 2]);
-        assert_eq!(lines("# gdrigor: ignore=missing-uid (r)\n"), [3]);
-        assert_eq!(lines("# gdrigor: ignore-file=missing-uid (r)\n"), []);
-        std::fs::write(folder.join("a.gd.uid"), "").unwrap();
-        std::fs::write(folder.join("s.gdshader.uid"), "").unwrap();
-        assert_eq!(lines(""), []);
-        std::fs::remove_dir_all(&folder).unwrap();
+        let shader = ("s.gdshader", "");
+        assert_eq!(lines("uid", &[("a.gd", SCRIPT), shader]), [1, 2]);
+        let ignored = format!("# gdrigor: ignore=missing-uid (r)\n{SCRIPT}");
+        assert_eq!(lines("uid-line", &[("a.gd", &ignored), shader]), [3]);
+        let recent = "config/features=PackedStringArray(\"C#\", \"4.10\")\n";
+        let files = [("a.gd", SCRIPT), ("project.godot", recent)];
+        assert_eq!(lines("uid-recent", &files), [1]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        let shader = ("s.gdshader", "");
+        let uids = [("a.gd.uid", ""), ("s.gdshader.uid", "")];
+        assert_eq!(
+            lines("uid-ok", &[("a.gd", SCRIPT), shader, uids[0], uids[1]]),
+            []
+        );
+        let ignored = format!("# gdrigor: ignore-file=missing-uid (r)\n{SCRIPT}");
+        assert_eq!(lines("uid-file", &[("a.gd", &ignored), shader]), []);
+        let old = "config/features=PackedStringArray(\"4.3\", \"Mobile\")\n";
+        let files = [("a.gd", SCRIPT), shader, ("project.godot", old)];
+        assert_eq!(lines("uid-old", &files), []);
     }
 }
