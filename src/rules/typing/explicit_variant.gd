@@ -75,6 +75,16 @@ func results(d, c, o) -> void:
 	var city: Variant = City.new() # reported
 
 
+# The other value can be anything.
+func compared(o, list, v: Variant) -> void:
+	var a: Variant = list[0]
+	var b: Variant = list[1]
+	var c: Variant = o.tested_elsewhere
+	var d: Variant = o.size # reported
+	if a == v or o.tested_elsewhere != b:
+		print(c, d)
+
+
 func returns_variant() -> Variant:
 	return null
 

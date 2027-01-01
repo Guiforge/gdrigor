@@ -1374,7 +1374,7 @@ var fights: Array[Fight] = []
 
 ### explicit-variant
 
-`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
+`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, one that comes from another `Variant` or is compared with one, or the result of a call that returns a `Variant`, like `d.get(k)` or `JSON.parse_string(t)`. A return type is reported only when every `return` gives the same type, and no other function has this name. Parameters are not reported: only the callers know what they receive.
 
 ```gdscript
 # Bad

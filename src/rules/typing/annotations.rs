@@ -227,9 +227,29 @@ fn value_of(holder: &SyntaxNode) -> Option<Expr> {
     holder.children().find_map(Expr::cast).map(strip_parens)
 }
 
-/// The code tests the type of this `Variant`, whether it is null, or whether it is still alive:
-/// its type really varies, or it is a node that may be freed, and a `Node` type would crash.
-fn is_narrowed(holder: &SyntaxNode) -> bool {
+/// A parameter of this file, or a member of the project, declared as a `Variant`.
+fn is_variant(cx: &Context, e: Expr) -> bool {
+    let name = match strip_parens(e) {
+        Expr::Name(n) => n.name(),
+        Expr::Attribute(a) => a.name(),
+        _ => None,
+    };
+    name.is_some_and(|name| {
+        cx.nodes::<Param>(SyntaxKind::PARAM).any(|p| {
+            p.name().is_some_and(|n| n.text() == name.text())
+                && p.declared_type()
+                    .is_some_and(|t| type_name(&t) == "Variant")
+        }) || cx
+            .project
+            .declarations_of(name.text())
+            .any(|(_, d)| d.declared_type.as_deref() == Some("Variant"))
+    })
+}
+
+/// The code tests the type of this `Variant`, whether it is null or equal to another `Variant`, or
+/// whether it is still alive: its type really varies, or it is a node that may be freed, and a
+/// `Node` type would crash.
+fn is_narrowed(cx: &Context, holder: &SyntaxNode) -> bool {
     // A member can be tested anywhere in the file.
     let scope = enclosing_function(holder).or_else(|| holder.ancestors().last());
     let (Some(scope), Some((name, _))) = (scope, name_and_type(holder)) else {
@@ -239,6 +259,7 @@ fn is_narrowed(holder: &SyntaxNode) -> bool {
         matches!(e.map(strip_parens), Some(Expr::Name(n))
             if n.name().is_some_and(|token| token.text() == name.text()))
     };
+    let is_open = |e: Expr| is_null(e.clone()) || is_variant(cx, e);
     scope.descendants().any(|n| match n.kind() {
         SyntaxKind::TYPE_TEST => TypeTestExpr::cast(n).is_some_and(|t| is_named(t.operand())),
         SyntaxKind::CALL => CallExpr::cast(n).is_some_and(|call| {
@@ -246,8 +267,8 @@ fn is_narrowed(holder: &SyntaxNode) -> bool {
         }),
         SyntaxKind::BINARY_EXPR => BinaryExpr::cast(n).is_some_and(|b| {
             matches!(b.op(), Some(BinaryOp::Equal | BinaryOp::NotEqual))
-                && (is_named(b.lhs()) && b.rhs().is_some_and(is_null)
-                    || is_named(b.rhs()) && b.lhs().is_some_and(is_null))
+                && (is_named(b.lhs()) && b.rhs().is_some_and(is_open)
+                    || is_named(b.rhs()) && b.lhs().is_some_and(is_open))
         }),
         _ => false,
     })
@@ -271,9 +292,12 @@ fn is_fair_variant(cx: &Context, holder: &SyntaxNode) -> bool {
         SyntaxKind::VAR => {
             let value = value_of(holder);
             // A value or nothing: `GDScript` has no other way to write an `int` that may be missing.
-            is_narrowed(holder) || value.is_some_and(|v| is_null(v.clone()) || gives_variant(cx, v))
+            is_narrowed(cx, holder)
+                || value.is_some_and(|v| {
+                    is_null(v.clone()) || is_variant(cx, v.clone()) || gives_variant(cx, v)
+                })
         }
-        SyntaxKind::FOR_STMT => is_narrowed(holder),
+        SyntaxKind::FOR_STMT => is_narrowed(cx, holder),
         _ => false,
     }
 }
