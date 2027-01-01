@@ -1,9 +1,11 @@
 //! A declaration that nothing mentions, neither the game nor its tests.
 
+use std::cell::LazyCell;
+
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Annotation, AstNode, Signal};
 
-use super::{is_script_class, unused_by_game};
+use super::{is_script_class, unused_by_game, unused_script};
 use crate::context::{Context, code, start};
 use crate::project::{Declaration, Kind};
 use crate::rules::{Finding, Rule};
@@ -52,9 +54,11 @@ pub const ENUM_MEMBER: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
+    let serves_loaded_code = LazyCell::new(|| unused_script::serves_loaded_code(cx));
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
         // `unused-script` already reports a dead script, whatever its `class_name`.
         let silent = match kind {
+            Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
             Kind::Signal => is_warning_ignored(cx, d.offset),
             _ => false,
@@ -111,7 +115,7 @@ fn is_warning_ignored(cx: &Context, signal: usize) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages, project_findings};
+    use crate::testing::{findings, messages, project_findings, run};
 
     #[test]
     fn reports() {
@@ -222,7 +226,31 @@ mod tests {
             ("project.godot", "Camera=\"*res://camera.gd\"\n"),
         ];
         assert_eq!(project_findings(&CLASS, &autoload), []);
+    }
 
+    #[test]
+    fn an_autoload_serves_the_code_loaded_at_run_time() {
+        let root = std::env::temp_dir().join(format!("gdrigor-api-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let settings = "[autoload]\n\nApi=\"*res://api.gd\"\n";
+        std::fs::write(root.join("project.godot"), settings).unwrap();
+        let source =
+            "func lost():\n\tpass\nfunc _lost():\n\tpass\nclass Menu:\n\tfunc add():\n\t\tpass\n";
+        let pack = "func _ready():\n\tProjectSettings.load_resource_pack(path)\n";
+        for (path, loader, lines) in [
+            ("api.gd", pack, vec![3]),
+            ("api.gd", "", vec![1, 3, 6]),
+            ("other.gd", pack, vec![1, 3, 6]),
+        ] {
+            let (found, _) = run(&[&FUNCTION], &[(path, source), ("z.gd", loader)], &root);
+            let found: Vec<_> = found.into_iter().map(|d| d.line).collect();
+            assert_eq!(found, lines, "{path} {loader}");
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn stays_quiet_on_gut_classes() {
         let gut = [("test_a.gd", "class TestMove:\n\textends GutTest\n")];
         assert_eq!(project_findings(&CLASS, &gut), []);
     }

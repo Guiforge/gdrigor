@@ -66,13 +66,28 @@ fn is_linked_sample(cx: &Context) -> bool {
 /// Another script, a scene or a resource names this script by its path or its uid.
 pub fn is_referenced(cx: &Context) -> bool {
     let project = cx.project;
-    let name = cx.file.rsplit('/').next().unwrap_or(cx.file);
-    let uid = fs::read_to_string(project.root.join(format!("{}.uid", cx.file)));
-    let uid = uid.unwrap_or_default();
-    let keys = [name, uid.trim()];
-    let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(*k));
+    let keys = keys(cx);
+    let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(k));
     let mut others = project.scripts.iter().filter(|s| s.path != cx.file);
     refers(&project.scene_references) || others.any(|s| refers(&s.referenced))
+}
+
+/// The game loads code at run time, such as extensions, and this script is an autoload: that code
+/// reaches it, and gdrigor cannot see who uses what. Reads `project.godot`.
+pub fn serves_loaded_code(cx: &Context) -> bool {
+    let keys = keys(cx);
+    cx.project.mentions("load_resource_pack").code > 0
+        && cx.project.section("[autoload]").iter().any(|(_, value)| {
+            let references = referenced(value);
+            keys.iter().any(|k| references.contains(k))
+        })
+}
+
+/// What `referenced` finds in a text that names this script: its file name or its uid.
+fn keys(cx: &Context) -> [String; 2] {
+    let name = cx.file.rsplit('/').next().unwrap_or(cx.file);
+    let uid = fs::read_to_string(cx.project.root.join(format!("{}.uid", cx.file)));
+    [name.to_string(), uid.unwrap_or_default().trim().to_string()]
 }
 
 /// The `.gd` file names and the `uid://` written in a text. Only the file name counts, not the

@@ -46,7 +46,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// An autoload stays under the root. Reads `project.godot`, so only ask for a `/root/` path.
 fn is_autoload(cx: &Context, name: &str) -> bool {
-    cx.project.section("[autoload]").iter().any(|a| a == name)
+    cx.project
+        .section("[autoload]")
+        .iter()
+        .any(|(a, _)| a == name)
 }
 
 #[cfg(test)]

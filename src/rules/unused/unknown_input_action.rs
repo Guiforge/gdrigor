@@ -27,7 +27,7 @@ const METHODS: [(&str, usize, bool); 9] = [
 ];
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let mut declared: Option<Vec<String>> = None;
+    let mut declared: Option<Vec<(String, String)>> = None;
     for call in cx.calls(&METHODS.map(|m| m.0)) {
         let Some(&(method, count, input_only)) = METHODS.iter().find(|m| is_call_to(&call, &[m.0]))
         else {
@@ -47,7 +47,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let declared = declared.get_or_insert_with(|| cx.project.section("[input]"));
             let added = |a: &String| *a == action || a == "*";
             if action.starts_with("ui_")
-                || declared.contains(&action)
+                || declared.iter().any(|(name, _)| *name == action)
                 || cx
                     .project
                     .scripts

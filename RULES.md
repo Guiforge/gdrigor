@@ -1658,6 +1658,8 @@ Before you delete something, search for it in what gdrigor does not read, such a
 
 Nothing calls this function, in the game or in its tests. A function that only calls itself counts as unused. Delete it.
 
+In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
+
 ```gdscript
 # Bad
 func _ready():
