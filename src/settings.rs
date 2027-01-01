@@ -1,5 +1,7 @@
 //! `gdrigor.toml`, next to `project.godot`: what the linter cannot guess about a project.
 
+use std::collections::HashSet;
+
 use crate::rules;
 use crate::rules::general::too_many_arguments;
 use crate::rules::quality::{file_too_long, functions};
@@ -100,27 +102,59 @@ impl Default for Settings {
 }
 
 impl Settings {
-    /// An unknown name is an error: a typo would silently turn a check off.
+    #[cfg(test)]
     pub fn read(text: &str) -> Result<Self, String> {
+        Self::read_with(text, &[])
+    }
+
+    /// A setting that would do nothing is an error: a typo would silently turn a check off.
+    /// `disabled`: what `--disable` adds to `disable`.
+    pub fn read_with(text: &str, disabled: &[String]) -> Result<Self, String> {
         let mut settings = Self::default();
         let mut section = String::new();
         // Checked at the end, when `disable` is known.
         let mut enable_line = 0;
+        // The sections and keys already written: TOML allows each one once.
+        let mut sections = HashSet::new();
+        let mut keys = HashSet::new();
         for (line, entry) in entries(text)? {
             let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
             let (key, value) = match entry {
                 Entry::Section(name) if SECTIONS.contains(&name.as_str()) => {
+                    if !sections.insert(name.clone()) {
+                        return fail(&format!("`[{name}]` is already there"));
+                    }
                     section = name;
                     continue;
                 }
                 Entry::Section(name) => return fail(&format!("unknown section `{name}`")),
                 Entry::Setting(key, value) => (key, value),
             };
+            // A general key written too low would be taken for a folder or a word.
+            let misplaced = KEYS.contains(&key.as_str())
+                && match section.as_str() {
+                    "" => false,
+                    // `strict` or `names` are words a game may ban.
+                    "banned-words" => key.contains('-'),
+                    // Also plausible folders.
+                    _ => !["tests", "names"].contains(&key.as_str()),
+                };
+            if misplaced {
+                return fail(&format!("`{key}` goes before the first [section]"));
+            }
+            let written = if section == "banned-words" {
+                key.to_lowercase()
+            } else {
+                key.clone()
+            };
+            if !keys.insert((section.clone(), written)) {
+                return fail(&format!("`{key}` is already set"));
+            }
             if section == "ignore-in" {
                 let Value::List(l) = value else {
                     return fail("expected a list of rules or families");
                 };
-                if !is_pattern(&key) {
+                if key.is_empty() || !is_pattern(&key) {
                     return fail(&format!(
                         "`{key}`: expected a folder or a pattern, like `levels` or `levels/*`"
                     ));
@@ -189,6 +223,12 @@ impl Settings {
                     settings.tests = l;
                 }
                 ("names", Value::List(l)) => settings.names = l,
+                ("check-function" | "user-root", Value::Text(t)) if t.trim().is_empty() => {
+                    return fail(&format!("`{key}` is empty"));
+                }
+                ("min-font-size", Value::Integer(..=0)) => {
+                    return fail("`min-font-size` takes a number above zero");
+                }
                 ("check-function", Value::Text(t)) => settings.check_function = Some(t),
                 ("palette", Value::Text(t)) => settings.palette = Some(t),
                 ("spacings", Value::Text(t)) => settings.spacings = Some(t),
@@ -211,13 +251,15 @@ impl Settings {
             rules::is_family(n)
                 || rules::STRICT.contains(&n)
                 || rules::OPT_IN.contains(&n)
-                || rules::family(n).is_some_and(|f| settings.disable.iter().any(|d| d == f))
+                || rules::family(n)
+                    .is_some_and(|f| settings.disable.iter().chain(disabled).any(|d| d == f))
         };
         if let Some(n) = settings.enable.iter().find(|n| !has_effect(n)) {
             return Err(format!(
                 "{FILE_NAME}, line {enable_line}: `{n}` is neither a strict nor an optional rule"
             ));
         }
+        settings.disable.extend_from_slice(disabled);
         Ok(settings)
     }
 
@@ -256,7 +298,7 @@ impl Settings {
 
     /// The most a rule of `LIMITS` accepts.
     pub fn limit(&self, rule: &str) -> usize {
-        let set = self.limits.iter().rev().find(|(name, _)| name == rule);
+        let set = self.limits.iter().find(|(name, _)| name == rule);
         let default = || LIMITS.iter().find(|&&(name, _)| name == rule);
         // A rule that counts nothing has no limit.
         set.map(|&(_, n)| n)
@@ -277,8 +319,7 @@ impl Settings {
     pub fn ignores(&self, path: &str, rule: &str) -> bool {
         let family = rules::family(rule).unwrap_or_default();
         self.ignore_in.iter().any(|(pattern, names)| {
-            names.iter().any(|n| n == rule || n == family)
-                && (is_under(path, pattern) || fits(pattern, path))
+            names.iter().any(|n| n == rule || n == family) && covers(pattern, path)
         })
     }
 }
@@ -291,6 +332,11 @@ pub fn is_known(name: &str) -> bool {
 fn is_under(path: &str, folder: &str) -> bool {
     path.strip_prefix(folder.trim_matches('/'))
         .is_some_and(|rest| rest.starts_with('/'))
+}
+
+/// Whether a key of `[ignore-in]`, a folder or a pattern, is about this file.
+pub fn covers(pattern: &str, path: &str) -> bool {
+    is_under(path, pattern) || fits(pattern, path)
 }
 
 fn is_pattern(pattern: &str) -> bool {
@@ -601,6 +647,32 @@ mod tests {
     }
 
     #[test]
+    fn keys_after_a_section() {
+        for (section, key) in [
+            ("ignore-in", "disable = [\"size-zero\"]"),
+            ("ignore-in", "enable = [\"size-zero\"]"),
+            ("ignore-in", "strict = true"),
+            ("ignore-in", "exclude = []"),
+            ("ignore-in", "godot-version = \"4.4\""),
+            ("banned-words", "godot-version = \"4.4\""),
+            ("banned-words", "user-root = \"R\""),
+            ("banned-words", "check-function = \"check\""),
+            ("banned-words", "min-font-size = \"14\""),
+            ("limits", "strict = true"),
+        ] {
+            let message = Settings::read(&format!("[{section}]\n{key}")).unwrap_err();
+            assert!(
+                message.contains("line 2:") && message.contains("before the first"),
+                "{section} {key}: {message}"
+            );
+        }
+        // Plausible folders, and real words.
+        Settings::read("[ignore-in]\ntests = [\"size-zero\"]\nnames = [\"size-zero\"]").unwrap();
+        let words = "[banned-words]\nstrict = \"a\"\nnames = \"b\"\ntests = \"c\"\npalette = \"d\"";
+        assert_eq!(Settings::read(words).unwrap().banned_words.len(), 4);
+    }
+
+    #[test]
     fn says_where_a_mistake_is() {
         for (text, line) in [
             ("\ndisabel = []", 2),
@@ -619,6 +691,17 @@ mod tests {
             ("palette = \"a\" spacings = \"b\"", 1),
             ("palette", 1),
             ("[other]", 1),
+            ("strict = true\nstrict = false", 2),
+            ("disable = []\n\ndisable = []", 3),
+            ("[limits]\ntoo-complex = 2\ntoo-complex = 3", 3),
+            ("[ignore-in]\n\"a\" = []\n\"a\" = []", 3),
+            ("[banned-words]\nbug = \"a\"\nBug = \"b\"", 3),
+            ("[limits]\n[banned-words]\n[limits]", 3),
+            ("user-root = \"\"", 1),
+            ("check-function = \"\"", 1),
+            ("min-font-size = 0", 1),
+            ("min-font-size = -3", 1),
+            ("[ignore-in]\n\"\" = [\"size-zero\"]", 2),
             ("\ngodot-version = \"4\"", 2),
             ("godot-version = \"3.5\"", 1),
             ("godot-version = \"4.x\"", 1),

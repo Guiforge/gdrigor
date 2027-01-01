@@ -5,10 +5,13 @@ use std::fs;
 use std::path::Path;
 
 use crate::rules;
-use crate::settings::{FILE_NAME, LIMITS, Settings};
+use crate::settings::{FILE_NAME, LIMITS, Settings, covers};
 use crate::{explain, project};
 
-pub fn show(folder: &Path, settings: &Settings) -> String {
+/// The rules that report nothing below a Godot 4 minor version, see `Project::is_before_4`.
+const OLDEST_GODOT: [(&str, u32); 2] = [("missing-uid", 4), ("untyped-dictionary", 4)];
+
+pub fn show(folder: &Path, settings: &Settings, files: &[String]) -> String {
     let file = folder.join(FILE_NAME);
     let found = if file.is_file() { "" } else { "none, no " };
     let mut text = format!("settings: {found}{}\n", file.display());
@@ -31,7 +34,10 @@ pub fn show(folder: &Path, settings: &Settings) -> String {
     if !settings.ignore_in.is_empty() {
         text.push_str("\nignore-in:\n");
         for (pattern, names) in &settings.ignore_in {
-            let _ = writeln!(text, "  {pattern}: {}", names.join(", "));
+            // A mistyped folder shows as no file.
+            let count = files.iter().filter(|f| covers(pattern, f)).count();
+            let names = names.join(", ");
+            let _ = writeln!(text, "  {pattern}: {names} ({count} files)");
         }
     }
     let width = rules::names().map(str::len).max().unwrap_or_default();
@@ -41,7 +47,18 @@ pub fn show(folder: &Path, settings: &Settings) -> String {
         names.sort_unstable();
         for name in names {
             let (mut on, mut why) = settings.state(name);
-            if on && let Some(key) = needed(name).into_iter().find(|key| !is_set(settings, key)) {
+            let godot = OLDEST_GODOT.iter().find(|(rule, _)| *rule == name);
+            let older = |minor| {
+                settings
+                    .godot_minor
+                    .or_else(written)
+                    .is_some_and(|m| m < minor)
+            };
+            if on && let Some(&(_, minor)) = godot.filter(|(_, minor)| older(*minor)) {
+                (on, why) = (false, format!("needs Godot 4.{minor}"));
+            } else if on
+                && let Some(key) = needed(name).into_iter().find(|key| !is_set(settings, key))
+            {
                 (on, why) = (false, format!("needs `{key}`"));
             }
             let state = if on { "on " } else { "off" };
@@ -84,7 +101,8 @@ mod tests {
     use super::*;
 
     fn shown(toml: &str) -> String {
-        show(Path::new("nowhere"), &Settings::read(toml).unwrap())
+        let files = ["levels/a.gd", "levels/b.tscn", "c.gd"].map(String::from);
+        show(Path::new("nowhere"), &Settings::read(toml).unwrap(), &files)
     }
 
     /// The words of the line about a rule.
@@ -102,7 +120,7 @@ mod tests {
         let text = shown(
             "godot-version = \"4.2\"\ndisable = [\"structure\", \"self-assignment\"]\n\
              enable = [\"naming\", \"global-random\"]\n[limits]\ntoo-complex = 20\n\
-             [ignore-in]\n\"levels/*\" = [\"size-zero\"]\n",
+             [ignore-in]\n\"levels/*\" = [\"size-zero\"]\n\"levls\" = [\"size-zero\"]\n",
         );
         for expected in [
             "off comparison-with-itself disable: family structure",
@@ -122,7 +140,8 @@ mod tests {
             "godot: 4.2 (gdrigor.toml)",
             "too-complex             20  gdrigor.toml",
             "function-too-long       80  default",
-            "levels/*: size-zero",
+            "levels/*: size-zero (2 files)",
+            "levls: size-zero (0 files)",
         ] {
             assert!(text.contains(part), "{part}\n{text}");
         }
@@ -130,6 +149,19 @@ mod tests {
             text.matches("\n  on ").count() + text.matches("\n  off ").count(),
             rules::names().count()
         );
+    }
+
+    #[test]
+    fn says_what_godot_is_too_old_for() {
+        let off = |version: &str| {
+            let text = shown(&format!("strict = true\ngodot-version = \"{version}\""));
+            text.matches("  needs Godot 4.4\n").count()
+        };
+        assert_eq!((off("4.3"), off("4.4")), (2, 0));
+        let text = shown("strict = true\ngodot-version = \"4.3\"");
+        for rule in ["missing-uid", "untyped-dictionary"] {
+            assert_eq!(line(&text, rule), format!("off {rule} needs Godot 4.4"));
+        }
     }
 
     /// Ten rules wait for a setting, and each one stops waiting once it is written.

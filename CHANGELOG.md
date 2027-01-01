@@ -2,7 +2,7 @@
 
 ## 0.8.0
 
-Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 works as before.
+Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 works as before, unless it holds one of the mistakes listed at the end.
 
 - `enable`, `disable` and `--disable` take families: `disable = ["naming"]`. A rule wins over its family. `enable` of a family turns on its strict rules; the optional ones are still asked for by name.
 - `[ignore-in]` silences rules in some folders: `"levels/*" = ["function-too-long"]`.
@@ -10,6 +10,15 @@ Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 wor
 - `godot-version = "4.3"` checks for an older version than the one of `project.godot`.
 - `gdrigor --show-settings` prints which rules run and why, the limits and the version of Godot.
 - One page for every setting, with the rules of `gdlint` and their names here: [SETTINGS.md](SETTINGS.md).
+- The version of Godot is read in `project.godot` only, no longer in another `.cfg` file.
+
+Settings that did nothing, or not what they said, are now errors:
+
+- a general key, such as `godot-version` or `user-root`, written after `[banned-words]`;
+- a key or a section written twice;
+- a `names` or `palette` path that is absolute or has `..`;
+- `spacings` without a `palette` that declares it;
+- an empty `user-root` or `check-function`, and a `min-font-size` of zero or less.
 
 ## 0.7.0
 

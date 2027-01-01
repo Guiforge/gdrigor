@@ -5,7 +5,7 @@
 use std::ffi::{OsStr, OsString};
 use std::io::Write;
 use std::num::NonZero;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -148,7 +148,8 @@ fn lint() -> ExitCode {
         }
     };
     if cli.show_settings {
-        let text = show_settings::show(&cli.folder, &cli.settings);
+        let sources = Sources::read(&cli.folder, cli.settings.clone());
+        let text = show_settings::show(&cli.folder, &cli.settings, &sources.paths());
         let _ = std::io::stdout().lock().write_all(text.as_bytes());
         return ExitCode::SUCCESS;
     }
@@ -280,21 +281,16 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     }
     let file = folder.join(settings::FILE_NAME);
     let mut settings = match fs::read_to_string(&file) {
-        Ok(text) => Settings::read(&text)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+        // What is off is not even prepared, such as the fingerprints of `duplicated-block`.
+        Ok(text) => Settings::read_with(&text, &disabled)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings {
+            disable: disabled,
+            ..Settings::default()
+        },
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
     settings.strict |= strict;
-    // What is off is not even prepared, such as the fingerprints of `duplicated-block`.
-    settings.disable.extend(disabled);
-    // A typo would silently turn a rule off.
-    let mut scripts = settings.names.iter().chain(&settings.palette);
-    if let Some(script) = scripts.find(|s| s.starts_with('.') || !folder.join(s).is_file()) {
-        return Err(format!(
-            "{}: no script `{script}`: write its path from project.godot, without `res://`",
-            settings::FILE_NAME
-        ));
-    }
+    check_scripts(&folder, &settings)?;
     let wanted = add_ignores.as_ref().and_then(Option::as_ref);
     let is_on = |rule: &str| settings.is_enabled(rule);
     if let Some(rule) = wanted.into_iter().flatten().find(|r| !is_on(r)) {
@@ -313,6 +309,40 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         show_settings,
         format,
     })
+}
+
+/// The scripts `names` and `palette` name are in the project, and the palette has `spacings`.
+fn check_scripts(folder: &Path, settings: &Settings) -> Result<(), String> {
+    let fail = |message| Err(format!("{}: {message}", settings::FILE_NAME));
+    let mut scripts = settings.names.iter().chain(&settings.palette);
+    let is_script = |s: &String| {
+        // From project.godot down: no `/`, no `..`.
+        let inside = Path::new(s)
+            .components()
+            .all(|c| matches!(c, Component::Normal(_)));
+        inside && !s.starts_with('.') && folder.join(s).is_file()
+    };
+    if let Some(script) = scripts.find(|s| !is_script(s)) {
+        return fail(format!(
+            "no script `{script}`: write its path from project.godot, without `res://`"
+        ));
+    }
+    let Some(spacings) = &settings.spacings else {
+        return Ok(());
+    };
+    let Some(palette) = &settings.palette else {
+        return fail("`spacings` needs `palette`".to_string());
+    };
+    let text = fs::read_to_string(folder.join(palette)).unwrap_or_default();
+    let declares = |line: &str| {
+        let constant = line.trim_start().strip_prefix("const ");
+        let rest = constant.and_then(|c| c.trim_start().strip_prefix(spacings.as_str()));
+        rest.is_some_and(|r| !r.starts_with(|c: char| c.is_alphanumeric() || c == '_'))
+    };
+    if !text.lines().any(declares) {
+        return fail(format!("no constant `{spacings}` in `{palette}`"));
+    }
+    Ok(())
 }
 
 /// The names of a `rule,rule` list, all known.
@@ -402,6 +432,15 @@ impl Sources {
                 self.others.push(path);
             }
         }
+    }
+
+    /// The files that may get an alert.
+    fn paths(&self) -> Vec<String> {
+        let judged = self.files.iter().filter(|f| !f.excluded);
+        judged
+            .map(|f| f.relative.clone())
+            .chain(self.scenes.iter().map(|(path, _)| path.clone()))
+            .collect()
     }
 
     fn add_unreadable(&mut self, root: &Path, path: &Path, error: &std::io::Error) {
@@ -906,6 +945,110 @@ mod tests {
         // `Dictionary[K, T]` comes with 4.4.
         assert_eq!(count("godot-version = \"4.3\""), 0);
         assert_eq!(count("godot-version = \"4.4\""), 1);
+    }
+
+    #[test]
+    fn settings_that_name_nothing() {
+        let folder = TempFolder::new(
+            "paths",
+            &[
+                ("project.godot", b"".as_slice()),
+                ("a.gd", b"const SPACINGS = [4]\nconst SPACINGS_2 = [4]\n"),
+                ("sub/b.gd", b""),
+            ],
+        );
+        let root = folder.0.to_str().unwrap();
+        let outside = format!("{root}/a.gd");
+        let read = |toml: String| {
+            fs::write(folder.0.join("gdrigor.toml"), &toml).unwrap();
+            parse_arguments(&[root]).map(|_| ())
+        };
+        for toml in [
+            format!("names = [\"{outside}\"]"),
+            format!("palette = \"{outside}\""),
+            "names = [\"sub/../a.gd\"]".to_string(),
+            "palette = \"sub/../a.gd\"".to_string(),
+            "palette = \"a.gd\"\nspacings = \"SPACING\"".to_string(),
+            "spacings = \"SPACINGS\"".to_string(),
+        ] {
+            assert!(read(toml.clone()).is_err(), "{toml}");
+        }
+        read("palette = \"a.gd\"\nspacings = \"SPACINGS\"\nnames = [\"sub/b.gd\"]".to_string())
+            .unwrap();
+    }
+
+    #[test]
+    fn a_family_disabled_on_the_command_line_counts() {
+        let folder = TempFolder::new(
+            "cli-family",
+            &[
+                ("project.godot", b"".as_slice()),
+                ("gdrigor.toml", b"enable = [\"comparison-with-itself\"]\n"),
+            ],
+        );
+        let root = folder.0.to_str().unwrap();
+        let cli = parse_arguments(&[root, "--disable", "structure"]).unwrap();
+        let on: Vec<_> = cli
+            .active
+            .iter()
+            .filter(|r| rules::family(r.name) == Some("structure"))
+            .map(|r| r.name)
+            .collect();
+        assert_eq!(on, ["comparison-with-itself"]);
+        // Alone, that `enable` does nothing.
+        assert!(parse_arguments(&[root]).is_err());
+    }
+
+    #[test]
+    fn godot_version_is_only_read_in_project_godot() {
+        let old = b"config/features=PackedStringArray(\"4.3\")\n".as_slice();
+        let folder = TempFolder::new(
+            "cfg-version",
+            &[
+                (
+                    "project.godot",
+                    b"config/features=PackedStringArray(\"4.5\")\n".as_slice(),
+                ),
+                ("a.cfg", old),
+                ("z.cfg", old),
+                ("a.gd", b"var a: Dictionary\n"),
+            ],
+        );
+        let rules: Vec<_> = rules::all()
+            .filter(|r| r.name == "untyped-dictionary")
+            .collect();
+        let mut sources = Sources::read(&folder.0, Settings::default());
+        // The others first, whatever order the disk lists them in.
+        sources
+            .scenes
+            .sort_by_key(|(path, _)| path == "project.godot");
+        assert_eq!(run(&folder.0, &sources, &rules).diagnostics.len(), 1);
+    }
+
+    /// Nothing is fixed nor silenced in a folder where the rule does not run.
+    #[test]
+    fn fix_and_add_ignores_leave_ignored_folders_alone() {
+        // `--add-ignores` leaves alone a file with a stale comment: only `--fix` gets one.
+        let stale = b"func f(l):\n\tvar a = l.size() == 0\n\tvar b = 1 # gdrigor: ignore=size-zero (x)\n\treturn [a, b]\n";
+        let code = b"func f(l):\n\treturn l.size() == 0\n";
+        let settings = || Settings::read("[ignore-in]\n\"levels\" = [\"size-zero\"]").unwrap();
+        for fixing in [false, true] {
+            let code: &[u8] = if fixing { stale } else { code };
+            let folder = TempFolder::new(
+                &format!("ignore-in-{fixing}"),
+                &[("a.gd", code), ("levels/b.gd", code)],
+            );
+            let read = |path: &str| fs::read(folder.0.join(path)).unwrap();
+            let mut sources = Sources::read(&folder.0, settings());
+            let mut report = run(&folder.0, &sources, &size_zero());
+            if fixing {
+                fix::fix(&folder.0, &mut sources, &size_zero(), &mut report);
+            } else {
+                add_ignores::add_ignores(&folder.0, &mut sources, &size_zero(), &mut report);
+            }
+            assert_ne!(read("a.gd"), code, "fixing: {fixing}");
+            assert_eq!(read("levels/b.gd"), code, "fixing: {fixing}");
+        }
     }
 
     #[test]

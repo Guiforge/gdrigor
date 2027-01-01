@@ -544,9 +544,10 @@ impl Project {
         let mut names_in_data: HashSet<String> = scene_lines
             .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
             .collect();
-        let godot_minor = settings
-            .godot_minor
-            .or_else(|| texts().find_map(|text| godot_minor(text)));
+        let godot_minor = settings.godot_minor.or_else(|| {
+            let root = files.iter().find(|(path, _)| path == "project.godot");
+            root.and_then(|(_, text)| godot_minor(text))
+        });
         for (script_index, script) in scripts.iter_mut().enumerate() {
             if !script.is_test {
                 for text in script.strings.drain(..) {

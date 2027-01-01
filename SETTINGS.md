@@ -1,6 +1,6 @@
 # Settings
 
-None are needed. To change something, write a `gdrigor.toml` next to `project.godot`. A misspelled key, rule or family, a wrong value or a wrong version stops the run with exit code 2 and the line of the file.
+None are needed. To change something, write a `gdrigor.toml` next to `project.godot`. A misspelled key, rule or family, a wrong or empty value, a wrong version, a key or a section written twice stops the run with exit code 2 and says the line. A `names` or `palette` script that does not exist, and `spacings` that the palette does not declare, also stop it, without a line.
 
 `gdrigor --show-settings` prints which rules run and why, the limits and the version of Godot. Run it from the project folder, or give the folder.
 
@@ -39,7 +39,7 @@ too-many-arguments = 8
 bug = "problem"
 ```
 
-The file is a small part of TOML: one `key = value` on each line, strings in double quotes without `\`, lists that may span lines, and `#` comments. Keys without a section come before the first `[section]`.
+The file is a small part of TOML: one `key = value` on each line, strings in double quotes without `\`, lists that may span lines, and `#` comments. Keys without a section come before the first `[section]`: one written after it is refused, except words that `[banned-words]` may ban, such as `strict`, and the folders `tests` and `names` in `[ignore-in]`. Each key and section is written once.
 
 ## Keys
 
@@ -73,7 +73,7 @@ By default, only the rules about code that misbehaves, crashes, does nothing or 
 4. `enable` names its family: on, except its optional rules. Ask for those by name.
 5. The default, then `strict`.
 
-So a rule wins over its family, and `disable = ["naming"]` with `enable = ["class-name"]` keeps that one rule. `--disable` counts as `disable`, so a rule that `enable` names still runs under `--disable` of its family.
+A default rule is only worth naming in `enable` when its family is disabled, and is refused otherwise. So a rule wins over its family, and `disable = ["naming"]` with `enable = ["class-name"]` keeps that one rule. `--disable` counts as `disable`, so a rule that `enable` names still runs under `--disable` of its family.
 
 ## Families
 
@@ -99,7 +99,7 @@ The sections of [RULES.md](RULES.md), usable in `enable`, `disable`, `--disable`
 "ui" = ["naming", "small-font"]
 ```
 
-A key is a folder, or a pattern written like those of `tests`, with `*`. The files still count for the rest of the project. As with `disable`, an ignore comment for a rule that does not run there is not reported as unused. `invalid-ignore`, `unused-ignore` and `read-error` cannot be silenced.
+A key is a folder, or a pattern written like those of `tests`, with `*`. The files still count for the rest of the project. `--show-settings` says how many files each key covers: 0 is a typo. As with `disable`, an ignore comment for a rule that does not run there is not reported as unused. `invalid-ignore`, `unused-ignore` and `read-error` cannot be silenced.
 
 ## Limits
 

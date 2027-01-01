@@ -945,7 +945,7 @@ const DRILL := preload("uid://dq8xkn2m3vh1c")
 
 ### missing-uid
 
-A script, or a shader named by a script, has no `.uid` file next to it. Godot would then lose its references when the file moves. Run `godot --headless --import` and commit the `.uid`. The rule stays silent if `project.godot` names a version older than 4.4, the first to write these files.
+A script, or a shader named by a script, has no `.uid` file next to it. Godot would then lose its references when the file moves. Run `godot --headless --import` and commit the `.uid`. The rule stays silent if `project.godot`, or [`godot-version`](SETTINGS.md#keys), names a version older than 4.4, the first to write these files.
 
 ```gdscript
 # Bad
@@ -1543,7 +1543,7 @@ var ranks: Array[int] = [1, 2]
 
 *Strict.* A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet. So is the parameter of a method called on an object, like `state.enter(ctx)`, when another script has a method of that name that takes as many arguments: changing one of them alone may break the call.
 
-Godot has typed dictionaries since 4.4: no rule asks for them when `config/features` in `project.godot` names an older version.
+Godot has typed dictionaries since 4.4: no rule asks for them when `config/features` in `project.godot`, or [`godot-version`](SETTINGS.md#keys), names an older version.
 
 ```gdscript
 # Bad
@@ -1855,7 +1855,7 @@ func f(a, b):
 
 ### negated-operator
 
-*Strict.* `not x in y` is `x not in y`, and `not x is T` is `x is not T`: both say what happens, and neither reads as `(not x) in y`. `is not` came with Godot 4.3: for a project whose `project.godot` asks for an older version, `not x is T` is left alone. *Fixed by `--fix`.*
+*Strict.* `not x in y` is `x not in y`, and `not x is T` is `x is not T`: both say what happens, and neither reads as `(not x) in y`. `is not` came with Godot 4.3: for a project whose `project.godot` or `godot-version` asks for an older version, `not x is T` is left alone. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -2089,7 +2089,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any text file of the project: scripts, scenes, `.json`... `.md`, `.po` and `.pot` files do not count, nor do files above 128 KB. Delete it with its `.uid`.
 
-A `.scn` or a compressed `.res` cannot be read and may use any script: with one in the project, nothing is reported. Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are scripts that extend `GdUnitTestSuite` or `GutTest`, directly or not, test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+A `.scn` or a compressed `.res` cannot be read and may use any script: with one in the project, nothing is reported. Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are scripts that extend `GdUnitTestSuite` or `GutTest`, directly or not, test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder, such as `extra/samples`, that the `README.md` next to `project.godot` links to. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd
