@@ -83,4 +83,6 @@ After touching a fix, `cargo test godot_prints -- --ignored` runs `src/fix_godot
 
 ## Before a release
 
+After a new Godot 4, `tests/engine_data.sh` rewrites what the rules know of the engine (`GODOT=` picks the program). Read the diff.
+
 `tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, and shows the alerts that appear and disappear. Read every one of them.

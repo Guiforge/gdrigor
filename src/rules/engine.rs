@@ -1,5 +1,5 @@
 //! The classes of Godot 4.8 with their parent, signals and virtual methods, as listed by
-//! `godot --headless --dump-extension-api`: one class per line, `-` for no parent.
+//! `tests/engine_data.sh`: one class per line, `-` for no parent.
 
 use std::collections::HashSet;
 use std::sync::LazyLock;
