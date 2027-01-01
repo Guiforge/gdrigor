@@ -1031,7 +1031,7 @@ func f(data):
 
 ### assert-with-side-effect
 
-Release builds remove every `assert`, with the calls inside it. An action such as `erase`, `append` or `open` would no longer happen. Move it out of the `assert`.
+Release builds remove every `assert`, with the calls inside it. An action such as `erase`, `append` or `open` would no longer happen. Move it out of the `assert`. On a `String`, `erase` and `insert` return a new text and change nothing, so they are fine when that text is compared or read.
 
 ```gdscript
 # Bad
