@@ -17,7 +17,9 @@ const MAXIMUM: usize = 6;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        if has_imposed_signature(&function) {
+        // Filling the fields of a class is the whole job of a constructor.
+        let constructor = function.name().is_some_and(|n| n.text() == "_init");
+        if constructor || has_imposed_signature(&function) {
             continue;
         }
         // A call may leave out those with a default value.
@@ -48,8 +50,6 @@ mod tests {
     #[test]
     fn reports() {
         assert_eq!(findings(&RULE, &source(7)), [1]);
-        let constructor = source(7).replace("func f", "func _init");
-        assert_eq!(findings(&RULE, &constructor), [1]);
         let annotated = format!("@warning_ignore(\"x\")\n{}", source(7));
         assert_eq!(findings(&RULE, &annotated), [2]);
     }
@@ -59,7 +59,7 @@ mod tests {
         assert_eq!(findings(&RULE, &source(6)), []);
         let with_default = source(7).replace("p6", "p6 := true");
         assert_eq!(findings(&RULE, &with_default), []);
-        for name in ["_log_error", "_parse_property"] {
+        for name in ["_init", "_log_error", "_parse_property"] {
             let imposed = source(8).replace("func f", &format!("func {name}"));
             assert_eq!(findings(&RULE, &imposed), [], "{name}");
         }
