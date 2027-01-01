@@ -6,11 +6,11 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::OnceLock;
 
-use gdsyntax::ast::{AstNode, Literal, Member, ParamList, Type, Var, code_tokens};
+use gdsyntax::ast::{AstNode, Expr, Literal, Member, ParamList, Type, Var, code_tokens};
 use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
-use crate::context::{code, nodes, string_content};
+use crate::context::{code, nodes, string_content, string_value};
 use crate::index::{Index, words};
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
@@ -87,6 +87,8 @@ pub struct Script {
     pub constants: Vec<(String, String)>,
     /// The strings it compares or looks up, without duplicates. Moved into `Project`, except those of the tests.
     strings: Vec<String>,
+    /// The strings that are a whole name, such as `"speed"`. Moved into `Project`.
+    quoted_names: HashSet<String>,
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,
     /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, or
@@ -152,6 +154,10 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         }),
         constants,
         strings,
+        quoted_names: nodes::<Literal>(index, SyntaxKind::LITERAL)
+            .filter_map(|l| string_value(Expr::Literal(l)))
+            .filter(|text| words(text).next() == Some(text))
+            .collect(),
         enumerated: enumerated(tree.source(), index),
         shrunk: called_on(tree.source(), index, await_in_live_iteration::REMOVALS).collect(),
         walked_parameters: walked::walked_parameters(index),
@@ -364,6 +370,8 @@ pub struct Project {
     pub root: PathBuf,
     pub settings: Settings,
     names: HashMap<String, NameUse>,
+    /// What `get("speed")` or the `speed = 3` of a scene may reach.
+    names_in_data: HashSet<String>,
     /// For each string that the game compares or looks up, the scripts that do.
     tested_strings: HashMap<String, Vec<usize>>,
     /// The scripts that scenes, resources and `.cfg` files refer to.
@@ -389,12 +397,17 @@ impl Project {
         scripts.sort_by(|a, b| a.path.cmp(&b.path));
         let mut names: HashMap<String, NameUse> = HashMap::new();
         let mut tested_strings: HashMap<String, Vec<usize>> = HashMap::new();
+        let scene_lines = scenes.iter().flat_map(|text| text.lines());
+        let mut names_in_data: HashSet<String> = scene_lines
+            .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
+            .collect();
         for (script_index, script) in scripts.iter_mut().enumerate() {
             if !script.is_test {
                 for text in script.strings.drain(..) {
                     tested_strings.entry(text).or_default().push(script_index);
                 }
             }
+            names_in_data.extend(script.quoted_names.drain());
             for (name, in_code, in_strings) in script.mentions.drain(..) {
                 let mentions = &mut names.entry(name).or_default().mentions;
                 if script.is_test {
@@ -426,6 +439,7 @@ impl Project {
             root,
             settings,
             names,
+            names_in_data,
             tested_strings,
             scene_references,
             other_files,
@@ -462,6 +476,29 @@ impl Project {
     /// Zero everywhere for a name that scripts never write.
     pub fn mentions(&self, name: &str) -> Mentions {
         self.names.get(name).map(|n| n.mentions).unwrap_or_default()
+    }
+
+    /// This string is written in a script, or is set by a scene.
+    pub fn is_in_data(&self, text: &str) -> bool {
+        self.names_in_data.contains(text)
+    }
+
+    /// Another class has a member of this name, and `shape.name` may read either: both extend the
+    /// same class of the project, or are in the same file.
+    pub fn is_shared(&self, script: &Script, member: &Declaration) -> bool {
+        let parent = script.extends.as_ref();
+        let is_class = |(_, d): (_, &Declaration)| d.kind == Kind::Class;
+        let is_ours = parent.is_some_and(|p| self.declarations_of(p).any(is_class));
+        self.declarations_of(&member.name).any(|(other, d)| {
+            if other.path == script.path {
+                d.parent != member.parent
+            } else {
+                is_ours
+                    && other.extends.as_ref() == parent
+                    && d.parent.is_none()
+                    && member.parent.is_none()
+            }
+        })
     }
 
     /// The files of the game that compare or look up this string, sorted.

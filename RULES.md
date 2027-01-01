@@ -184,6 +184,8 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 
 These nine rules have the same names as in the linter of [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter), by GDQuest, and accept a little more: accented letters, and `PascalCase` for a variable or a constant that holds a class. A leading `_` is fine, except for classes and enum members.
 
+A new name can break, without an error, code that reaches a member by its name. So these rules skip a function, a signal, a class variable or an enum member whose exact name is also a whole string in a script, like `get("Speed")`, or is set in a scene. They also skip a public member declared by several classes that extend the same class of the project, or that are in the same file: `shape.name` may read any of them.
+
 ### function-name
 
 Functions are written in `snake_case`, like those of Godot. Lambdas are not checked. When a scene connects a signal to the function, change the name there too.
