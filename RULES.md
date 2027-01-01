@@ -78,7 +78,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [banned-word](#banned-word) | a word you never want to show to players |
 | [hardcoded-user-path](#hardcoded-user-path) | a `user://` path written by hand |
 | [small-font](#small-font) | a font size below your minimum |
-| [unconditional-redraw](#unconditional-redraw) | a redraw on every frame |
+| [unconditional-redraw](#unconditional-redraw) | a redraw on every frame, beside calls made on change |
 | [missing-res-path](#missing-res-path) | a `res://` file that does not exist |
 | [missing-uid](#missing-uid) | a script without its `.uid` file |
 | [undocumented-script](#undocumented-script) | a script without a `##` comment at the top |
