@@ -107,6 +107,8 @@ fn unused_by_game<'a>(
                         scripts.any(|s| s.enumerated.contains(enumeration))
                     })
             }
+            // `RichTextEffect` reads the name of its tag there.
+            Kind::Variable => d.name == "bbcode" && cx.writes("RichTextEffect"),
             _ => false,
         };
         (!used).then_some((d, mentions))
