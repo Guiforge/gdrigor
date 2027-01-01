@@ -41,7 +41,16 @@ impl<'a> Index<'a> {
                 let text = source.get(start..offset).unwrap_or_default();
                 index.faithful &= text == token.text();
                 match SyntaxKind::from_raw(token.kind().0) {
-                    Some(SyntaxKind::IDENTIFIER) => {
+                    // The keywords and constants that Godot also accepts as a name: `var when := 1`.
+                    Some(
+                        SyntaxKind::IDENTIFIER
+                        | SyntaxKind::MATCH_KW
+                        | SyntaxKind::WHEN_KW
+                        | SyntaxKind::CONST_PI
+                        | SyntaxKind::CONST_TAU
+                        | SyntaxKind::CONST_INF
+                        | SyntaxKind::CONST_NAN,
+                    ) => {
                         index.names.entry(text).or_default().push(start);
                     }
                     Some(SyntaxKind::STRING | SyntaxKind::STRING_NAME | SyntaxKind::NODE_PATH) => {

@@ -549,4 +549,16 @@ mod tests {
         assert_eq!(p.mentions("h"), Mentions::default());
         assert_eq!(p.mentions("unknown"), Mentions::default());
     }
+
+    /// Godot accepts these keywords and constants as names.
+    #[test]
+    fn mentions_of_a_name_that_is_also_a_keyword() {
+        let names = ["match", "when", "PI", "TAU", "INF", "NAN"];
+        for name in names {
+            let source = format!("func {name}():\n\tpass\n\nfunc f():\n\tself.{name}()\n");
+            let p = project(&[("a.gd", &source)]);
+            assert_eq!(p.mentions(name).code, 1, "{name}");
+            assert!(p.declares_function(name), "{name}");
+        }
+    }
 }
