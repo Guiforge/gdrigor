@@ -655,7 +655,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. `_init` is skipped, as it often only fills the fields of such a class. So are virtual methods like `_log_error`: Godot chooses their parameters.
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. `_init` is skipped, as it often only fills the fields of such a class. So are virtual methods like `_log_error`, functions connected to a signal in the same file or in a scene, and functions that override one of the project: their parameters are chosen elsewhere.
 
 ```gdscript
 # Bad

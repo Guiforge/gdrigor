@@ -1,10 +1,10 @@
 //! Past six parameters, a call can no longer be read.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Func};
+use gdsyntax::ast::{AstNode, CallExpr, Func};
 
 use super::has_imposed_signature;
-use crate::context::{Context, func_offset};
+use crate::context::{Context, code, func_offset, strip_self};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -19,7 +19,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
         // Filling the fields of a class is the whole job of a constructor.
         let constructor = function.name().is_some_and(|n| n.text() == "_init");
-        if constructor || has_imposed_signature(&function) {
+        if constructor || has_imposed_signature(&function) || follows_another(cx, &function) {
             continue;
         }
         // A call may leave out those with a default value.
@@ -37,10 +37,26 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
+/// The parameters are those of the connected signal, or of the overridden function.
+// shortcut: a `connect` in another script is not seen, index them if a project needs it.
+fn follows_another(cx: &Context, function: &Func) -> bool {
+    let Some(name) = function.name() else {
+        return false;
+    };
+    let name = name.text();
+    let is_handler = |call: CallExpr| {
+        let handler = call.arguments().next().map(|a| code(a.syntax()));
+        handler.is_some_and(|h| strip_self(&h).split(" . ").next() == Some(name))
+    };
+    cx.project.mentions(name).scenes > 0
+        || cx.project.overridden(cx.file, name).is_some()
+        || cx.calls(&["connect"]).any(is_handler)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     fn source(count: usize) -> String {
         let params: Vec<String> = (0..count).map(|i| format!("p{i}")).collect();
@@ -63,5 +79,18 @@ mod tests {
             let imposed = source(8).replace("func f", &format!("func {name}"));
             assert_eq!(findings(&RULE, &imposed), [], "{name}");
         }
+        // The signal or the parent script chooses the parameters.
+        for handler in ["f", "self.f", "f.bind(1)"] {
+            let connected = format!("{}\tx.saved.connect({handler})\n", source(7));
+            assert_eq!(findings(&RULE, &connected), [], "{handler}");
+        }
+        let scene = "[connection signal=\"saved\" from=\".\" to=\".\" method=\"f\"]\n";
+        let files = [("a.gd", source(7)), ("a.tscn", scene.to_string())];
+        let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
+        assert_eq!(project_findings(&RULE, &files), []);
+        let child = format!("extends \"res://a.gd\"\n{}", source(7));
+        let files = [("a.gd", source(7)), ("b.gd", child)];
+        let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
+        assert_eq!(project_findings(&RULE, &files), [("a.gd".to_string(), 1)]);
     }
 }
