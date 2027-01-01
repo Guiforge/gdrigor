@@ -29,12 +29,26 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             || method == "has_method"
                 && (receiver(&call).is_some_and(|r| is_singleton(&r))
                     // A plugin may bring this method: there is no type to test.
-                    || !cx.project.declares_function(&name))
+                    || !cx.project.declares_function(&name)
+                    // Several unrelated scripts have it: no type covers them all.
+                    || owners(cx, &name) > 1)
         {
             continue;
         }
         report(findings, call.syntax(), message(&call, &method, &name));
     }
+}
+
+/// How many scripts or inner classes of the game declare this function, overrides aside.
+fn owners(cx: &Context, function: &str) -> usize {
+    cx.project
+        .declarations_of(function)
+        .filter(|(script, d)| {
+            d.kind == Kind::Function
+                && !script.is_test
+                && (d.parent.is_some() || cx.project.overridden(&script.path, function).is_none())
+        })
+        .count()
 }
 
 /// `DisplayServer.has_method(...)` asks what this version of Godot can do: there is no other way.
@@ -194,6 +208,18 @@ mod tests {
             );
             assert_eq!(findings(&RULE, &source), [], "{source}");
         }
+        // Two unrelated scripts have the method: no type covers both.
+        let lines = |second: &str| {
+            let files = [
+                ("a.gd", "func f(x):\n\tx.has_method(\"edit\")\n"),
+                ("b.gd", "class_name B\nfunc edit():\n\tpass\n"),
+                ("c.gd", second),
+            ];
+            project_findings(&RULE, &files).len()
+        };
+        assert_eq!(lines("func edit():\n\tpass\n"), 0);
+        assert_eq!(lines("extends B\nfunc edit():\n\tpass\n"), 1);
+        assert_eq!(lines("class_name C\n"), 1);
         // The member is declared as a `Callable` by another script.
         let files = [
             ("a.gd", "func f(k):\n\tk.callback.call(\"peace\")\n"),
