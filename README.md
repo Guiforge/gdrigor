@@ -90,6 +90,7 @@ Ten rules wait for a setting of their own, such as your palette or your banned w
 
 - **Fast.** My game, 523 scripts and 192,000 lines, takes about 0.3 s on a laptop (Ryzen 7 7840U). There is no cache: every run reads everything.
 - **Careful.** There is no type inference: rules read what is written. When a name could mean two things, they stay quiet.
+- **Not always right.** Before the first release, I had AI reviewers judge 184 random alerts on eleven public projects it had never seen: about 80% useful, 15% a matter of taste, 5% wrong. An earlier round on other projects was worse, with 21% wrong, so yours may differ. [Report a false alarm](https://github.com/Guiforge/gdrigor/issues/new?template=false_alarm.yml): each one becomes a test.
 - **Only a linter.** To format your code, use [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter). To check types, trust Godot.
 - **Exit codes.** 0: all is well. 1: it found something. 2: it could not do its job.
 
