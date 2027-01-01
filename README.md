@@ -95,7 +95,7 @@ None are needed. To change something, write a `gdrigor.toml` next to `project.go
 
 ```toml
 disable = ["nested-ternary"]
-enable = ["global-random"]  # one of the nine rules that are off by default
+enable = ["global-random"]  # one of the ten rules that are off by default
 exclude = ["addons"]        # read, but never judged
 ```
 

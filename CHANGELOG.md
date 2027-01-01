@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.4.0
+
+Fewer wrong alerts:
+
+- Files that say a tool wrote them and that nobody should edit them get no alert at all.
+- `misplaced-doc-comment` skips banners like `## vars ######`.
+- `tween-without-kill` is now off by default: whether two tweens overlap often depends on timing, which the code does not show. Add it to `enable` to keep it.
+- `parameter-read-by-keys` and `untyped-dictionary` skip a method name that several scripts declare and that is called on an object.
+- `tuple-return` and `dictionary-return` skip `to_pretty` and `_to_...` functions.
+- `dictionary-as-object` follows data into `JSON.stringify` through `append` and `=`, and skips a dictionary whose keys a `for` reads.
+- `private-access` skips calls like `_connect`, named after a method of `Object`.
+- `call-by-literal-name` skips a hook that no script of the game has, guarded by `has_method`.
+- `only-used-by-tests` skips `mock`, `mocks` and `fixtures` folders.
+- `missing-res-path` skips an add-on that `.gitignore` leaves out.
+
 ## 0.3.0
 
 - New rule `missing-signal-method`: a scene connects a signal to an `_on_...` method that the script does not have.
