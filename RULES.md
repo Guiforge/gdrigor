@@ -1322,7 +1322,7 @@ static func from_dict(data: Dictionary) -> Team:
 
 ### untyped-array
 
-An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal, and `Array[Variant]`. `...rest: Array` is fine, since Godot does not let you type it.
+An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal, and `Array[Variant]`. `...rest: Array` is fine, since Godot does not let you type it, and so is `for row: Array in rows`: a typed `row` would refuse the untyped arrays of the list. The same goes for a `Dictionary`.
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 

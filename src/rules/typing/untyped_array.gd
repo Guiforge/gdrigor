@@ -5,7 +5,7 @@ const RANKS := [1, 2] # reported
 
 func types(list: Array) -> Array: # reported # reported
 	var literal := [] # reported
-	for item: Array in list: # reported
+	for item: Array in list:
 		pass
 	var cast: Array[Variant] = literal as Array # reported # reported
 	return list

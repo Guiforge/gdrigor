@@ -315,6 +315,8 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
     }
     let is_array = type_name(t) == "Array";
     match holder.kind() {
+        // A typed loop variable refuses the untyped elements of the list (checked in 4.8).
+        SyntaxKind::FOR_STMT if matches!(fault, Fault::Array | Fault::Dictionary) => true,
         SyntaxKind::PARAM => Param::cast(holder.clone()).is_some_and(|p| {
             let function = holder.parent().and_then(|list| list.parent());
             // Godot refuses a typed `...rest: Array`.
@@ -380,10 +382,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
         let message = if holder.kind() == SyntaxKind::CAST && wanted != Fault::Variant {
             cast_advice(&t)
         } else {
-            // The expression of a `for` is the list, not the value of the variable.
-            let value = (holder.kind() != SyntaxKind::FOR_STMT)
-                .then(|| value_of(&holder))
-                .flatten();
+            let value = value_of(&holder);
             // Anything but a literal may be untyped, and assigning it would crash.
             let may_be_untyped = value
                 .as_ref()
