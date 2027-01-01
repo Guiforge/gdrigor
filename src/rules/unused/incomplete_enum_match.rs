@@ -43,7 +43,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let missing: Vec<&str> = members()
             .filter(|d| !d.value.as_deref().is_some_and(is_alias))
             .map(|d| d.name.as_str())
-            .filter(|member| !covered.contains(*member) && !is_count(member))
+            .filter(|member| {
+                !covered.contains(*member)
+                    && !is_count(member)
+                    && !matches!(*member, "NULL" | "NONE")
+            })
             .collect();
         // A `match` that returns nothing and handles few values may only care about these.
         let forgotten = missing.len() < covered.len() || returns_value(statement.syntax());
@@ -230,7 +234,7 @@ mod tests {
             let source = format!("{head}{body}");
             assert_eq!(findings(&RULE, &source), [0; 0], "{body}");
         }
-        for other in ["MAX", "E_COUNT", "FIRST = A", "FIRST = E.A"] {
+        for other in ["MAX", "E_COUNT", "NULL", "NONE", "FIRST = A", "FIRST = E.A"] {
             let source = format!(
                 "enum E {{ A, {other} }}\nfunc f(x: E):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n"
             );

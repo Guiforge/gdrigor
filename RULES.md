@@ -357,7 +357,7 @@ func f(city):
 
 ### standalone-expression
 
-A value or an operation alone on its line does nothing. It is often `==` typed instead of `=`. For a comment, use `#` rather than a string.
+A value or an operation alone on its line does nothing. It is often `==` typed instead of `=`. For a comment, use `#` rather than a string. An expression alone in a loop is not reported: a benchmark measures it.
 
 ```gdscript
 # Bad
@@ -621,7 +621,7 @@ func f(c, x, y):
 
 ### range-zero-start
 
-`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed.
+`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed. Next to a `range(a, b)` in the same function, it lines up with the other start and is not reported.
 
 ```gdscript
 # Bad
@@ -991,7 +991,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad
@@ -1787,7 +1787,7 @@ A `match` on an enum forgets some values and has no `_:` branch. For those value
 
 A `match` that returns nothing is only reported when it handles more values than it forgets: one that handles few may not care about the others.
 
-The rule stays silent if code follows the `match`, if it is in a loop, if gdrigor cannot tell which enum is meant, or if the matched value is not declared with that enum: an `int` may hold something else on purpose.
+The rule stays silent if code follows the `match`, if it is in a loop, if gdrigor cannot tell which enum is meant, or if the matched value is not declared with that enum: an `int` may hold something else on purpose. Values that count the others, like `MAX`, or mean no value, `NULL` and `NONE`, may be missing.
 
 ```gdscript
 # Bad

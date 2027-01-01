@@ -16,6 +16,7 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let statements = cx
         .nodes::<ExprStmt>(SyntaxKind::EXPR_STMT)
+        .filter(|s| !is_loop_body(s.syntax()))
         .filter_map(|s| s.expr())
         .filter(has_no_effect)
         .map(|e| finding(e.syntax()));
@@ -24,6 +25,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         .nodes::<StringStatement>(SyntaxKind::STRING_STATEMENT)
         .map(|s| finding(s.syntax()));
     findings.extend(statements.chain(strings));
+}
+
+/// Alone in a loop, it is there on purpose: to fill it, or to measure its time.
+fn is_loop_body(statement: &SyntaxNode) -> bool {
+    let suite = statement.parent();
+    suite.is_some_and(|s| {
+        let owner = s.parent().map(|p| p.kind());
+        s.children().count() == 1
+            && matches!(owner, Some(SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT))
+    })
 }
 
 fn has_no_effect(e: &Expr) -> bool {
@@ -71,6 +82,9 @@ mod tests {
     #[test]
     fn stays_quiet() {
         let source = "func f(a):\n\ta = 1\n\ta += 1\n\tg(a)\n\ta.h()\n\tawait a.i()\n\ta.j\n\ta and g()\n\tvar _b = a == 1\n";
+        assert_eq!(findings(&RULE, source), []);
+        // The loop needs a body, and a benchmark measures it.
+        let source = "func f():\n\tfor i in 9:\n\t\t\"%d\" % i\n\twhile g():\n\t\t1\n";
         assert_eq!(findings(&RULE, source), []);
     }
 }

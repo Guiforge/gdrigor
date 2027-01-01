@@ -20,8 +20,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 "`load` every frame: keep the resource, or `preload` it unless that file loads this one"
             } else if is_call_to(&call, &["find_child"]) {
                 "`find_child` every frame: keep the node in an `@onready` variable"
-            } else if is_call_to(&call, &["get_nodes_in_group"]) {
-                "`get_nodes_in_group` every frame: keep the list up to date in a member"
             } else {
                 continue;
             };
@@ -44,10 +42,6 @@ mod tests {
             ("func _draw():\n\tvar a = ResourceLoader.load(p)\n", 2),
             (
                 "func _physics_process():\n\tfind_child(\"A\", true, false)\n",
-                2,
-            ),
-            (
-                "func _process():\n\tfor n in get_tree().get_nodes_in_group(\"a\"):\n\t\tpass\n",
                 2,
             ),
             (
@@ -74,6 +68,8 @@ mod tests {
     fn stays_quiet() {
         for source in [
             "func _ready():\n\tvar a = load(p)\n",
+            // A quick lookup, and the group changes.
+            "func _process():\n\tvar a = get_tree().get_nodes_in_group(\"a\")\n",
             "func _process():\n\tvar a = cfg.load(p)\n",
             "func _draw():\n\ts.connect(func(): load(p))\n",
             "func _draw():\n\tvar a = preload(\"res://a.png\")\n",
