@@ -50,7 +50,7 @@ const GIVEN_BACK: &[&str] = &[
 ];
 
 /// Calls that turn a dictionary into data.
-pub const EXPORTS: &[&str] = &[
+const EXPORTS: &[&str] = &[
     "put_var",
     "query_string_from_dict",
     "store_var",
