@@ -1749,7 +1749,7 @@ var options := Options.new()
 
 ### unused-enum-member
 
-Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()` or `Place.values()`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
+Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()`, `Place.values()` or `Place[name]`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
 
 ```gdscript
 # Bad

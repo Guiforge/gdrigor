@@ -89,8 +89,8 @@ pub struct Script {
     strings: Vec<String>,
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,
-    /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, and
-    /// the names written in exported variables: the editor lists every value of an enum.
+    /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, or
+    /// like a dictionary by `X[name]`, `X.has(name)` or `X.get(name)`, and the names written in exported variables: the editor lists every value of an enum.
     pub enumerated: Vec<String>,
     /// Each `X` of `X.erase(...)`, `X.clear()`..., for `await-in-live-iteration`.
     pub shrunk: Vec<String>,
@@ -191,6 +191,19 @@ fn mentions(
 /// See `Script::enumerated`.
 fn enumerated(source: &str, index: &Index) -> Vec<String> {
     let exported = nodes::<Var>(index, SyntaxKind::VAR).filter(is_exported);
+    let before_bracket = |(name, offsets): &(&&str, &Vec<usize>)| {
+        let follows = |offset: &usize| {
+            source
+                .get(offset + name.len()..)
+                .is_some_and(|rest| rest.starts_with('['))
+        };
+        offsets.iter().any(follows)
+    };
+    let subscripted = index
+        .names
+        .iter()
+        .filter(before_bracket)
+        .map(|(name, _)| (*name).to_string());
     let mut names: Vec<String> = exported
         .flat_map(|v| {
             code_tokens(v.syntax())
@@ -200,8 +213,9 @@ fn enumerated(source: &str, index: &Index) -> Vec<String> {
         .chain(called_on(
             source,
             index,
-            &["keys", "values", "size", "find_key"],
+            &["keys", "values", "size", "find_key", "has", "get"],
         ))
+        .chain(subscripted)
         .collect();
     names.sort();
     names.dedup();

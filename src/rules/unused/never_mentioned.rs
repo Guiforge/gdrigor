@@ -181,6 +181,13 @@ mod tests {
         ];
         assert_eq!(project_findings(&ENUM_MEMBER, &files), []);
 
+        // So does an enum read by name, like a dictionary.
+        for used in ["A.Place[name]", "A.Place.has(name)", "Place.get(name)"] {
+            let usage = format!("var x := {used}\n");
+            let files = [("a.gd", "enum Place { HERE, THERE }\n"), ("b.gd", &usage)];
+            assert_eq!(project_findings(&ENUM_MEMBER, &files), [], "{used}");
+        }
+
         // The editor lists every value of an exported enum, and scenes store the number.
         let places = ("a.gd", "class_name A\nenum Place { HERE, THERE }\n");
         for exported in [
