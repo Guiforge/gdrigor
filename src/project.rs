@@ -15,7 +15,7 @@ use crate::index::{Index, words};
 use crate::rules::conventions::missing_res_path;
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
-use crate::rules::godot::missing_signal_method;
+use crate::rules::godot::{missing_node_path, missing_signal_method};
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::typing::walked;
 use crate::rules::unused::{built_name, unknown_input_action, unused_script};
@@ -89,6 +89,13 @@ pub struct Script {
     /// `extends A.B` or `extends "res://a.gd".B`: an inner class, which nothing here resolves.
     pub dotted_extends: bool,
     pub class_name: Option<String>,
+    /// The names of classes it uses as a value, as in `Foo.new()`, and what its inner classes
+    /// extend, for `missing-node-path`.
+    pub used_as_value: HashSet<String>,
+    /// The scripts it names in a string.
+    pub loads: Vec<String>,
+    /// The strings that may name a node it makes.
+    pub made_names: HashSet<String>,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
     /// The strings it compares or looks up, without duplicates. Moved into `Project`, except those of the tests.
@@ -154,6 +161,9 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         Vec::new()
     };
     Script {
+        used_as_value: missing_node_path::used_as_value(index),
+        loads: missing_node_path::loads(index),
+        made_names: missing_node_path::made_names(index),
         path: path.to_string(),
         dotted_extends: file
             .extends()
@@ -415,6 +425,7 @@ pub struct Project {
     /// The paths of the scripts and of the text files, for `file_paths`.
     text_paths: Vec<String>,
     file_paths: OnceLock<HashMap<String, Vec<String>>>,
+    pub node_users: OnceLock<missing_node_path::Users>,
     pub missing_methods: OnceLock<Vec<missing_signal_method::Missing>>,
 }
 
@@ -489,6 +500,7 @@ impl Project {
             incomplete,
             uids: OnceLock::new(),
             missing_methods: OnceLock::new(),
+            node_users: OnceLock::new(),
             godot_file: files
                 .iter()
                 .find(|(path, _)| path == "project.godot")
@@ -537,6 +549,12 @@ impl Project {
         })
     }
 
+    /// The uid written next to this script.
+    pub fn uid_of(&self, script: &str) -> Option<String> {
+        let text = fs::read_to_string(self.root.join(format!("{script}.uid"))).ok()?;
+        Some(text.trim().to_string())
+    }
+
     /// The script an external file is, by its path or else its uid.
     pub fn script_at(&self, external: &External) -> Option<&Script> {
         self.script(&external.path).or_else(|| {
@@ -544,11 +562,7 @@ impl Project {
             let uids = self.uids.get_or_init(|| {
                 let scripts = self.scripts.iter();
                 scripts
-                    .filter_map(|s| {
-                        let file = self.root.join(format!("{}.uid", s.path));
-                        let uid = fs::read_to_string(file).ok()?;
-                        Some((uid.trim().to_string(), s.path.clone()))
-                    })
+                    .filter_map(|s| Some((self.uid_of(&s.path)?, s.path.clone())))
                     .collect()
             });
             self.script(uids.get(uid)?)

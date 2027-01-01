@@ -21,6 +21,7 @@ mod inexact_float_equality;
 mod load_in_process;
 mod load_user_resource;
 mod misplaced_doc_comment;
+pub mod missing_node_path;
 pub mod missing_signal_method;
 mod objects_from_file;
 mod regex;
@@ -64,6 +65,7 @@ pub const RULES: &[Rule] = &[
     call_by_literal_name::RULE,
     inexact_float_equality::RULE,
     missing_signal_method::RULE,
+    missing_node_path::RULE,
 ];
 
 fn descendants_of<N: AstNode>(node: &SyntaxNode) -> impl Iterator<Item = N> {

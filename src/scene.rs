@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use gdsyntax::resource::{self, AstNode, Value};
+use gdsyntax::resource::{self, AstNode, Section, Value};
 
 /// A file named by `[ext_resource]`: Godot finds it by its uid, or else by its path.
 #[derive(Debug, Clone, Default)]
@@ -31,6 +31,7 @@ pub struct Node {
     placeholder: bool,
     /// Has a `type`: a node of this scene, not a change to a node of an instance.
     typed: bool,
+    unique: bool,
 }
 
 #[derive(Debug)]
@@ -46,6 +47,10 @@ pub struct Connection {
 pub struct Scene {
     pub path: String,
     uid: Option<String>,
+    /// The name of the root node.
+    pub root: String,
+    /// The scripts the scene loads without putting them on a node.
+    pub loose_scripts: Vec<External>,
     /// By path from the root, which is `.`.
     pub nodes: BTreeMap<String, Node>,
     pub connections: Vec<Connection>,
@@ -99,10 +104,13 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
     let mut scene = Scene {
         path: path.to_string(),
         uid: None,
+        root: String::new(),
+        loose_scripts: Vec::new(),
         nodes: BTreeMap::new(),
         connections: Vec::new(),
     };
     let mut externals = HashMap::new();
+    let mut scripts = Vec::new();
     let mut built_in = HashMap::new();
     let id = |v: Option<Value>| {
         let v = v?;
@@ -118,6 +126,9 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
                     path: project_path(path, &field("path").unwrap_or_default()),
                     uid: field("uid"),
                 };
+                if field("type").is_some_and(|t| t.ends_with("Script")) {
+                    scripts.push(id.clone());
+                }
                 externals.insert(id, external);
             }
             "sub_resource" => {
@@ -130,11 +141,15 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
             "node" => {
                 let name = field("name")?;
                 let node_path = match field("parent") {
-                    None => ".".to_string(),
+                    None => {
+                        scene.root.clone_from(&name);
+                        ".".to_string()
+                    }
                     Some(parent) => join(&parent, &name)?,
                 };
                 let script = section.property("script").map(|v| {
                     if let Some(id) = v.ext_resource_id() {
+                        scripts.retain(|s| *s != id);
                         externals
                             .get(&id)
                             .map_or(Attached::Unknown, |e: &External| Attached::File(e.clone()))
@@ -157,6 +172,7 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
                     instance,
                     placeholder: section.field("instance_placeholder").is_some(),
                     typed: section.field("type").is_some(),
+                    unique: is_unique(&section),
                 };
                 scene.nodes.insert(node_path, node);
             }
@@ -172,7 +188,14 @@ fn parse(path: &str, text: &str) -> Option<Scene> {
             _ => {}
         }
     }
+    let loose = scripts.iter().filter_map(|id| externals.get(id));
+    scene.loose_scripts = loose.cloned().collect();
     Some(scene)
+}
+
+fn is_unique(section: &Section) -> bool {
+    let value = section.property("unique_name_in_owner");
+    value.and_then(|v| v.as_bool()) == Some(true)
 }
 
 /// What is at a node path.
@@ -190,6 +213,8 @@ const MAX_DEPTH: usize = 32;
 pub struct Scenes {
     /// Sorted by path.
     pub list: Vec<Scene>,
+    /// The text of the scenes that cannot be parsed.
+    pub unreadable: Vec<String>,
     by_uid: HashMap<String, usize>,
 }
 
@@ -203,8 +228,10 @@ impl Scenes {
                 .is_some_and(|e| e == "tscn")
         };
         for (path, text) in files.iter().filter(|(path, _)| is_scene(path)) {
-            // An unreadable scene is not there: what instances it stays quiet.
-            scenes.list.extend(parse(path, text));
+            match parse(path, text) {
+                Some(scene) => scenes.list.push(scene),
+                None => scenes.unreadable.push(text.clone()),
+            }
         }
         scenes.list.sort_by(|a, b| a.path.cmp(&b.path));
         let uids = scenes.list.iter().enumerate();
@@ -271,5 +298,37 @@ impl Scenes {
         } else {
             Found::Absent
         }
+    }
+
+    /// The path of `%name` for the script of `node`: in its scene, then in what the scene
+    /// inherits and what the node instances. `Err` when a part cannot be read.
+    pub fn unique(&self, scene: usize, node: &str, name: &str) -> Result<Option<String>, ()> {
+        let found = self.unique_in(scene, name, 0);
+        if !matches!(found, Ok(None)) || node == "." {
+            return found;
+        }
+        let below = self.list.get(scene).and_then(|s| s.nodes.get(node));
+        let Some(instance) = below.and_then(|n| n.instance.as_ref()) else {
+            return Ok(None);
+        };
+        let found = self.unique_in(self.index(instance).ok_or(())?, name, 0)?;
+        Ok(found.and_then(|path| join(node, &path)))
+    }
+
+    fn unique_in(&self, scene: usize, name: &str, depth: usize) -> Result<Option<String>, ()> {
+        let scene = self
+            .list
+            .get(scene)
+            .filter(|_| depth < MAX_DEPTH)
+            .ok_or(())?;
+        let named =
+            |(path, node): &(&String, &Node)| node.unique && path.rsplit('/').next() == Some(name);
+        if let Some((path, _)) = scene.nodes.iter().find(named) {
+            return Ok(Some(path.clone()));
+        }
+        let root = scene.nodes.get(".").and_then(|n| n.instance.as_ref());
+        root.map_or(Ok(None), |base| {
+            self.unique_in(self.index(base).ok_or(())?, name, depth + 1)
+        })
     }
 }

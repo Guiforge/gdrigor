@@ -117,6 +117,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [call-by-literal-name](#call-by-literal-name) | `call("name")` instead of a checked call |
 | [inexact-float-equality](#inexact-float-equality) | `x == 1.1` |
 | [missing-signal-method](#missing-signal-method) | a signal connected in a scene to a method that does not exist |
+| [missing-node-path](#missing-node-path) | a `$Path` that no scene using the script has |
 
 **Typing**
 
@@ -1313,6 +1314,25 @@ extends Node
 extends Node
 func _on_timeout():
 	pass
+```
+
+### missing-node-path
+
+A `$Path`, `%Name` or `get_node("Path")` that none of the scenes using the script has: it gives `null` at run time. A script used by several scenes is reported only when the node is missing from all of them, and from those of the scripts that extend it. The rule stays silent when it cannot tell: no scene uses the script, code puts it on a node or creates it, a `@tool` script, a path asked about with `has_node` or `get_node_or_null`, a name that code gives to a node, or a node inside a scene that cannot be read.
+
+```gdscript
+# file: level.tscn
+[gd_scene format=3]
+[ext_resource type="Script" path="res://source.gd" id="1"]
+[node name="Level" type="Node"]
+script = ExtResource("1")
+[node name="Title" type="Label" parent="."]
+# Bad
+func _ready():
+	$Titel.show()
+# Good
+func _ready():
+	$Title.show()
 ```
 
 ## Typing
