@@ -193,6 +193,7 @@ pub const OPT_IN: &[&str] = &[
     "variant-dictionary-value",
     "explicit-variant",
     "two-bool-parameters",
+    "expression-from-data",
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Rule> {

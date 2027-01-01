@@ -5,6 +5,7 @@
 Rules about data that comes from elsewhere, and a few silent mistakes.
 
 - `objects-from-file` also reports `JSON.to_native(x, true)` and `allow_object_decoding = true`.
+- New optional rule `expression-from-data`: `Expression.parse` on a text that is not written in the project.
 
 ## 0.5.0
 

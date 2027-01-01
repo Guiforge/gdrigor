@@ -93,6 +93,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | --- | --- |
 | [objects-from-file](#objects-from-file) | reading data in a way that can run code |
 | [load-user-resource](#load-user-resource) | `load` on a `user://` file |
+| [expression-from-data](#expression-from-data) | a received text run as code |
 | [unchecked-file-open](#unchecked-file-open) | a file used without checking that it opened |
 | [await-killable-tween](#await-killable-tween) | waiting for a tween that can be killed |
 | [tween-without-kill](#tween-without-kill) | a tween restarted without killing the old one |
@@ -914,6 +915,21 @@ func f():
 # Good
 func f():
 	var a = load("res://a.tres")
+```
+
+### expression-from-data
+
+*Off by default.* *Not in tests.* `Expression` runs the text it parses. It cannot name `OS` by itself, but `str_to_var` in that text can create an object that carries a script. A calculator or a dialogue tool may run what its own user types: this rule is for games that receive texts from a save, the network or another player. Literals, constants, exported variables and texts made of them are safe.
+
+```gdscript
+# Bad
+func f(message):
+	var e := Expression.new()
+	e.parse(message)
+# Good
+func f(message):
+	var e := Expression.new()
+	e.parse("health * 2", ["health"])
 ```
 
 ### unchecked-file-open

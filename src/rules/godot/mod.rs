@@ -7,6 +7,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
 use crate::context::{Context, code, enclosing_function, is_call_to, receiver_code};
+use crate::project::Kind;
 
 mod allocation_in_draw;
 mod assert_with_side_effect;
@@ -15,6 +16,7 @@ pub mod await_in_live_iteration;
 mod await_in_process;
 mod await_killable_tween;
 mod call_by_literal_name;
+mod expression_from_data;
 mod find_child_unowned;
 mod fragile_node_path;
 mod inexact_float_equality;
@@ -39,6 +41,7 @@ mod use_after_free;
 pub const RULES: &[Rule] = &[
     objects_from_file::RULE,
     load_user_resource::RULE,
+    expression_from_data::RULE,
     unchecked_file_open::RULE,
     await_killable_tween::RULE,
     tween_without_kill::RULE,
@@ -82,6 +85,36 @@ fn descendants_outside_lambdas<N: AstNode>(node: &SyntaxNode) -> impl Iterator<I
 fn runs_every_frame(f: &Func) -> bool {
     f.name()
         .is_some_and(|n| matches!(n.text(), "_process" | "_physics_process" | "_draw"))
+}
+
+/// A constant or an exported variable: its text is written in the project, not read from a file.
+fn is_of_the_project(cx: &Context, text: &Expr) -> bool {
+    let Expr::Name(n) = text else { return false };
+    n.name().is_some_and(|name| {
+        cx.declarations()
+            .iter()
+            .any(|d| d.name == name.text() && (d.kind == Kind::Constant || d.exported))
+    })
+}
+
+/// The names of the variables and parameters that hold a `class`, such as a `ConfigFile`.
+fn holders(cx: &Context, class: &str) -> Vec<String> {
+    if !cx.writes(class) {
+        return Vec::new();
+    }
+    let is_class = |t: Option<Type>| t.is_some_and(|t| t.text().trim() == class);
+    let new = format!("{class} . new ( )");
+    let variables = cx.nodes::<Var>(SyntaxKind::VAR).filter(|v| {
+        is_class(v.declared_type()) || v.initializer().is_some_and(|i| code(i.syntax()) == new)
+    });
+    let parameters = cx
+        .nodes::<Param>(SyntaxKind::PARAM)
+        .filter(|p| is_class(p.declared_type()));
+    variables
+        .filter_map(|v| v.name())
+        .chain(parameters.filter_map(|p| p.name()))
+        .map(|name| name.text().to_string())
+        .collect()
 }
 
 /// `load(...)` or `ResourceLoader.load(...)`: a `load` method of another object is not it.

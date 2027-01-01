@@ -1,12 +1,12 @@
 //! Reading an object from a file someone else wrote can run their script.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{Assignment, AstNode, Expr, Param, Type, Var};
+use gdsyntax::ast::{Assignment, AstNode, Expr};
 
+use super::{holders, is_of_the_project};
 use crate::context::{
-    Context, bool_value, called_name, code, constant_string, receiver_code, string_value,
+    Context, bool_value, called_name, constant_string, receiver_code, string_value,
 };
-use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -50,19 +50,9 @@ fn gives_value(text: Expr) -> bool {
     })
 }
 
-/// A constant or an exported variable: its text is written in the project, not read from a file.
-fn is_of_the_project(cx: &Context, text: &Expr) -> bool {
-    let Expr::Name(n) = text else { return false };
-    n.name().is_some_and(|name| {
-        cx.declarations()
-            .iter()
-            .any(|d| d.name == name.text() && (d.kind == Kind::Constant || d.exported))
-    })
-}
-
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     object_decoding(cx, findings);
-    let config_files = config_files(cx);
+    let config_files = holders(cx, "ConfigFile");
     for call in cx.calls(&[
         "str_to_var",
         "bytes_to_var_with_objects",
@@ -149,27 +139,6 @@ fn object_decoding(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
-}
-
-/// The names of the variables and parameters that hold a `ConfigFile`.
-fn config_files(cx: &Context) -> Vec<String> {
-    if !cx.writes("ConfigFile") {
-        return Vec::new();
-    }
-    let is_config_file = |t: Option<Type>| t.is_some_and(|t| t.text().trim() == "ConfigFile");
-    let variables = cx.nodes::<Var>(SyntaxKind::VAR).filter(|v| {
-        is_config_file(v.declared_type())
-            || v.initializer()
-                .is_some_and(|i| code(i.syntax()) == "ConfigFile . new ( )")
-    });
-    let parameters = cx
-        .nodes::<Param>(SyntaxKind::PARAM)
-        .filter(|p| is_config_file(p.declared_type()));
-    variables
-        .filter_map(|v| v.name())
-        .chain(parameters.filter_map(|p| p.name()))
-        .map(|name| name.text().to_string())
-        .collect()
 }
 
 #[cfg(test)]
