@@ -1534,7 +1534,7 @@ func f(a, b):
 
 ### commented-out-code
 
-Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence is fine. Comments at the end of a line, `##` and `#region` are skipped.
+Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence is fine, and so is a formula like `x = 1` or `f(x) = 3 * x`. Comments at the end of a line, `##` and `#region` are skipped.
 
 ```gdscript
 # Bad

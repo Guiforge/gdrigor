@@ -99,11 +99,10 @@ fn is_unmistakable(root: &SyntaxNode, wrappers: usize) -> bool {
         || root.descendants().any(|n| match n.kind() {
             // `var comment` may be prose: require a type or a value.
             SyntaxKind::VAR | SyntaxKind::SIGNAL => n.children().next().is_some(),
-            // `world = capital` or `cost = 3 * level` may be notes.
+            // `world = capital`, `x = 1` or `f(x) = 3 * x` may be notes.
             SyntaxKind::ASSIGNMENT => Assignment::cast(n).is_some_and(|a| {
                 a.op() != Some(AssignOp::Assign)
-                    || !matches!(a.target(), Some(Expr::Name(_)))
-                    || matches!(a.value(), Some(Expr::Literal(_)))
+                    || !matches!(a.target(), Some(Expr::Name(_) | Expr::Call(_)))
                     || a.value().is_some_and(|v| {
                         v.syntax().descendants().any(|d| {
                             matches!(
@@ -122,9 +121,17 @@ fn is_unmistakable(root: &SyntaxNode, wrappers: usize) -> bool {
             | SyntaxKind::FOR_STMT
             | SyntaxKind::WHILE_STMT
             | SyntaxKind::MATCH_STMT => true,
-            SyntaxKind::CALL => has_tight_paren(&n) && !is_constructor(n),
+            SyntaxKind::CALL => has_tight_paren(&n) && !is_assigned(&n) && !is_constructor(n),
             _ => false,
         })
+}
+
+/// `f(x) = 3 * x` is a formula: Godot refuses to assign to a call.
+fn is_assigned(call: &SyntaxNode) -> bool {
+    call.parent()
+        .and_then(Assignment::cast)
+        .and_then(|a| a.target())
+        .is_some_and(|target| target.syntax() == call)
 }
 
 /// `Vector2(x, y)` alone does nothing, so it is a note.
@@ -171,7 +178,6 @@ mod tests {
             ("#region Cities\n#var a = 1\n", 2),
             ("# fmt: off\n#var a = 1\n", 2),
             ("# Example:\n#\n# var a = 1\n", 3),
-            ("# x = 1\n", 1),
             ("# pos = Vector2(1, 2)\n", 1),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
@@ -196,6 +202,8 @@ mod tests {
             "var b = 1 # a = 2\n",
             "# world = capital\n",
             "# cost = 3 * level\n",
+            "# x = 1\n",
+            "# f(x) = a * x\n",
             "# noqa(x)\n",
             "# Vector2(x, y)\n",
             // French prose on purpose: comments in other languages must not be reported either.
