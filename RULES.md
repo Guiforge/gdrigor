@@ -919,7 +919,7 @@ func f(path):
 
 `kill()` never emits `finished`, and never reaches a later `tween_callback` either. If it is called while `await tween.finished` waits, the rest of the function never runs. Run what follows where you kill the tween too, or await something else, such as a signal of your own.
 
-A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too.
+A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too. Nor is a `kill()` that comes after `if tween.is_running(): return`: that tween is already over.
 
 ```gdscript
 # Bad
@@ -941,7 +941,7 @@ func g():
 
 ### tween-without-kill
 
-A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere.
+A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere. No alert either when the old tween is surely over: a loop that waits for `tween.finished` at each turn, or a function connected to `tween.finished`.
 
 ```gdscript
 # Bad

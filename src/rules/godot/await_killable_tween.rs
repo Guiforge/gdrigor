@@ -1,7 +1,7 @@
 //! A killed tween never emits `finished`.
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{Assignment, AstNode, AwaitExpr, Expr};
+use gdsyntax::ast::{Assignment, AstNode, AwaitExpr, CallExpr, Expr, IfStmt, Stmt};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
@@ -29,7 +29,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let mut kills = cx
             .calls(&["kill"])
-            .filter(|c| receiver_code(c).is_some_and(|r| r == tween));
+            .filter(|c| receiver_code(c).is_some_and(|r| r == tween) && !spares_running(c, &tween));
         let function = enclosing_named_function(wait.syntax());
         let local = function
             .as_ref()
@@ -70,6 +70,34 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
+/// `if tween.is_running(): return` comes first: this `kill` only meets a tween that is over.
+fn spares_running(kill: &CallExpr, tween: &str) -> bool {
+    let running = format!("{tween} . is_running (");
+    let Some(function) = enclosing_function(kill.syntax()) else {
+        return false;
+    };
+    let mut guards = descendants_of::<IfStmt>(&function).filter(|guard| {
+        let covers = |block: &SyntaxNode| {
+            block
+                .text_range()
+                .contains_range(kill.syntax().text_range())
+        };
+        start(guard.syntax()) < start(kill.syntax())
+            && guard.syntax().parent().is_some_and(|b| covers(&b))
+    });
+    guards.any(|guard| {
+        let condition = guard
+            .condition()
+            .map(|c| code(c.syntax()))
+            .unwrap_or_default();
+        let negated = ["not ", "! "]
+            .iter()
+            .any(|not| condition.contains(&format!("{not}{running}")));
+        let last = guard.body().and_then(|body| body.statements().last());
+        condition.contains(&running) && !negated && matches!(last, Some(Stmt::Return(_)))
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -93,6 +121,11 @@ mod tests {
             (
                 "var t: Tween\nfunc f():\n\tt = create_tween()\n\tt.kill()\n\tawait t.finished\n",
                 5,
+            ),
+            // Only the last one proves that the tween is over, and too late.
+            (
+                "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tif not t.is_running():\n\t\treturn\n\tif t.is_running():\n\t\tprint()\n\tt.kill()\n\tif t.is_running():\n\t\treturn\n",
+                3,
             ),
             // The lambda kills the new tween as well.
             (
@@ -118,6 +151,8 @@ mod tests {
             "func f():\n\tt.kill()\n\tawait t.step_finished\n",
             "var t: Tween\nfunc f():\n\tif t:\n\t\tt.kill()\n\tt = create_tween()\n\tawait t.finished\n",
             "func f():\n\tvar x := create_tween()\n\tawait x.finished\n\tx.kill()\n",
+            // `g` leaves a running tween alone.
+            "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tif t and t.is_running():\n\t\tqueued = true\n\t\treturn\n\tt.kill()\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }

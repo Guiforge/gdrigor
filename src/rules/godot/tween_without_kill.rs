@@ -1,10 +1,13 @@
 //! Replacing a stored tween without killing it leaves both animating at once.
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var, code_tokens};
+use gdsyntax::ast::{
+    AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Expr, Func, Var, code_tokens,
+};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
+use super::descendants_of;
 use crate::context::{
-    Context, enclosing_named_function, is_call_to, is_local, receiver_code, start, strip_self,
+    Context, code, enclosing_named_function, is_call_to, is_local, receiver_code, start, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -69,7 +72,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             cx.calls(&["kill"])
                 .any(|c| receiver_code(&c).is_some_and(|r| strip_self(&r) == name))
         };
-        if creates && !read_before() && !killed() {
+        let over = || {
+            let finished = format!("{name} . finished");
+            awaited_in_loop(assignment.syntax(), &finished) || handles(cx, &f, &finished)
+        };
+        if creates && !read_before() && !killed() && !over() {
             report(
                 findings,
                 assignment.syntax(),
@@ -79,6 +86,31 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// The next turn of the loop waits for the end of this tween.
+fn awaited_in_loop(assignment: &SyntaxNode, finished: &str) -> bool {
+    let is_wait = |wait: AwaitExpr| {
+        let waited = wait.operand().map(|o| code(o.syntax()));
+        start(wait.syntax()) > start(assignment)
+            && waited.is_some_and(|w| strip_self(&w) == finished)
+    };
+    assignment
+        .ancestors()
+        .take_while(|a| !matches!(a.kind(), SyntaxKind::FUNC | SyntaxKind::LAMBDA))
+        .filter(|a| matches!(a.kind(), SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT))
+        .any(|a| descendants_of(&a).any(is_wait))
+}
+
+/// `tween.finished.connect(f)`: when `f` runs, the tween is over.
+fn handles(cx: &Context, f: &Func, finished: &str) -> bool {
+    cx.calls(&["connect"]).any(|c| {
+        let handler = c.arguments().next().map(|a| code(a.syntax()));
+        receiver_code(&c).is_some_and(|r| strip_self(&r) == finished)
+            && handler
+                .zip(f.name())
+                .is_some_and(|(h, f)| strip_self(&h) == f.text())
+    })
 }
 
 #[cfg(test)]
@@ -109,6 +141,24 @@ func f():
 func f():
 	other.kill()
 	self.t = create_tween()
+"#,
+                4,
+            ),
+            // The next call does not wait for this one.
+            (
+                r#"var t: Tween
+func f():
+	t = create_tween()
+	await t.finished
+"#,
+                3,
+            ),
+            (
+                r#"var t: Tween
+func f():
+	while x:
+		t = create_tween()
+		await other.finished
 "#,
                 4,
             ),
@@ -175,6 +225,19 @@ func f():
 func f():
 	if t and t.is_valid():
 		return
+	t = create_tween()
+"#,
+            r#"var t: Tween
+func f():
+	while x:
+		t = create_tween()
+		await t.finished
+"#,
+            r#"var t: Tween
+func _ready():
+	t = create_tween()
+	t.finished.connect(f)
+func f():
 	t = create_tween()
 "#,
         ] {
