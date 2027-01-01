@@ -30,21 +30,6 @@ const RERUN_VERBS: &[&str] = &[
 /// Names that start with one of these verbs and yet run once.
 const RUN_ONCE: &[&str] = &["set_up", "on_ready"];
 
-// The same verbs for code written in French.
-const FRENCH_RERUN_VERBS: &[&str] = &[
-    "maj",
-    "actualiser",
-    "rafraichir",
-    "afficher",
-    "montrer",
-    "ouvrir",
-    "remplir",
-    "redessiner",
-    "refaire",
-    "reconstruire",
-    "changer",
-];
-
 pub const RULE: Rule = Rule {
     name: "repeated-lambda-connect",
     skip_tests: true,
@@ -70,8 +55,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 name.strip_prefix(*verb)
                     .is_some_and(|tail| tail.is_empty() || tail.starts_with('_'))
             };
-            let mut verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
-            verbs.any(starts_with) && !RUN_ONCE.iter().any(starts_with)
+            RERUN_VERBS.iter().any(starts_with) && !RUN_ONCE.iter().any(starts_with)
         });
         // The `x` of `x.signal.connect`; a bare `signal.connect` is a signal of `self`.
         let emitter = match receiver(&call) {
@@ -147,7 +131,7 @@ mod tests {
             let source = format!("func update(s):\n\t{body}\n");
             assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
-        let verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
+        let verbs = RERUN_VERBS.iter();
         for name in verbs.chain(&["_update_panel"]) {
             let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
             assert_eq!(findings(&RULE, &source), [2], "{source}");
