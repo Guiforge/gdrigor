@@ -133,12 +133,14 @@ fn text_of(path: &Path) -> Option<String> {
 /// The game loads code at run time, such as extensions, and this script is an autoload: that code
 /// reaches it, and gdrigor cannot see who uses what. Reads `project.godot`.
 pub fn serves_loaded_code(cx: &Context) -> bool {
+    if cx.project.mentions("load_resource_pack").code == 0 {
+        return false;
+    }
     let keys = keys(cx);
-    cx.project.mentions("load_resource_pack").code > 0
-        && cx.project.section("[autoload]").iter().any(|(_, value)| {
-            let references = referenced(value);
-            keys.iter().any(|k| references.contains(k))
-        })
+    cx.project.section("[autoload]").iter().any(|(_, value)| {
+        let references = referenced(value);
+        keys.iter().any(|k| references.contains(k))
+    })
 }
 
 /// What `referenced` finds in a text that names this script: its file name or its uid.
