@@ -1084,7 +1084,7 @@ func f(node):
 
 ### shared-resource-mutation
 
-A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped.
+A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped, and so are a load with a cache mode and a resource that the function gives to `ResourceSaver.save`.
 
 ```gdscript
 # Bad

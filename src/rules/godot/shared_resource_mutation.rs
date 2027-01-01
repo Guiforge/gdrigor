@@ -26,11 +26,21 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !is_loaded_resource(value) {
             continue;
         }
-        // Writing to a script or scene that gets instantiated is not editing a resource.
-        let instantiated = descendants_of::<CallExpr>(&f).any(|c| {
-            is_call_to(&c, &["new", "instantiate"]) && receiver_code(&c).is_some_and(|r| r == name)
+        // Writing to a script or scene that gets instantiated is not editing a resource, and a
+        // tool that saves the resource means to change it for everyone.
+        let intended = descendants_of::<CallExpr>(&f).any(|c| {
+            let given = || {
+                c.arguments()
+                    .next()
+                    .is_some_and(|a| code(a.syntax()) == name)
+            };
+            match receiver_code(&c) {
+                Some(r) if r == name => is_call_to(&c, &["new", "instantiate"]),
+                Some(r) => r == "ResourceSaver" && is_call_to(&c, &["save"]) && given(),
+                None => false,
+            }
         });
-        if instantiated {
+        if intended {
             continue;
         }
         for a in descendants_of::<Assignment>(&f).filter(|a| start(a.syntax()) > start(v.syntax()))
@@ -83,7 +93,10 @@ fn is_loaded_resource(value: Expr) -> bool {
     }
     let path = match &e {
         Expr::Preload(p) => p.path().and_then(string_value),
-        Expr::Call(c) if is_load(c) => c.arguments().next().and_then(string_value),
+        // The third argument is a cache mode: `CACHE_MODE_IGNORE` gives a private copy.
+        Expr::Call(c) if is_load(c) && c.arguments().count() < 3 => {
+            c.arguments().next().and_then(string_value)
+        }
         _ => return false,
     };
     !path.is_some_and(|p| {
@@ -120,6 +133,8 @@ mod tests {
             "func f():\n\tvar S = load(p)\n\tvar n = S.new()\n\tS.count = 1\n",
             "func f():\n\tvar S = load(p)\n\tadd_child(S.instantiate())\n\tS.a = 1\n",
             "func f():\n\tvar s = load(p)\n\tprint(s.a)\n\tother.a = s\n",
+            "func f():\n\tvar s = ResourceLoader.load(p, \"\", ResourceLoader.CACHE_MODE_IGNORE)\n\ts.a = 1\n",
+            "func f():\n\tvar s = load(p)\n\ts.a = 1\n\tResourceSaver.save(s, p)\n",
             "func f():\n\tvar s = load(p)\nfunc g(s):\n\ts.a = 1\n",
             "func f():\n\tvar s = cfg.load(p)\n\ts.a = 1\n",
         ] {
