@@ -9,7 +9,7 @@ use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
     name: "private-access",
-    skip_tests: false,
+    skip_tests: true,
     check,
 };
 
@@ -130,7 +130,7 @@ fn declaration(name: &str, from: &SyntaxNode) -> Option<Option<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     #[test]
     fn reports() {
@@ -139,6 +139,12 @@ mod tests {
         // The closest declaration wins over a class member of the same name.
         let source = "class_name Me\n\nvar a: Me\n\nfunc f(a: Other):\n\ta._x()\n";
         assert_eq!(findings(&RULE, source), [6]);
+    }
+
+    #[test]
+    fn stays_quiet_in_tests() {
+        let source = "func f(a):\n\ta._x()\n";
+        assert_eq!(project_findings(&RULE, &[("test_a.gd", source)]), []);
     }
 
     #[test]

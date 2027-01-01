@@ -13,7 +13,7 @@ use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
     name: "dictionary-as-object",
-    skip_tests: false,
+    skip_tests: true,
     check,
 };
 
@@ -213,6 +213,12 @@ mod tests {
     fn reports_a_list_of_objects_once() {
         let source = "var l := [\n\t{\"a\": 1, \"b\": 2},\n\t{\"a\": 3, \"b\": 4},\n]\nvar t := {\n\t\"u\": {\"a\": 1, \"b\": 2},\n\t\"v\": {\"a\": 3, \"b\": 4},\n}\n";
         assert_eq!(findings(&RULE, source), [2, 6]);
+    }
+
+    #[test]
+    fn stays_quiet_in_tests() {
+        let source = "var a := {\"x\": 1, \"y\": 2}\n";
+        assert_eq!(project_findings(&RULE, &[("test_a.gd", source)]), []);
     }
 
     #[test]

@@ -344,7 +344,7 @@ func f(a):
 
 ### private-access
 
-A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()` or `other as City`.
+*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()` or `other as City`.
 
 ```gdscript
 # Bad
@@ -1410,7 +1410,7 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable: the engine chose that format. In a list of similar objects, only the first one is reported.
+*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable: the engine chose that format. In a list of similar objects, only the first one is reported.
 
 ```gdscript
 # Bad
