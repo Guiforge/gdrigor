@@ -48,25 +48,7 @@ fn gives_value(text: Expr) -> bool {
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let is_config_file = |t: Option<Type>| t.is_some_and(|t| t.text().trim() == "ConfigFile");
-    let variables = cx.nodes::<Var>(SyntaxKind::VAR).filter_map(|v| {
-        let typed = is_config_file(v.declared_type())
-            || v.initializer()
-                .is_some_and(|i| code(i.syntax()) == "ConfigFile . new ( )");
-        v.name().filter(|_| typed)
-    });
-    let parameters = cx
-        .nodes::<Param>(SyntaxKind::PARAM)
-        .filter_map(|p| p.name().filter(|_| is_config_file(p.declared_type())));
-    // The iterators are lazy: a file that never says `ConfigFile` is not walked.
-    let config_files: Vec<String> = if cx.writes("ConfigFile") {
-        variables
-            .chain(parameters)
-            .map(|t| t.text().to_string())
-            .collect()
-    } else {
-        Vec::new()
-    };
+    let config_files = config_files(cx);
     for call in cx.calls(&[
         "str_to_var",
         "bytes_to_var_with_objects",
@@ -107,6 +89,27 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// The names of the variables and parameters that hold a `ConfigFile`.
+fn config_files(cx: &Context) -> Vec<String> {
+    if !cx.writes("ConfigFile") {
+        return Vec::new();
+    }
+    let is_config_file = |t: Option<Type>| t.is_some_and(|t| t.text().trim() == "ConfigFile");
+    let variables = cx.nodes::<Var>(SyntaxKind::VAR).filter(|v| {
+        is_config_file(v.declared_type())
+            || v.initializer()
+                .is_some_and(|i| code(i.syntax()) == "ConfigFile . new ( )")
+    });
+    let parameters = cx
+        .nodes::<Param>(SyntaxKind::PARAM)
+        .filter(|p| is_config_file(p.declared_type()));
+    variables
+        .filter_map(|v| v.name())
+        .chain(parameters.filter_map(|p| p.name()))
+        .map(|name| name.text().to_string())
+        .collect()
 }
 
 #[cfg(test)]

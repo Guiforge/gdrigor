@@ -222,6 +222,11 @@ fn is_mesh_array(cx: &Context, holder: &SyntaxNode) -> bool {
         })
 }
 
+/// The value given to a variable, a constant or a parameter, parentheses aside.
+fn value_of(holder: &SyntaxNode) -> Option<Expr> {
+    holder.children().find_map(Expr::cast).map(strip_parens)
+}
+
 /// The code tests the type of this `Variant`, whether it is null, or whether it is still alive:
 /// its type really varies, or it is a node that may be freed, and a `Node` type would crash.
 fn is_narrowed(holder: &SyntaxNode) -> bool {
@@ -264,7 +269,7 @@ fn is_fair_variant(cx: &Context, holder: &SyntaxNode) -> bool {
                 || returns::returned_type(cx, &f).is_none()
         }),
         SyntaxKind::VAR => {
-            let value = holder.children().find_map(Expr::cast);
+            let value = value_of(holder);
             // A value or nothing: `GDScript` has no other way to write an `int` that may be missing.
             is_narrowed(holder) || value.is_some_and(|v| is_null(v.clone()) || gives_variant(cx, v))
         }
@@ -302,55 +307,57 @@ fn is_callback_parameter(holder: &SyntaxNode) -> bool {
 
 /// The type is accounted for: imposed by the engine, or reported by a more precise rule.
 fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool {
-    let is_array = type_name(t) == "Array";
     let may_be_data = matches!(fault, Fault::Dictionary | Fault::VariantValue);
-    if may_be_data && is_loaded_data(cx, holder) {
+    if may_be_data && is_loaded_data(cx, holder)
+        || fault == Fault::Variant && is_fair_variant(cx, holder)
+    {
         return true;
     }
-    if fault == Fault::Variant && is_fair_variant(cx, holder) {
-        return true;
-    }
+    let is_array = type_name(t) == "Array";
     match holder.kind() {
-        SyntaxKind::PARAM => {
-            let param = Param::cast(holder.clone());
-            enclosing_loose_virtual(holder).is_some_and(|f| {
-                holder.parent().and_then(|l| l.parent()).as_ref() == Some(f.syntax())
-            }) || param.is_some_and(|p| {
-                // Godot refuses a typed `...rest: Array`.
-                p.is_rest() || !is_array && keys_read(cx, &p).is_some()
-            }) || fault != Fault::Variant && is_callback_parameter(holder)
-        }
-        SyntaxKind::RETURN_TYPE => holder.parent().is_some_and(|f| {
-            Func::cast(f.clone()).is_some_and(|f| is_loose_virtual(&f))
-                || returns_any(&f, |e| is_from_engine(cx, e))
-                || returns_any(&f, |e| match e {
-                    Expr::Dict(d) => !is_array && (is_object(cx, &d) || writes_own_fields(cx, &d)),
-                    Expr::Array(a) => is_array && returns::is_tuple(cx, &a),
-                    _ => false,
-                })
-                // `"duels": duels.map(func(d: Duel) -> Dictionary: return d.to_data())`
-                || may_be_data
-                    && f.ancestors()
-                        .filter_map(DictExpr::cast)
-                        .any(|d| writes_own_fields(cx, &d))
+        SyntaxKind::PARAM => Param::cast(holder.clone()).is_some_and(|p| {
+            let function = holder.parent().and_then(|list| list.parent());
+            // Godot refuses a typed `...rest: Array`.
+            p.is_rest()
+                || function
+                    .and_then(Func::cast)
+                    .is_some_and(|f| is_loose_virtual(&f))
+                || !is_array && keys_read(cx, &p).is_some()
+                || is_callback_parameter(holder)
         }),
+        SyntaxKind::RETURN_TYPE => holder
+            .parent()
+            .is_some_and(|f| is_covered_return(cx, &f, is_array, may_be_data)),
         _ => {
             // The list a virtual method builds before returning it.
-            if fault == Fault::NestedContainer
+            let is_for_engine = fault == Fault::NestedContainer
                 && enclosing_loose_virtual(holder)
                     .and_then(|f| f.return_type())
-                    .is_some_and(|r| r.text().trim() == t.text().trim())
-            {
-                return true;
-            }
-            let value = holder.children().find_map(Expr::cast);
-            !is_array
-                && matches!(value.clone().map(strip_parens), Some(Expr::Dict(d)) if is_object(cx, &d))
-                || value.is_some_and(|v| is_type_tested(&v) || is_from_engine(cx, v))
+                    .is_some_and(|r| r.text().trim() == t.text().trim());
+            is_for_engine
                 || is_array && is_mesh_array(cx, holder)
                 || is_exported(cx, holder)
+                || value_of(holder).is_some_and(|v| match v {
+                    Expr::Dict(d) => !is_array && is_object(cx, &d),
+                    v => is_type_tested(&v) || is_from_engine(cx, v),
+                })
         }
     }
+}
+
+/// See `is_covered`, for what the function or lambda `f` returns.
+fn is_covered_return(cx: &Context, f: &SyntaxNode, is_array: bool, may_be_data: bool) -> bool {
+    Func::cast(f.clone()).is_some_and(|f| is_loose_virtual(&f))
+        || returns_any(f, |e| match e {
+            Expr::Dict(d) => !is_array && (is_object(cx, &d) || writes_own_fields(cx, &d)),
+            Expr::Array(a) => is_array && returns::is_tuple(cx, &a),
+            e => is_from_engine(cx, e),
+        })
+        // `"duels": duels.map(func(d: Duel) -> Dictionary: return d.to_data())`
+        || may_be_data
+            && f.ancestors()
+                .filter_map(DictExpr::cast)
+                .any(|d| writes_own_fields(cx, &d))
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
@@ -375,15 +382,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
         } else {
             // The expression of a `for` is the list, not the value of the variable.
             let value = (holder.kind() != SyntaxKind::FOR_STMT)
-                .then(|| holder.children().find_map(Expr::cast))
+                .then(|| value_of(&holder))
                 .flatten();
             // Anything but a literal may be untyped, and assigning it would crash.
-            let may_be_untyped = value.clone().is_some_and(|v| {
-                !matches!(
-                    strip_parens(v),
-                    Expr::Array(_) | Expr::Dict(_) | Expr::Literal(_)
-                )
-            });
+            let may_be_untyped = value
+                .as_ref()
+                .is_some_and(|v| !matches!(v, Expr::Array(_) | Expr::Dict(_) | Expr::Literal(_)));
             let inferred = inferred_type(cx, value);
             let mut message = advice(wanted, &t, inferred.as_deref());
             if may_be_untyped && matches!(wanted, Fault::Array | Fault::Dictionary) {
