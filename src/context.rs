@@ -72,6 +72,11 @@ impl<'a> Context<'a> {
         self.index.names.contains_key(name)
     }
 
+    /// Where the name is written in the code of this file.
+    pub fn written_offsets(&self, name: &str) -> &[usize] {
+        self.index.names.get(name).map_or(&[], Vec::as_slice)
+    }
+
     /// The calls `name(...)` and `x.name(...)` to one of these names, in source order. Almost free
     /// when the file writes none of them: prefer it to `nodes(SyntaxKind::CALL)`.
     pub fn calls(&self, names: &[&str]) -> impl Iterator<Item = CallExpr> {

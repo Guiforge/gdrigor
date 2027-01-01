@@ -18,7 +18,7 @@ pub const RULE: Rule = Rule {
 
 /// The built-in types of Godot, all but `Variant`: a variable of one never holds null, unlike one of
 /// an object. Godot gives it a default value, and refuses null later.
-const VALUES: &[&str] = &[
+pub(in crate::rules) const VALUES: &[&str] = &[
     "bool",
     "int",
     "float",

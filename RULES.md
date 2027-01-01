@@ -45,6 +45,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [standalone-expression](#standalone-expression) | a line that does nothing |
 | [unnecessary-pass](#unnecessary-pass) | a `pass` next to other code |
 | [unused-argument](#unused-argument) | a parameter that is never read |
+| [unused-variable](#unused-variable) | a local variable that nothing reads |
 
 **Common mistakes**
 
@@ -414,6 +415,24 @@ func f(_a):
 ```
 
 ## Common mistakes
+
+### unused-variable
+
+A local variable that nothing reads. Either what it holds was meant to be used, or the line is left over. Writing to it (`x = 1`, `x += 1`) is not reading it, like Godot's `UNUSED_VARIABLE` warning, which only shows in the editor. Changing what it holds, as in `x.append(1)`, counts as reading. Name it `_x` to say it is on purpose. When its value comes from a call, keep the call.
+
+```gdscript
+# Bad
+func f(units):
+	var total := 0
+	for unit in units:
+		total += 1
+# Good
+func f(units):
+	var total := 0
+	for unit in units:
+		total += 1
+	return total
+```
 
 ### size-zero
 

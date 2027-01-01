@@ -20,7 +20,7 @@ mod modified_while_iterating;
 mod nan_comparison;
 pub(super) mod needless_bool;
 mod non_strict_sort_comparator;
-mod null_check_on_value;
+pub(super) mod null_check_on_value;
 mod or_literal;
 mod range_zero_start;
 pub mod repeated_string;
