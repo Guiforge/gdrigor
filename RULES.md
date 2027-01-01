@@ -655,7 +655,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class.
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
 
 ```gdscript
 # Bad

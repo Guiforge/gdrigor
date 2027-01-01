@@ -4,6 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func};
 
 use crate::context::{Context, func_offset};
+use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -16,6 +17,11 @@ const MAXIMUM: usize = 6;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
+        // The engine imposes the signature of a virtual method.
+        let name = function.name();
+        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text())) {
+            continue;
+        }
         let count = function.params().map_or(0, |p| p.params().count());
         if count > MAXIMUM {
             findings.push(Finding {
@@ -48,5 +54,9 @@ mod tests {
     #[test]
     fn stays_quiet() {
         assert_eq!(findings(&RULE, &source(6)), []);
+        for name in ["_log_error", "_parse_property"] {
+            let imposed = source(8).replace("func f", &format!("func {name}"));
+            assert_eq!(findings(&RULE, &imposed), [], "{name}");
+        }
     }
 }
