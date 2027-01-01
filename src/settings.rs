@@ -13,7 +13,7 @@ pub struct Settings {
     pub enable: Vec<String>,
     /// Folders read but not judged: what they declare counts, their mistakes do not.
     pub exclude: Vec<String>,
-    /// File names of tests and tools, with `*`.
+    /// File names of tests and tools, with `*`. With a `/`, whole paths from the project folder.
     pub tests: Vec<String>,
     /// The function that checks something in a test: `check(condition, name)`.
     pub check_function: Option<String>,
@@ -38,7 +38,7 @@ impl Default for Settings {
             disable: Vec::new(),
             enable: Vec::new(),
             exclude: list(&["addons"]),
-            tests: list(&["test_*", "*_test.gd"]),
+            tests: list(&["test_*", "*_test.gd", "test/*", "tests/*"]),
             check_function: None,
             names: Vec::new(),
             palette: None,
@@ -120,7 +120,10 @@ impl Settings {
     /// A test or a tool: a file the player never runs.
     pub fn is_test(&self, path: &str) -> bool {
         let name = path.rsplit('/').next().unwrap_or(path);
-        self.tests.iter().any(|pattern| matches(pattern, name))
+        self.tests.iter().any(|pattern| {
+            let text = if pattern.contains('/') { path } else { name };
+            matches(pattern, text)
+        })
     }
 
     pub fn excluded(&self, path: &str) -> bool {
@@ -322,10 +325,10 @@ mod tests {
     #[test]
     fn patterns_and_folders() {
         let settings = Settings::default();
-        for name in ["test_a.gd", "x/a_test.gd"] {
+        for name in ["test_a.gd", "x/a_test.gd", "test/a.gd", "tests/unit/a.gd"] {
             assert!(settings.is_test(name), "{name}");
         }
-        for name in ["test/a.gd", "contest_a.gd", "a_tests.gd"] {
+        for name in ["contest/a.gd", "x/test/a.gd", "contest_a.gd", "a_tests.gd"] {
             assert!(!settings.is_test(name), "{name}");
         }
         assert!(matches("*captur*", "my_captures.gd") && !matches("a*b", "ab_c"));

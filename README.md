@@ -65,7 +65,7 @@ Settings are optional. They go in `gdrigor.toml`, next to `project.godot`. The m
 disable = ["repeated-string"]
 enable = ["global-random"]        # off by default
 exclude = ["addons"]              # read, but never judged
-tests = ["test_*", "*_test.gd"]   # some rules skip these files
+tests = ["test_*", "test/*"]      # some rules skip these files
 
 [banned-words]                    # words the player must not see, and what to write instead
 bug = "problem"

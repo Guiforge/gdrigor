@@ -7,7 +7,7 @@ Each rule has a bad example, which is reported, and a good one, which is not.
 Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter for every rule:
 
 - `disable = ["size-zero"]` turns rules off.
-- `tests` lists the file names that are tests, `["test_*", "*_test.gd"]` by default. Rules marked *Not in tests.* skip these files.
+- `tests` lists the files that are tests, `["test_*", "*_test.gd", "test/*", "tests/*"]` by default. A pattern is compared to the file name, or to the whole path from the project folder if it contains a `/`. Rules marked *Not in tests.* skip these files.
 - `exclude` lists the folders that are read but never judged, `["addons"]` by default.
 
 *Off by default.* marks a rule that runs only when it is listed in `enable`. *Needs `key`.* marks a rule that stays silent until that key is set.
