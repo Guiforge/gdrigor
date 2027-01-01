@@ -1,4 +1,5 @@
-//! `gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]`: always the whole
+//! `gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]
+//! [--format text|github|json]`: always the whole
 //! project. `--explain RULE` only prints what a rule is about.
 
 use std::ffi::{OsStr, OsString};
@@ -19,6 +20,7 @@ mod context;
 mod explain;
 mod fix;
 mod index;
+mod output;
 mod project;
 mod rules;
 mod settings;
@@ -28,11 +30,12 @@ mod testing;
 
 use context::Context;
 use index::Index;
+use output::Format;
 use project::{Project, Script};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] | --explain RULE | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
 
 struct Report {
     files: usize,
@@ -82,6 +85,7 @@ struct Cli {
     active: Vec<&'static Rule>,
     add_ignores: bool,
     fix: bool,
+    format: Format,
 }
 
 fn main() -> ExitCode {
@@ -118,25 +122,30 @@ fn main() -> ExitCode {
         refusals = add_ignores::add_ignores(&cli.folder, &mut sources, &cli.active, &mut report);
     }
 
-    // A closed output (`| head`) is not a failure.
-    let mut stdout = std::io::stdout().lock();
-    for d in &report.diagnostics {
+    let path = |d: &Diagnostic| {
         // From the current folder, so that editors and CI can open it.
         let path = if cli.folder == Path::new(".") {
             PathBuf::from(&d.file)
         } else {
             cli.folder.join(&d.file)
         };
-        let _ = writeln!(
-            stdout,
-            "{}:{}:{}: {}: {}",
-            path.display(),
-            d.line,
-            d.column,
-            d.rule,
-            d.message
-        );
-    }
+        let path = path.display().to_string();
+        match cli.format {
+            Format::Text => path,
+            // GitHub only finds a file by its path from the root, with `/`.
+            Format::Github | Format::Json => {
+                let path = if cfg!(windows) {
+                    path.replace('\\', "/")
+                } else {
+                    path
+                };
+                path.strip_prefix("./").unwrap_or(&path).to_string()
+            }
+        }
+    };
+    // A closed output (`| head`) is not a failure.
+    let text = output::write(cli.format, &report.diagnostics, path);
+    let _ = std::io::stdout().lock().write_all(text.as_bytes());
     let mut stderr = std::io::stderr().lock();
     if report.files == 0 {
         let _ = writeln!(stderr, "no `.gd` file in {}", cli.folder.display());
@@ -182,10 +191,16 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut disabled = Vec::new();
     let mut add_ignores = None;
     let mut fix = false;
+    let mut format = Format::default();
     while let Some(arg) = args.next() {
         if arg == "--disable" {
             let list = args.next().ok_or("`--disable` needs rule names")?;
             disabled.extend(rule_names(&list)?);
+        } else if arg == "--format" {
+            let name = args.next().and_then(|name| name.into_string().ok());
+            format = name
+                .and_then(|name| Format::parse(&name))
+                .ok_or("`--format` takes `text`, `github` or `json`")?;
         } else if arg == "--fix" {
             fix = true;
         } else if arg == "--add-ignores" {
@@ -240,6 +255,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         active,
         add_ignores: add_ignores.is_some(),
         fix,
+        format,
     })
 }
 
@@ -583,12 +599,16 @@ mod tests {
             &[root, "--add-ignores", two, "--disable", "in-keys"],
             &[root, "other"],
             &[root, "--fix", "--add-ignores"],
+            &[root, "--format"],
+            &[root, "--format", "xml"],
         ] {
             assert!(parse_arguments(args).is_err(), "{args:?}");
         }
         let cli = parse_arguments(&[root, "--disable", "size-zero"]).unwrap();
         assert!(cli.active.iter().all(|r| r.name != "size-zero") && !cli.add_ignores);
         assert!(parse_arguments(&[root, "--fix"]).unwrap().fix);
+        let cli = parse_arguments(&["--format", "json", root]).unwrap();
+        assert!(matches!(cli.format, Format::Json));
         let default = rules::names().count() - rules::OPT_IN.len();
         for (args, count) in [
             (&[root, "--add-ignores"][..], default),
