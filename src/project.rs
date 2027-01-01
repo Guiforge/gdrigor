@@ -85,7 +85,7 @@ pub struct Script {
     pub extends: Option<String>,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
-    /// The strings it compares or looks up, without duplicates. Moved into `Project`.
+    /// The strings it compares or looks up, without duplicates. Moved into `Project`, except those of the tests.
     strings: Vec<String>,
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,

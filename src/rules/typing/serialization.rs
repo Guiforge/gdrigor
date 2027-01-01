@@ -43,7 +43,10 @@ pub fn is_saved(cx: &Context, d: &DictExpr) -> bool {
             SAVERS.contains(&name) || name.starts_with("save_")
         })
     };
-    let is_text = |value: Expr| matches!(strip_parens(value), Expr::Call(call) if is_call_to(&call, &["var_to_str"]));
+    let is_text = |value: Expr| match strip_parens(value) {
+        Expr::Call(call) => is_call_to(&call, &["var_to_str"]),
+        _ => false,
+    };
     let parent = || overridden(cx, d.syntax())?.declared_type.as_deref();
     enclosing_named_function(d.syntax()).is_some_and(|f| is_saver(&f))
         || d.entries().filter_map(|e| e.value()).any(is_text)

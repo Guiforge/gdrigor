@@ -247,8 +247,8 @@ impl Sources {
         sources
     }
 
-    /// Skips what Godot skips: hidden files and folders, `.gdignore`, other projects. Does not follow links to
-    /// folders.
+    /// Skips what Godot skips: hidden files and folders, `.gdignore`, other projects. Does not
+    /// follow links to folders.
     fn walk(&mut self, root: &Path, folder: &Path) {
         let entries = fs::read_dir(folder).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
         let entries = match entries {

@@ -194,8 +194,8 @@ fn is_from_engine(cx: &Context, value: Expr) -> bool {
     }
 }
 
-/// Under `if data is Dictionary:`, the value was a `Variant`, such as parsed JSON: nothing says what
-/// it contains.
+/// Under `if data is Dictionary:`, the value was a `Variant`, such as parsed JSON: nothing says
+/// what it contains.
 fn is_type_tested(value: &Expr) -> bool {
     enclosing_function(value.syntax())
         .iter()
@@ -295,8 +295,8 @@ fn gives_variant(cx: &Context, value: Expr) -> bool {
     })
 }
 
-/// `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: the type of `list` decides, and a more
-/// precise one here fails at run time.
+/// `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: the type of `list` decides, and a
+/// more precise one here fails at run time.
 fn is_callback_parameter(holder: &SyntaxNode) -> bool {
     let lambda = holder.parent().and_then(|list| list.parent());
     lambda.is_some_and(|l| {

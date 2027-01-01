@@ -19,7 +19,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if needless_bool::if_fix(cx, &if_stmt).is_some() {
             continue;
         }
-        // Three returning branches or more read like a `match`: in line, they are easier to compare.
+        // Three returning branches or more read like a `match`: aligned, they are easier to compare.
         let bodies = std::iter::once(if_stmt.body())
             .chain(if_stmt.elif_clauses().map(|e| e.body()))
             .chain(if_stmt.else_clause().map(|e| e.body()));
