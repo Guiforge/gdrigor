@@ -11,6 +11,11 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    // Test material: there to be used by tests only.
+    let mut folders = cx.file.split('/').rev().skip(1);
+    if folders.any(|f| ["mock", "mocks", "fixtures"].contains(&f)) {
+        return;
+    }
     for (d, mentions) in unused_by_game(cx, |_| true) {
         // A script loaded by its path is used, even if nobody writes its `class_name`. Asked last:
         // it may read every other file of the project.
@@ -83,6 +88,20 @@ mod tests {
         for (path, text) in [("b.gd", "var x := \"f\"\n"), ("b.tscn", "method=\"f\"\n")] {
             let files = [("a.gd", game), ("test_a.gd", test), (path, text)];
             assert_eq!(project_findings(&RULE, &files), []);
+        }
+    }
+    #[test]
+    fn stays_quiet_in_test_material() {
+        let test = "func h():\n\tm.f()\n";
+        let lines = |path: &str| {
+            let files = [(path, "func f():\n\tpass\n"), ("test_a.gd", test)];
+            project_findings(&RULE, &files).len()
+        };
+        for path in ["mock/a.gd", "x/mocks/a.gd", "x/fixtures/a.gd"] {
+            assert_eq!(lines(path), 0, "{path}");
+        }
+        for path in ["mockery/a.gd", "x/mock.gd"] {
+            assert_eq!(lines(path), 1, "{path}");
         }
     }
 }

@@ -29,9 +29,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             || method == "has_method"
                 && (receiver(&call).is_some_and(|r| is_singleton(&r))
                     // A plugin may bring this method: there is no type to test.
-                    || !cx.project.declares_function(&name)
-                    // Several unrelated scripts have it: no type covers them all.
-                    || owners(cx, &name) > 1)
+                    // No script of the game has it, or several unrelated ones: no type to test.
+                    || owners(cx, &name) != 1)
+            // `if x.has_method("hook"): x.call("hook")`, for a method nobody in the game has.
+            || owners(cx, &name) == 0 && is_guarded(cx, &name)
             || receiver_code(&call).is_some_and(|r| !matches!(r.as_str(), "self" | "super"))
                 && unknown_methods_are_errors(cx)
         {
@@ -39,6 +40,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         report(findings, call.syntax(), message(&call, &method, &name));
     }
+}
+
+/// The file asks `has_method` for this name.
+fn is_guarded(cx: &Context, name: &str) -> bool {
+    cx.calls(&["has_method"])
+        .any(|c| c.arguments().next().and_then(string_value).as_deref() == Some(name))
 }
 
 /// Godot then refuses `x.method()` when the type of `x` does not have it: the name has to be text.
@@ -250,5 +257,20 @@ mod tests {
             ("b.gd", "var callback: Callable\n"),
         ];
         assert_eq!(project_findings(&RULE, &files), []);
+    }
+    #[test]
+    fn stays_quiet_on_an_optional_hook() {
+        let lines = |source: &str, other: &str| {
+            let files = [("a.gd", source), ("test_mock.gd", other)];
+            project_findings(&RULE, &files).len()
+        };
+        let guarded = "func f(x):\n\tif x.has_method(\"hook\"):\n\t\tx.call(\"hook\")\n";
+        // No script of the game has it: a test double is not a type to test with `is`.
+        assert_eq!(lines(guarded, "func hook():\n\tpass\n"), 0);
+        assert_eq!(lines(guarded, ""), 0);
+        // Without the guard, or with a script of the game that has it.
+        assert_eq!(lines("func f(x):\n\tx.call(\"hook\")\n", ""), 1);
+        let source = format!("{guarded}func hook():\n\tpass\n");
+        assert_eq!(lines(&source, ""), 2);
     }
 }
