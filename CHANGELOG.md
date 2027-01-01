@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+Rules about data that comes from elsewhere, and a few silent mistakes.
+
+- `objects-from-file` also reports `JSON.to_native(x, true)` and `allow_object_decoding = true`.
+
 ## 0.5.0
 
 No new rule.

@@ -1,7 +1,7 @@
 //! Reading an object from a file someone else wrote can run their script.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
+use gdsyntax::ast::{Assignment, AstNode, Expr, Param, Type, Var};
 
 use crate::context::{
     Context, bool_value, called_name, code, constant_string, receiver_code, string_value,
@@ -61,6 +61,7 @@ fn is_of_the_project(cx: &Context, text: &Expr) -> bool {
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    object_decoding(cx, findings);
     let config_files = config_files(cx);
     for call in cx.calls(&[
         "str_to_var",
@@ -70,6 +71,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         "parse",
         "load_encrypted",
         "load_encrypted_pass",
+        "to_native",
     ]) {
         let (Some(name), Some(argument)) = (called_name(&call), call.arguments().next()) else {
             continue;
@@ -80,6 +82,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 bare && !is_of_the_project(cx, &argument) && !gives_value(argument)
             }
             "get_var" => !bare && bool_value(argument) == Some(true),
+            "to_native" => {
+                let allows = call.arguments().nth(1).and_then(bool_value) == Some(true);
+                allows
+                    && receiver_code(&call).is_some_and(|r| r == "JSON")
+                    && !is_of_the_project(cx, &argument)
+            }
             "load" | "parse" | "load_encrypted" | "load_encrypted_pass" => {
                 receiver_code(&call).is_some_and(|r| config_files.contains(&r))
                     // `user://settings.cfg`: the game itself wrote it.
@@ -96,6 +104,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             } else {
                 ""
             };
+            if name == "to_native" {
+                report(
+                    findings,
+                    call.syntax(),
+                    "`to_native(x, true)` can create an object and run its script: leave \
+                     `allow_objects` off",
+                );
+                continue;
+            }
             report(
                 findings,
                 call.syntax(),
@@ -103,6 +120,32 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     "`{name}` can create an object and run its script{condition}: read JSON or \
                      use `bytes_to_var`, or reject `Object` and `Resource` first"
                 ),
+            );
+        }
+    }
+}
+
+/// `multiplayer.allow_object_decoding = true`: every peer may then send a script.
+fn object_decoding(cx: &Context, findings: &mut Vec<Finding>) {
+    let name = "allow_object_decoding";
+    if !cx.writes(name) || cx.project.declarations_of(name).next().is_some() {
+        return;
+    }
+    for a in cx.nodes::<Assignment>(SyntaxKind::ASSIGNMENT) {
+        let (Some(target), Some(value)) = (a.target(), a.value()) else {
+            continue;
+        };
+        let member = match &target {
+            Expr::Attribute(x) => x.name(),
+            Expr::Name(n) => n.name(),
+            _ => None,
+        };
+        if member.is_some_and(|m| m.text() == name) && bool_value(value) == Some(true) {
+            report(
+                findings,
+                a.syntax(),
+                "`allow_object_decoding` lets a peer send an object that runs its script: leave \
+                 it off",
             );
         }
     }
@@ -204,6 +247,8 @@ func f():
 "#,
                 2,
             ),
+            ("func f(d):\n\tvar a = JSON.to_native(d, true)\n", 2),
+            ("func f():\n\tmultiplayer.allow_object_decoding = true\n", 2),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
         }
@@ -242,6 +287,9 @@ func f():
 	c.load(PATH)
 	c.load_encrypted_pass(PATH, key)
 "#,
+            "const DATA = {}\nfunc f(d):\n\tvar a = JSON.to_native(d)\n\tvar b = JSON.to_native(d, false)\n\
+             \tvar c = JSON.to_native(DATA, true)\n\tvar e = codec.to_native(d, true)\n",
+            "func f(on):\n\tmultiplayer.allow_object_decoding = false\n\tm.allow_object_decoding = on\n",
             r#"func f():
 	var a = scene.load(path)
 	json.parse(t)

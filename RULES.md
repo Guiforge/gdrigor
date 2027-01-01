@@ -892,7 +892,7 @@ extends Node
 
 ### objects-from-file
 
-*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts, `.cfg` files at a fixed path in `res://` or `user://`, a text that starts as a value, like `"Color" + text`, and a constant or exported variable of the script are safe.
+*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)`, `JSON.to_native(x, true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts, `.cfg` files at a fixed path in `res://` or `user://`, a text that starts as a value, like `"Color" + text`, and a constant or exported variable of the script are safe. `allow_object_decoding = true` is reported too: it lets a network peer send such an object.
 
 ```gdscript
 # Bad
