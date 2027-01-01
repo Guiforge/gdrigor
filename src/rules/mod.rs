@@ -135,7 +135,6 @@ pub const STRICT: &[&str] = &[
     "untyped-dictionary",
     "untyped-nested-container",
     "tuple-return",
-    "dictionary-as-object",
     "int-constants-as-enum",
     "incomplete-enum-match",
     // Size.
@@ -177,6 +176,8 @@ pub const STRICT: &[&str] = &[
 /// Rules that depend on the game, or are wrong too often: off unless `enable` names them, even with
 /// `strict = true`.
 pub const OPT_IN: &[&str] = &[
+    // Of ten wrong alerts read on real projects, eight were its own.
+    "dictionary-as-object",
     // Of six alerts read on real projects, none was useful.
     "dictionary-return",
     // Whether two calls overlap depends on time, which the code does not show.

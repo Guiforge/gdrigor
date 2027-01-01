@@ -140,6 +140,10 @@ fn holders(function: &SyntaxNode, name: &str) -> Vec<String> {
                 SyntaxKind::ASSIGNMENT => Assignment::cast(n)
                     .filter(|a| is_in(&held, a.value()))
                     .and_then(|a| first_name(a.target())),
+                // `var copy := name`.
+                SyntaxKind::VAR => Var::cast(n)
+                    .filter(|v| is_in(&held, v.initializer()))
+                    .and_then(|v| v.name()),
                 _ => None,
             };
             if let Some(into) = into
@@ -650,5 +654,13 @@ func f(v, bare: Dictionary) -> void:
         );
         let found = project_findings(&RULE, &[machine, keeps, attack]);
         assert_eq!(found, [("attack.gd".to_string(), 3)]);
+    }
+
+    #[test]
+    fn stays_quiet_on_a_variable_on_the_way_to_json() {
+        let source = "func f():\n\tvar d := {\"a\": 1, \"b\": \"x\"}\n\tvar w := d\n\treturn JSON.stringify(w)\n";
+        assert_eq!(findings(&RULE, source), []);
+        let other = "func f():\n\tvar d := {\"a\": 1, \"b\": \"x\"}\n\tvar w := d.a\n\treturn JSON.stringify(w)\n";
+        assert_eq!(findings(&RULE, other), [2]);
     }
 }
