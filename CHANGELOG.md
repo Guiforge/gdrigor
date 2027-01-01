@@ -3,6 +3,7 @@
 ## Unreleased
 
 - `string-signal-connect`, `ignored-result` and `dictionary-as-object` read the type of a name from the declaration in scope, not from the first namesake of the file.
+- `extends "base.gd"`, a relative path, is followed to find the function a method overrides: fewer false alarms of `too-many-arguments`, `call-by-literal-name`, `parameter-read-by-keys` and the rules of serialization.
 
 ## 0.10.0
 

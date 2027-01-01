@@ -13,6 +13,7 @@ use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 use crate::context::{code, enclosing_function, nodes, string_content, string_value};
 use crate::index::{Index, words};
 use crate::rules::conventions::{invalid_uid, missing_res_path};
+use crate::rules::engine;
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::godot::missing_node_path::{self, NodeEdits};
@@ -789,25 +790,11 @@ impl Project {
 
     /// The function of this name in the closest script of the project that this one extends.
     pub fn overridden(&self, path: &str, function: &str) -> Option<&Declaration> {
-        let mut script = self.script(path)?;
-        // Two scripts that extend each other do not load, but must not hang.
-        for _ in 0..self.scripts.len() {
-            let parent = script.extends.as_deref()?;
-            script = if let Some(path) = parent.strip_prefix("res://") {
-                self.script(path)?
-            } else {
-                let mut classes = self.declarations_of(parent);
-                let is_class = |d: &Declaration| d.kind == Kind::Class && d.parent.is_none();
-                classes.find(|(_, d)| is_class(d))?.0
-            };
+        let (chain, _) = engine::lineage(self, self.script(path)?);
+        chain.iter().skip(1).find_map(|script| {
             let mut functions = script.declarations.iter();
-            let found = functions
-                .find(|d| d.kind == Kind::Function && d.parent.is_none() && d.name == function);
-            if found.is_some() {
-                return found;
-            }
-        }
-        None
+            functions.find(|d| d.kind == Kind::Function && d.parent.is_none() && d.name == function)
+        })
     }
 
     /// The type that every function of this name returns, `None` when they differ.

@@ -93,5 +93,9 @@ mod tests {
         let files = [("a.gd", source(7)), ("b.gd", child)];
         let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
         assert_eq!(project_findings(&RULE, &files), [("a.gd".to_string(), 1)]);
+        let child = format!("extends \"a.gd\"\n{}", source(7));
+        let files = [("x/a.gd", source(7)), ("x/b.gd", child)];
+        let files = files.each_ref().map(|(path, text)| (*path, text.as_str()));
+        assert_eq!(project_findings(&RULE, &files), [("x/a.gd".to_string(), 1)]);
     }
 }
