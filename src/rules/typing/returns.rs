@@ -9,7 +9,7 @@ use super::{
     text_keys,
 };
 use crate::context::{Context, called_name, enclosing_named_function, start};
-use crate::rules::unused::VIRTUAL_METHODS;
+use crate::rules::general::has_imposed_signature;
 use crate::rules::{Finding, Rule};
 
 pub const DICTIONARY_RETURN: Rule = Rule {
@@ -75,8 +75,7 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
     for (statement, a) in tuples {
         // The engine imposes the return type: `_get_configuration_warnings` gives a
         // `PackedStringArray`, and `Array[String]` does not compile.
-        let name = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
-        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text()))
+        if enclosing_named_function(statement.syntax()).is_some_and(|f| has_imposed_signature(&f))
             || enclosing_loose_virtual(statement.syntax()).is_some()
         {
             continue;

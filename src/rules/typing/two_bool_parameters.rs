@@ -5,7 +5,7 @@ use gdsyntax::ast::{AstNode, Func, Param};
 
 use super::type_name;
 use crate::context::{Context, bool_value, start};
-use crate::rules::unused::VIRTUAL_METHODS;
+use crate::rules::general::has_imposed_signature;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -25,9 +25,7 @@ fn is_bool(p: &Param) -> bool {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        let name = function.name();
-        // The engine imposes the signature of a virtual method.
-        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text())) {
+        if has_imposed_signature(&function) {
             continue;
         }
         let names: Vec<String> = function
@@ -59,10 +57,10 @@ mod tests {
 
     #[test]
     fn reports() {
-        assert_eq!(
-            findings(&RULE, "func f(a: bool, b := false):\n\tpass\n"),
-            [1]
-        );
+        for name in ["f", "_init"] {
+            let source = format!("func {name}(a: bool, b := false):\n\tpass\n");
+            assert_eq!(findings(&RULE, &source), [1], "{name}");
+        }
     }
 
     #[test]

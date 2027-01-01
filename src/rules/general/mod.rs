@@ -1,9 +1,10 @@
 //! General anti-patterns.
 
-use gdsyntax::ast::{AstNode, CallExpr};
+use gdsyntax::ast::{AstNode, CallExpr, Func};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
+use super::unused::VIRTUAL_METHODS;
 use crate::context::called_name;
 
 mod collapsible_else_if;
@@ -45,6 +46,13 @@ pub const RULES: &[Rule] = &[
     repeated_string::RULE,
     too_many_arguments::RULE,
 ];
+
+/// The engine imposes the signature of this method. `_init` chooses its own parameters.
+pub(super) fn has_imposed_signature(function: &Func) -> bool {
+    function
+        .name()
+        .is_some_and(|n| n.text() != "_init" && VIRTUAL_METHODS.lines().any(|v| v == n.text()))
+}
 
 /// With randomness, evaluating the same code twice can give two answers.
 fn draws_random(node: &SyntaxNode) -> bool {

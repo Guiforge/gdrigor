@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func};
 
+use super::has_imposed_signature;
 use crate::context::{Context, func_offset};
-use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -17,9 +17,7 @@ const MAXIMUM: usize = 6;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        // The engine imposes the signature of a virtual method.
-        let name = function.name();
-        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text())) {
+        if has_imposed_signature(&function) {
             continue;
         }
         let count = function.params().map_or(0, |p| p.params().count());
@@ -47,6 +45,8 @@ mod tests {
     #[test]
     fn reports() {
         assert_eq!(findings(&RULE, &source(7)), [1]);
+        let constructor = source(7).replace("func f", "func _init");
+        assert_eq!(findings(&RULE, &constructor), [1]);
         let annotated = format!("@warning_ignore(\"x\")\n{}", source(7));
         assert_eq!(findings(&RULE, &annotated), [2]);
     }
