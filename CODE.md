@@ -74,8 +74,12 @@ cargo test --locked
 
 CI runs the same on Linux, Windows and macOS.
 
+Commit titles are short and imperative: `Fix false alarm of size-zero on custom classes`. A change users can see gets a line in `CHANGELOG.md`, written for them.
+
 After touching a fix, `cargo test godot_prints -- --ignored` runs `src/fix_godot.gd` in the `godot` of the PATH, before and after `--fix`, and compares what it prints.
 
 `cargo test` damages a few hundred small projects. For a long pass: `FUZZ_CASES=100000 FUZZ_FROM=0 cargo test --release fuzz -- --nocapture`.
 
-Commit titles are short and imperative: `Fix false alarm of size-zero on custom classes`. A change users can see gets a line in `CHANGELOG.md`, written for them.
+## Before a release
+
+`tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, and shows the alerts that appear and disappear. Read every one of them.

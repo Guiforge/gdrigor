@@ -375,12 +375,13 @@ mod tests {
             String::from_utf8(output.stdout).unwrap()
         };
         let before = godot();
-        let fixable: BTreeSet<_> = run(&root, &Sources::read(&root, Settings::default()), &active())
-            .diagnostics
-            .iter()
-            .filter(|d| !d.fix.is_empty())
-            .map(|d| d.rule)
-            .collect();
+        let fixable: BTreeSet<_> =
+            run(&root, &Sources::read(&root, Settings::default()), &active())
+                .diagnostics
+                .iter()
+                .filter(|d| !d.fix.is_empty())
+                .map(|d| d.rule)
+                .collect();
         assert_eq!(fixable.len(), 6, "a rule is not covered: {fixable:?}");
         assert!(run_once(&root).0 > 50);
         let text = fs::read_to_string(&file).unwrap();
