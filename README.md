@@ -86,7 +86,17 @@ repos:
 
 Then run `prek install` or `pre-commit install`. The first run compiles gdrigor, which takes a minute or so.
 
-**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Windows, macOS, and Linux with glibc 2.35 or later, as in Ubuntu 22.04 or Debian 12), or with [Rust](https://rustup.rs) 1.96 or later:
+**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases). Take the archive of your system, unpack it and put `gdrigor` (`gdrigor.exe`) in a folder of your `PATH`:
+
+| System | The archive ends with |
+| --- | --- |
+| Windows | `x86_64-pc-windows-msvc.zip` |
+| macOS, Apple chip or Intel | `aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin.tar.gz` |
+| Linux, x86 or ARM (glibc 2.35: Ubuntu 22.04, Debian 12 or later) | `x86_64-unknown-linux-gnu.tar.gz`, `aarch64-unknown-linux-gnu.tar.gz` |
+
+The programs are not signed: if macOS refuses one, run `xattr -d com.apple.quarantine gdrigor`.
+
+Or build it with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
 cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.10.0
@@ -105,7 +115,20 @@ To know why an alert is there, `gdrigor --explain size-zero` prints its rule.
 
 ## Use it on GitHub
 
-`gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. `--format json` is there for your own tools.
+`gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. This is a whole `.github/workflows/gdrigor.yml`:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  gdrigor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSL https://github.com/Guiforge/gdrigor/releases/download/v0.10.0/gdrigor-v0.10.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
+      - run: '"$RUNNER_TEMP/gdrigor" --format github .' # or the folder of project.godot
+```
+
+`--format json` is there for your own tools.
 
 ## Adopt it on an old project
 
