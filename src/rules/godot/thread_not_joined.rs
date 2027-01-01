@@ -114,7 +114,8 @@ mod tests {
             "var t := Thread.new()",
             "var t := Mutex.new()\n\tt.start(work)",
         ] {
-            let source = format!("var _threads\nvar _thread\nfunc f(work, done):\n\t{body}\n");
+            let source =
+                format!("var _threads\nvar _thread: Thread\nfunc f(work, done):\n\t{body}\n");
             assert_eq!(findings(&RULE, &source), [], "{body}");
         }
         // A member is joined elsewhere.

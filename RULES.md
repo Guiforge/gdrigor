@@ -1209,7 +1209,7 @@ func f(items):
 
 ### godot3-connect
 
-`connect("pressed", self, "_on_pressed")` is how Godot 3 connected a signal. Godot 4.8 refuses it: on a typed object the script does not parse, and on an untyped one the line fails when it runs, so the signal is never connected. The same goes for `disconnect` and `is_connected`. The binds that followed go in `.bind(...)`.
+`connect("pressed", self, "_on_pressed")` is how Godot 3 connected a signal. Godot 4.8 refuses it: on a typed object the script does not parse, and on an untyped one the line fails when it runs, so the signal is never connected. The same goes for `disconnect` and `is_connected`. The binds that followed go in `.bind(...)`, and the flags stay after the callable.
 
 Only with `self` as the target and a method named in quotes: other classes have a `connect` of their own. Silent when the project declares such a function, and in a project still on Godot 3. [string-signal-connect](#string-signal-connect) leaves these lines to this rule.
 
@@ -1428,7 +1428,7 @@ func _exit_tree():
 
 ### unawaited-task
 
-`WorkerThreadPool.add_task` and `add_group_task` return the number of the task, the only way to wait for it. Godot 4.8 keeps a task that was never waited for in memory until the game quits: nothing says so for a task, and for a group only an error when the game closes. Store the number, then call `wait_for_task_completion` or `wait_for_group_task_completion` with it, once the task is done or in `_exit_tree`: waiting right away blocks.
+`WorkerThreadPool.add_task` and `add_group_task` return the number of the task, the only way to wait for it. Godot 4.8 keeps a task that was never waited for in memory until the game quits: nothing says so for a task, and for a group only an error when the game closes. Store the number, in a list if the line runs more than once, or the next one overwrites it, then call `wait_for_task_completion` or `wait_for_group_task_completion` with it, once the task is done or in `_exit_tree`: waiting right away blocks.
 
 ```gdscript
 # Bad

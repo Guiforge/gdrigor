@@ -15,7 +15,11 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // A task can keep its own number, for another line to wait on.
-    if cx.writes("get_caller_task_id") || cx.writes("get_caller_group_id") {
+    let reads = |name| {
+        let mentions = cx.project.mentions(name);
+        mentions.by_game() || mentions.by_tests()
+    };
+    if reads("get_caller_task_id") || reads("get_caller_group_id") {
         return;
     }
     for statement in cx.nodes::<ExprStmt>(SyntaxKind::EXPR_STMT) {
@@ -30,8 +34,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             call.syntax(),
             format!(
                 "the number of the task is thrown away, so nothing can wait for it and Godot keeps \
-                 it in memory: store it, as in `_task = WorkerThreadPool.{name}(...)`, and call \
-                 `WorkerThreadPool.{wait}(_task)` later"
+                 it in memory: store it, as in `_task = WorkerThreadPool.{name}(...)` (in a list if \
+                 this runs more than once), and call `WorkerThreadPool.{wait}(_task)` later"
             ),
         );
     }
@@ -52,7 +56,7 @@ pub fn task(call: &CallExpr) -> Option<(&'static str, &'static str)> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -67,6 +71,7 @@ mod tests {
         }
         let source = "func f(work):\n\tWorkerThreadPool.add_group_task(work, 8)\n";
         let message = &messages(&RULE, source)[0];
+        assert!(message.contains("in a list"), "{message}");
         assert!(
             message.contains("wait_for_group_task_completion"),
             "{message}"
@@ -93,5 +98,11 @@ mod tests {
         let source = "func f():\n\tWorkerThreadPool.add_task(g)\nfunc g():\n\t\
                       _id = WorkerThreadPool.get_caller_task_id()\n";
         assert_eq!(findings(&RULE, source), []);
+        let adds = "func f(w):\n\tWorkerThreadPool.add_task(w.run)\n";
+        let reads = "func run():\n\t_id = WorkerThreadPool.get_caller_task_id()\n";
+        assert_eq!(
+            project_findings(&RULE, &[("a.gd", adds), ("b.gd", reads)]),
+            []
+        );
     }
 }
