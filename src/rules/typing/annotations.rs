@@ -18,8 +18,8 @@ use super::{
     or_fractions, returns, returns_any, type_name,
 };
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, receiver_code, same_code, start,
-    strip_parens, strip_self,
+    Context, called_name, code, enclosing_function, is_call_to, is_name, receiver_code, same_code,
+    start, strip_parens, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -442,14 +442,31 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
     }
 }
 
-/// Once typed, a parameter or a member refuses an untyped value at run time (checked in 4.8).
+/// Once typed, a parameter, a member or a function refuses an untyped value at run time (checked in
+/// 4.8).
 fn refuses_untyped(holder: &SyntaxNode) -> &'static str {
+    if holder.kind() == SyntaxKind::RETURN_TYPE
+        && holder.parent().is_some_and(|f| returns_bare_variable(&f))
+    {
+        return "; type the returned variable too";
+    }
     let is_member = holder.kind() == SyntaxKind::VAR && enclosing_function(holder).is_none();
     if is_member || holder.kind() == SyntaxKind::PARAM {
         "; type what it receives too, or copy it with `assign()`"
     } else {
         ""
     }
+}
+
+/// `var l = []` then `return l`: with `var l := []`, Godot converts the value.
+fn returns_bare_variable(f: &SyntaxNode) -> bool {
+    returns_any(f, |e| {
+        f.descendants().filter_map(Var::cast).any(|v| {
+            v.declared_type().is_none()
+                && !v.is_inferred()
+                && v.name().is_some_and(|n| is_name(&e, n.text()))
+        })
+    })
 }
 
 /// With `:=`, or a `const` or parameter without a type, a literal gives an untyped container.
@@ -597,6 +614,17 @@ mod tests {
         for source in ["func f():\n\tvar a: Array\n", "const A := [1]\n"] {
             let message = messages(&UNTYPED_ARRAY, source).remove(0);
             assert!(!message.contains("receives"), "{message}");
+        }
+        // `var l = []` is a `Variant`: a typed signature refuses it at run time.
+        for (body, advised) in [
+            ("var l = []\n\treturn l", true),
+            ("var l := []\n\treturn l", false),
+            ("return o.keys()", false),
+        ] {
+            let source = format!("func f(o) -> Array:\n\t{body}\n");
+            let message = messages(&UNTYPED_ARRAY, &source).remove(0);
+            let found = message.contains("type the returned variable too");
+            assert_eq!(found, advised, "{message}");
         }
         let d = messages(
             &UNTYPED_DICTIONARY,

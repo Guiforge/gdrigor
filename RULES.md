@@ -1331,7 +1331,7 @@ An `Array` without an element type accepts anything, and the mistake appears far
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
-Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`.
+Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`. A function does the same: with `-> Array[City]`, `var list = []` then `return list` fails, so type `list` too.
 
 The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`.
 
