@@ -38,6 +38,8 @@ struct Token {
     start: usize,
     end: usize,
     hash: u64,
+    /// How many indented blocks hold it.
+    depth: u32,
 }
 
 /// The windows of a script, none for what this rule does not judge.
@@ -65,7 +67,7 @@ pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings
             continue;
         }
         // A lambda is read with the function around it.
-        let tokens: Vec<Token> = ast::code_tokens(function.syntax())
+        let mut tokens: Vec<Token> = ast::code_tokens(function.syntax())
             .map(|t| {
                 let mut hasher = DefaultHasher::new();
                 t.text().hash(&mut hasher);
@@ -73,15 +75,28 @@ pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings
                     start: t.text_range().start().into(),
                     end: t.text_range().end().into(),
                     hash: hasher.finish(),
+                    depth: 0,
                 }
             })
             .collect();
         if tokens.len() < MIN_TOKENS {
             continue;
         }
-        let blocks = function.syntax().descendants();
-        for block in blocks.filter(|n| n.kind() == SyntaxKind::SUITE) {
-            add_block(tree, &block, &tokens, add_on, &mut found);
+        let blocks: Vec<SyntaxNode> = function
+            .syntax()
+            .descendants()
+            .filter(|n| n.kind() == SyntaxKind::SUITE)
+            .collect();
+        for block in &blocks {
+            let range = block.text_range();
+            let before = |at: usize| tokens.partition_point(|t| t.start < at);
+            let inside = before(range.start().into())..before(range.end().into());
+            for token in tokens.get_mut(inside).into_iter().flatten() {
+                token.depth += 1;
+            }
+        }
+        for block in &blocks {
+            add_block(tree, block, &tokens, add_on, &mut found);
         }
     }
     found
@@ -104,31 +119,36 @@ fn add_block(
         })
         .collect();
     for (first, &(from, _)) in statements.iter().enumerate() {
-        // The shortest run from here that is long enough: a copy gives the same one.
-        let long_enough = statements
-            .iter()
-            .skip(first + MIN_STATEMENTS - 1)
-            .find(|(_, to)| to - from >= MIN_TOKENS);
-        let Some(&(_, to)) = long_enough else {
+        let Some(head) = tokens.get(from) else {
+            continue;
+        };
+        let line = tree.position(head.start).line;
+        // The shortest run from here that is long enough, in tokens and in lines: a copy gives the
+        // same one.
+        let long_enough =
+            statements
+                .iter()
+                .skip(first + MIN_STATEMENTS - 1)
+                .find_map(|&(_, to)| {
+                    let tail = tokens.get(to.checked_sub(1)?)?;
+                    let long = to - from >= MIN_TOKENS
+                        && tree.position(tail.start).line + 1 - line >= MIN_LINES;
+                    long.then_some((tokens.get(from..to)?, tail.end))
+                });
+        let Some((run, end)) = long_enough else {
             return;
         };
-        let (Some(run), Some(head)) = (tokens.get(from..to), tokens.get(from)) else {
-            continue;
-        };
-        let Some(tail) = run.last() else { continue };
-        let line = tree.position(head.start).line;
-        if tree.position(tail.start).line + 1 - line < MIN_LINES {
-            continue;
-        }
         let mut hasher = DefaultHasher::new();
         add_on.hash(&mut hasher);
         for token in run {
             token.hash.hash(&mut hasher);
+            // The same words, indented otherwise, are other code.
+            token.depth.saturating_sub(head.depth).hash(&mut hasher);
         }
         found.push(Window {
             fingerprint: hasher.finish(),
             start: head.start,
-            end: tail.end,
+            end,
             line,
         });
     }
@@ -220,6 +240,31 @@ mod tests {
         let inside = format!("func g(units):\n\tprint(1)\n{BODY}");
         let files = [("a.gd", a.as_str()), ("c.gd", inside.as_str())];
         assert_eq!(project_findings(&RULE, &files), [("c.gd".to_string(), 3)]);
+    }
+
+    /// The same tokens, but `bonus += 1` is in the `if` for one and in the `for` for the other.
+    #[test]
+    fn indentation_matters() {
+        let halved = "\t\t\ttotal += unit.strength / 2\n";
+        let [a, b] = ["\t\t\t", "\t\t"].map(|indent| {
+            let body = BODY.replace(halved, &format!("{halved}{indent}count += 1\n"));
+            format!("func power(units):\n{body}")
+        });
+        let files = [("a.gd", a.as_str()), ("b.gd", b.as_str())];
+        assert_eq!(project_findings(&RULE, &files), []);
+    }
+
+    /// Seventy tokens that fit in five lines: the run goes on until it is long enough.
+    #[test]
+    fn dense_lines_are_extended() {
+        let line =
+            "\tvar v{} := compute(alpha, beta, gamma, delta, epsilon, zeta, eta, theta, iota)\n";
+        let body: String = (0..12)
+            .map(|i| line.replace("{}", &i.to_string()))
+            .collect();
+        let a = format!("func f():\n{body}");
+        let files = [("a.gd", a.as_str()), ("b.gd", a.as_str())];
+        assert_eq!(project_findings(&RULE, &files), [("b.gd".to_string(), 2)]);
     }
 
     #[test]
