@@ -21,7 +21,8 @@ touch "$game/project.godot"
   done
 } > "$game/clean.gd"
 # From inside the folder: a Windows command line is short.
-(cd "$game" && tee clean_{1..2000}.gd < clean.gd > /dev/null)
+# By hundreds: macOS lets a program open 256 files at once.
+(cd "$game" && printf 'clean_%s.gd\n' {1..2000} | xargs -n 100 sh -c 'tee "$@" < clean.gd > /dev/null' sh)
 printf 'extends Node\n\n\nfunc _ready() -> void:\n\tprint(get_children().size() == 0)\n' > "$game/faulty.gd"
 
 SECONDS=0
