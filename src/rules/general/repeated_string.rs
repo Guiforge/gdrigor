@@ -45,15 +45,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .project
             .scripts
             .iter()
-            .filter(|f| !f.is_test && f.strings.contains(&text))
-            .map(|f| f.path.as_str())
+            .filter(|script| !script.is_test && script.strings.contains(&text))
+            .map(|script| script.path.as_str())
             .collect();
         // One finding per text, in the first file.
         if files.len() < MIN_FILES || files.first() != Some(&cx.file) {
             continue;
         }
-        if cx.project.scripts.iter().any(|f| {
-            f.constants
+        if cx.project.scripts.iter().any(|script| {
+            script
+                .constants
                 .iter()
                 .any(|(_, v)| string_content(v) == Some(&text))
         }) {

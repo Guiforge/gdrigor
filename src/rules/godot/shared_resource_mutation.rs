@@ -86,7 +86,11 @@ fn is_loaded_resource(value: Expr) -> bool {
         Expr::Call(c) if is_load(c) => c.arguments().next().and_then(string_value),
         _ => return false,
     };
-    !path.is_some_and(|c| [".gd", ".tscn", ".scn"].iter().any(|x| c.ends_with(x)))
+    !path.is_some_and(|p| {
+        [".gd", ".tscn", ".scn"]
+            .iter()
+            .any(|suffix| p.ends_with(suffix))
+    })
 }
 
 #[cfg(test)]

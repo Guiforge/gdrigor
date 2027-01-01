@@ -59,9 +59,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
     for r in cx.nodes::<ReturnStmt>(SyntaxKind::RETURN_STMT) {
         let returned =
-            enclosing_function(r.syntax()).and_then(|c| match LambdaExpr::cast(c.clone()) {
+            enclosing_function(r.syntax()).and_then(|f| match LambdaExpr::cast(f.clone()) {
                 Some(l) => l.return_type(),
-                None => Func::cast(c)?.return_type(),
+                None => Func::cast(f)?.return_type(),
             });
         if returned.is_some_and(|t| is_typed_array(&t)) {
             inspect(r.value());

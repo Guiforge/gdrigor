@@ -49,9 +49,9 @@ fn unwrapped(mut e: Expr) -> Expr {
 
 /// `x.duplicate()` or `x.duplicate(false)`.
 fn is_shallow_copy(e: Expr) -> bool {
-    matches!(unwrapped(e), Expr::Call(a) if is_call_to(&a, &["duplicate"])
-        && receiver(&a).is_some()
-        && a.arguments().all(|x| bool_value(x) == Some(false)))
+    matches!(unwrapped(e), Expr::Call(call) if is_call_to(&call, &["duplicate"])
+        && receiver(&call).is_some()
+        && call.arguments().all(|x| bool_value(x) == Some(false)))
 }
 
 fn check_writes(origin: &SyntaxNode, copy: &str, findings: &mut Vec<Finding>) {

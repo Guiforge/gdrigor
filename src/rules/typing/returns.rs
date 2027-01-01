@@ -5,7 +5,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{ArrayExpr, AstNode, Expr, ReturnStmt};
 
 use super::{
-    enclosing_virtual, expected_type, infer, is_container, is_object, returned_values, text_keys,
+    enclosing_loose_virtual, expected_type, infer, is_container, is_object, returned_values,
+    text_keys,
 };
 use crate::context::{Context, called_name, start};
 use crate::rules::{Finding, Rule};
@@ -71,7 +72,7 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         _ => None,
     });
     for (statement, a) in tuples {
-        if enclosing_virtual(statement.syntax()).is_some() {
+        if enclosing_loose_virtual(statement.syntax()).is_some() {
             continue;
         }
         let types: Vec<Option<String>> = a.elements().map(|e| element_type(cx, e)).collect();

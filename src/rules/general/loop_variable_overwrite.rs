@@ -22,7 +22,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let body = body.syntax();
         for assignment in body.descendants().filter_map(Assignment::cast) {
             let node = assignment.syntax();
-            if assignment.target().is_some_and(|c| is_name(&c, name))
+            if assignment
+                .target()
+                .is_some_and(|target| is_name(&target, name))
                 && !in_lambda(node, body)
                 && !is_shadowed(node, body, name)
                 && !is_read(node, body, name)
@@ -39,7 +41,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 fn is_name(e: &Expr, name: &str) -> bool {
-    matches!(e, Expr::Name(n) if n.name().is_some_and(|j| j.text() == name))
+    matches!(e, Expr::Name(n) if n.name().is_some_and(|token| token.text() == name))
 }
 
 /// An inner loop with the same name has its own variable.
@@ -57,18 +59,20 @@ fn is_read(assignment: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
         .take_while(|a| a != body)
         .filter(|a| matches!(a.kind(), SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT))
         .last();
-    let from = restart.map_or(assignment.text_range().end(), |b| b.text_range().start());
+    let from = restart.map_or(assignment.text_range().end(), |outer| {
+        outer.text_range().start()
+    });
     body.descendants()
         .filter(|n| n.text_range().start() >= from)
         .filter_map(NameRef::cast)
-        .filter(|n| n.name().is_some_and(|j| j.text() == name))
+        .filter(|n| n.name().is_some_and(|token| token.text() == name))
         .any(|n| !is_written(n.syntax()))
 }
 
 /// The target of a plain `=` is not read.
 fn is_written(name: &SyntaxNode) -> bool {
     name.parent().and_then(Assignment::cast).is_some_and(|a| {
-        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|c| c.syntax() == name)
+        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|target| target.syntax() == name)
     })
 }
 

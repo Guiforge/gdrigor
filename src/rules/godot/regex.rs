@@ -4,8 +4,10 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr};
 
-use super::{function, runs_every_frame};
-use crate::context::{Context, is_call_to, receiver, receiver_code, string_value};
+use super::runs_every_frame;
+use crate::context::{
+    Context, enclosing_named_function, is_call_to, receiver, receiver_code, string_value,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const IN_LOOP: Rule = Rule {
@@ -49,7 +51,8 @@ fn in_loop(cx: &Context, findings: &mut Vec<Finding>) {
                     matches!(p.kind(), SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT)
                 })
         });
-        let every_frame = function(call.syntax()).is_some_and(|f| runs_every_frame(&f));
+        let every_frame =
+            enclosing_named_function(call.syntax()).is_some_and(|f| runs_every_frame(&f));
         if looped || every_frame {
             report(
                 findings,

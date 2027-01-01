@@ -36,7 +36,7 @@ fn is_user_path(cx: &Context, e: Expr) -> bool {
             cx.project
                 .script(cx.file)
                 .into_iter()
-                .flat_map(|f| &f.constants)
+                .flat_map(|script| &script.constants)
                 .any(|(name, v)| {
                     name == n.text() && string_content(v).is_some_and(|v| v.starts_with("user://"))
                 })

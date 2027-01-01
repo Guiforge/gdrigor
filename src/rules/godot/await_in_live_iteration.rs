@@ -3,8 +3,10 @@
 use gdsyntax::ast::{AstNode, AwaitExpr, Expr, ForStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, enclosing_function, function};
-use crate::context::{Context, code, is_local, strip_parens};
+use super::descendants_of;
+use crate::context::{
+    Context, code, enclosing_function, enclosing_named_function, is_local, strip_parens,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -45,7 +47,9 @@ fn is_shared(for_loop: &ForStmt, iterable: &Expr) -> bool {
     let name = match iterable {
         Expr::Name(n) => {
             let Some(name) = n.name() else { return false };
-            if function(for_loop.syntax()).is_some_and(|f| is_local(f.syntax(), name.text())) {
+            if enclosing_named_function(for_loop.syntax())
+                .is_some_and(|f| is_local(f.syntax(), name.text()))
+            {
                 return false;
             }
             name

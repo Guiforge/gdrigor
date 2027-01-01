@@ -3,8 +3,10 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var};
 
-use super::{descendants_of, function};
-use crate::context::{Context, is_call_to, is_local, receiver_code, start, strip_self};
+use super::descendants_of;
+use crate::context::{
+    Context, enclosing_named_function, is_call_to, is_local, receiver_code, start, strip_self,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -24,14 +26,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 matches!(p.kind(), SyntaxKind::SOURCE_FILE | SyntaxKind::CLASS_BODY)
             })
         })
-        .filter_map(|v| v.name().map(|j| j.text().to_string()))
+        .filter_map(|v| v.name().map(|token| token.text().to_string()))
         .collect();
     for assignment in cx.nodes::<Assignment>(SyntaxKind::ASSIGNMENT) {
         let (Some(AssignOp::Assign), Some(target), Some(value), Some(f)) = (
             assignment.op(),
             assignment.target(),
             assignment.value(),
-            function(assignment.syntax()),
+            enclosing_named_function(assignment.syntax()),
         ) else {
             continue;
         };
@@ -46,7 +48,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             Expr::Attribute(a) if matches!(a.base(), Some(Expr::SelfExpr(_))) => (a.name(), true),
             _ => continue,
         };
-        let Some(name) = name.map(|j| j.text().to_string()) else {
+        let Some(name) = name.map(|token| token.text().to_string()) else {
             continue;
         };
         if !members.contains(&name) || (!explicit && is_local(f.syntax(), &name)) {

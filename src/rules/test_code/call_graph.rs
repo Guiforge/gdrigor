@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{ArrayExpr, AstNode, AttributeExpr, Expr, ForStmt, Func, NameRef, Var};
 use gdsyntax::rowan::TextRange;
-use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{is_local, nodes};
+use crate::context::{enclosing_named_function, is_local, nodes};
 use crate::index::Index;
 use crate::project::{Kind, Project, Script};
 
@@ -100,10 +100,13 @@ pub fn steps(index: &Index) -> Vec<NamedRef> {
         .chain(loops)
         .flat_map(|node| node.children().filter_map(ArrayExpr::cast))
         .flat_map(|list| {
-            let function = enclosing_func(list.syntax());
+            let function = enclosing_named_function(list.syntax());
             // A local variable in the list is not a step, even if a function has its name.
             let is_variable = |(owner, name): &NamedRef| {
-                owner.is_none() && function.as_ref().is_some_and(|f| is_local(f, name))
+                owner.is_none()
+                    && function
+                        .as_ref()
+                        .is_some_and(|f| is_local(f.syntax(), name))
             };
             list.elements()
                 .filter_map(named_ref)
@@ -111,11 +114,6 @@ pub fn steps(index: &Index) -> Vec<NamedRef> {
                 .collect::<Vec<_>>()
         })
         .collect()
-}
-
-/// Lambdas do not count: they see the locals of the function around them.
-fn enclosing_func(node: &SyntaxNode) -> Option<SyntaxNode> {
-    node.ancestors().find(|a| a.kind() == SyntaxKind::FUNC)
 }
 
 struct Graph<'a> {

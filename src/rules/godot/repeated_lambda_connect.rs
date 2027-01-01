@@ -3,8 +3,10 @@
 use gdsyntax::SyntaxNode;
 use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, Func, ParamList, Var};
 
-use super::{descendants_of, function};
-use crate::context::{Context, called_name, code, receiver, strip_parens};
+use super::descendants_of;
+use crate::context::{
+    Context, called_name, code, enclosing_named_function, receiver, strip_parens,
+};
 use crate::rules::{Finding, Rule, report};
 
 // Setup functions (`install`, `wire`...) run once per emitter, so only functions whose name says
@@ -56,7 +58,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !lambda || arguments.any(|a| code(a.syntax()).contains("ONE_SHOT")) {
             continue;
         }
-        let Some(f) = function(call.syntax()) else {
+        let Some(f) = enclosing_named_function(call.syntax()) else {
             continue;
         };
         let reruns = f.name().is_some_and(|n| {
@@ -127,8 +129,8 @@ fn sources(f: &SyntaxNode, name: &str) -> Vec<Expr> {
         .filter(|a| a.target().is_some_and(|t| code(t.syntax()) == name))
         .filter_map(|a| a.value());
     let loops = descendants_of::<ForStmt>(f)
-        .filter(|b| b.variable().is_some_and(|n| n.text() == name))
-        .filter_map(|b| b.iterable());
+        .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
+        .filter_map(|for_loop| for_loop.iterable());
     declarations.chain(assignments).chain(loops).collect()
 }
 

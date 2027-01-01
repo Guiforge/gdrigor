@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Var, WhileStmt};
 
-use super::{descendants_of, function};
-use crate::context::{Context, code, is_call_to, receiver_code, start};
+use super::descendants_of;
+use crate::context::{Context, code, enclosing_named_function, is_call_to, receiver_code, start};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -28,14 +28,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             _ => continue,
         };
         let name = code(removed.syntax());
-        let Some(f) = function(call.syntax()) else {
+        let Some(f) = enclosing_named_function(call.syntax()) else {
             continue;
         };
         // Only a loop over the children, or a local taken from the tree or created here: a
         // member, a parameter or a list element is held elsewhere.
         let iterated = descendants_of::<ForStmt>(f.syntax())
-            .filter(|b| b.variable().is_some_and(|n| n.text() == name))
-            .filter_map(|b| b.iterable())
+            .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
+            .filter_map(|for_loop| for_loop.iterable())
             .any(|i| matches!(&i, Expr::Call(c) if is_call_to(c, &["get_children"])));
         let owned = descendants_of::<Var>(f.syntax())
             .filter(|v| v.name().is_some_and(|n| n.text() == name))
@@ -102,8 +102,8 @@ fn drains_children(call: &CallExpr, removed: &Expr) -> bool {
         .take_while(|a| !matches!(a.kind(), SyntaxKind::FUNC | SyntaxKind::LAMBDA))
         .any(|a| {
             let bound = WhileStmt::cast(a.clone())
-                .and_then(|b| b.condition())
-                .or_else(|| ForStmt::cast(a.clone()).and_then(|b| b.iterable()));
+                .and_then(|while_loop| while_loop.condition())
+                .or_else(|| ForStmt::cast(a.clone()).and_then(|for_loop| for_loop.iterable()));
             bound.is_some_and(|t| {
                 // With no parent, `q.get_child_count()` counts the children of another node.
                 let t = code(t.syntax());

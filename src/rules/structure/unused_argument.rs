@@ -24,7 +24,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 .descendants()
                 .chain(params.syntax().descendants())
                 .filter_map(NameRef::cast)
-                .any(|n| n.name().is_some_and(|j| j.text() == name))
+                .any(|n| n.name().is_some_and(|token| token.text() == name))
         };
         for param in params.params().filter(|p| !p.is_rest()) {
             let Some(name) = param.name() else { continue };

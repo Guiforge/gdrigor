@@ -38,7 +38,7 @@ pub const RULES: &[Rule] = &[
 
 /// Virtual methods of Godot 4.8 whose signature imposes `Array`, `Dictionary` or `Variant`
 /// (taken from `ClassDB`, without the `*Extension` classes).
-const VIRTUAL_METHODS: &[&str] = &[
+const LOOSELY_TYPED_VIRTUALS: &[&str] = &[
     "_add_frame",
     "_can_drop_data",
     "_capture",
@@ -111,14 +111,16 @@ const CONSTRUCTORS: &[&str] = &[
     "Transform3D",
 ];
 
-fn is_virtual(f: &Func) -> bool {
+fn is_loose_virtual(f: &Func) -> bool {
     f.name()
-        .is_some_and(|n| VIRTUAL_METHODS.contains(&n.text()))
+        .is_some_and(|n| LOOSELY_TYPED_VIRTUALS.contains(&n.text()))
 }
 
 /// The virtual method around the node.
-fn enclosing_virtual(node: &SyntaxNode) -> Option<Func> {
-    node.ancestors().filter_map(Func::cast).find(is_virtual)
+fn enclosing_loose_virtual(node: &SyntaxNode) -> Option<Func> {
+    node.ancestors()
+        .filter_map(Func::cast)
+        .find(is_loose_virtual)
 }
 
 /// The type without its arguments: `Dictionary` for `Dictionary[String, int]`.
@@ -238,7 +240,7 @@ fn is_object(cx: &Context, d: &DictExpr) -> bool {
         && keys.iter().all(|(key, _)| is_field_name(key))
         && !is_table_of_dicts(d)
         && !node.ancestors().any(|a| a.kind() == SyntaxKind::CONST)
-        && enclosing_virtual(node).is_none()
+        && enclosing_loose_virtual(node).is_none()
         && !is_stringified(node)
         && !serialization::writes_own_fields(cx, d)
         && !expected_type::is_typed_table(cx, node)

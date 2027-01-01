@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
-use super::{descendants_of, direct_children};
+use super::{descendants_of, descendants_outside_lambdas};
 use crate::context::{Context, bool_value, code, start, strip_self};
 use crate::rules::{Finding, Rule, report};
 
@@ -20,7 +20,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             Some("_physics_process") => "set_physics_process ( false )",
             _ => continue,
         };
-        for wait in direct_children::<AwaitExpr>(f.syntax()) {
+        for wait in descendants_outside_lambdas::<AwaitExpr>(f.syntax()) {
             let offset = start(wait.syntax());
             let stopped = descendants_of::<CallExpr>(f.syntax())
                 .any(|c| start(c.syntax()) < offset && strip_self(&code(c.syntax())) == switch_off);

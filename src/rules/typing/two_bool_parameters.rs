@@ -3,8 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func, Param};
 
-use super::{is_virtual, type_name};
+use super::type_name;
 use crate::context::{Context, bool_value, start};
+use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -14,9 +15,6 @@ pub const RULE: Rule = Rule {
 };
 
 const MAXIMUM: usize = 1;
-
-/// The other virtual methods with several booleans (`Texture2D`, `AnimationNode`).
-const VIRTUAL_METHODS: &[&str] = &["_draw_rect", "_draw_rect_region", "_process"];
 
 fn is_bool(p: &Param) -> bool {
     match p.declared_type() {
@@ -28,7 +26,8 @@ fn is_bool(p: &Param) -> bool {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
         let name = function.name();
-        if is_virtual(&function) || name.is_some_and(|n| VIRTUAL_METHODS.contains(&n.text())) {
+        // The engine imposes the signature of a virtual method.
+        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text())) {
             continue;
         }
         let names: Vec<String> = function

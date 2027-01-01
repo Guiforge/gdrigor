@@ -16,7 +16,7 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["create_tween"]) {
         let from_tree =
-            matches!(receiver(&call), Some(Expr::Call(a)) if is_call_to(&a, &["get_tree"]));
+            matches!(receiver(&call), Some(Expr::Call(owner)) if is_call_to(&owner, &["get_tree"]));
         if from_tree && !is_bound(&call) {
             report(
                 findings,

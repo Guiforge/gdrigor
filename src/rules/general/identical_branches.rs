@@ -32,7 +32,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         if let (Some(yes), Some(no)) =
             (if_stmt.body(), if_stmt.else_clause().and_then(|e| e.body()))
-            && forme(yes.syntax()) == forme(no.syntax())
+            && shape(yes.syntax()) == shape(no.syntax())
         {
             findings.push(Finding {
                 offset: start(if_stmt.syntax()),
@@ -44,7 +44,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 /// Tokens and tree shape: without the tree, blocks indented differently would look equal.
-pub(in crate::rules) fn forme(node: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
+pub(in crate::rules) fn shape(node: &SyntaxNode) -> Vec<(SyntaxKind, String)> {
     node.preorder_with_tokens()
         .filter_map(|event| match event {
             WalkEvent::Enter(e) => match e.into_token() {

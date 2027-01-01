@@ -1,11 +1,11 @@
 //! A killed tween never emits `finished`.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, AwaitExpr, Expr, Func};
+use gdsyntax::ast::{AstNode, AwaitExpr, Expr};
 
-use super::function;
 use crate::context::{
-    Context, code, enclosing_function, is_local, receiver_code, start, strip_parens,
+    Context, code, enclosing_function, enclosing_named_function, is_local, receiver_code, start,
+    strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -30,12 +30,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .calls(&["kill"])
             .filter(|c| receiver_code(c).is_some_and(|r| r == tween));
         // Only its own function can kill a local, anyone can kill a member.
-        let killed = match function(wait.syntax()) {
+        let killed = match enclosing_named_function(wait.syntax()) {
             // Past the wait and outside a lambda, `kill` comes too late to cut it.
             Some(f) if is_local(f.syntax(), &tween) => kills.any(|c| {
                 let too_late = start(c.syntax()) > start(wait.syntax())
                     && enclosing_function(c.syntax()) == enclosing_function(wait.syntax());
-                !too_late && function(c.syntax()).as_ref().map(Func::syntax) == Some(f.syntax())
+                !too_late
+                    && f.syntax()
+                        .text_range()
+                        .contains_range(c.syntax().text_range())
             }),
             _ => kills.next().is_some(),
         };

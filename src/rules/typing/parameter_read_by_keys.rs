@@ -4,7 +4,7 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Param, SubscriptExpr};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{enclosing_virtual, is_precise, serialization, type_code, type_name};
+use super::{enclosing_loose_virtual, is_precise, serialization, type_code, type_name};
 use crate::context::{Context, enclosing_function, is_call_to, receiver, start, string_value};
 use crate::rules::{Finding, Rule};
 
@@ -93,7 +93,7 @@ pub fn keys_read(cx: &Context, p: &Param) -> Option<Vec<String>> {
             keys.push(key);
         }
     }
-    (keys.len() >= MINIMUM && enclosing_virtual(p.syntax()).is_none()).then_some(keys)
+    (keys.len() >= MINIMUM && enclosing_loose_virtual(p.syntax()).is_none()).then_some(keys)
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {

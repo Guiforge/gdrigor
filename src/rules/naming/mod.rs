@@ -97,7 +97,7 @@ fn variable(cx: &Context, findings: &mut Vec<Finding>) {
             Some(Expr::Preload(_)) => true,
             Some(Expr::Call(call)) => matches!(
                 call.callee(),
-                Some(Expr::Name(n)) if n.name().is_some_and(|j| j.text() == "load")
+                Some(Expr::Name(n)) if n.name().is_some_and(|token| token.text() == "load")
             ),
             _ => false,
         };

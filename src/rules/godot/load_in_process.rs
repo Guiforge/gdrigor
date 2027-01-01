@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{direct_children, is_load, runs_every_frame, under_null_guard};
+use super::{descendants_outside_lambdas, is_load, runs_every_frame, under_null_guard};
 use crate::context::{Context, is_call_to};
 use crate::rules::{Finding, Rule, report};
 
@@ -15,7 +15,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for f in cx.nodes::<Func>(SyntaxKind::FUNC).filter(runs_every_frame) {
-        for call in direct_children::<CallExpr>(f.syntax()) {
+        for call in descendants_outside_lambdas::<CallExpr>(f.syntax()) {
             let message = if is_load(&call) {
                 "`load` every frame: use `preload` or keep the resource"
             } else if is_call_to(&call, &["find_child"]) {

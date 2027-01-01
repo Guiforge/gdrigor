@@ -62,18 +62,14 @@ pub const RULES: &[Rule] = &[
     inexact_float_equality::RULE,
 ];
 
-fn function(node: &SyntaxNode) -> Option<Func> {
-    node.ancestors().find_map(Func::cast)
-}
-
 fn descendants_of<N: AstNode>(node: &SyntaxNode) -> impl Iterator<Item = N> {
     node.descendants().filter_map(N::cast)
 }
 
 /// Like `descendants_of`, but skips lambdas: their body does not run where it is written.
-fn direct_children<N: AstNode>(node: &SyntaxNode) -> impl Iterator<Item = N> {
+fn descendants_outside_lambdas<N: AstNode>(node: &SyntaxNode) -> impl Iterator<Item = N> {
     node.descendants()
-        .filter(move |n| enclosing_function(n).is_none_or(|c| c.kind() != SyntaxKind::LAMBDA))
+        .filter(move |n| enclosing_function(n).is_none_or(|f| f.kind() != SyntaxKind::LAMBDA))
         .filter_map(N::cast)
 }
 

@@ -22,7 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // At class level, a string used as a comment has its own node kind.
     let strings = cx
         .nodes::<StringStatement>(SyntaxKind::STRING_STATEMENT)
-        .map(|c| finding(c.syntax()));
+        .map(|s| finding(s.syntax()));
     findings.extend(statements.chain(strings));
 }
 

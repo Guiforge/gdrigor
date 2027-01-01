@@ -25,7 +25,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .into_iter()
             .flatten()
             .map(strip_parens)
-            .filter(|e| matches!(e, Expr::Name(n) if n.name().is_some_and(|j| j.text() == "NAN")))
+            .filter(|e| matches!(e, Expr::Name(n) if n.name().is_some_and(|token| token.text() == "NAN")))
             .count();
         // `NAN == NAN` belongs to `comparison-with-itself`.
         if nan_sides == 1 {

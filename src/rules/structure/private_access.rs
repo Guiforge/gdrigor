@@ -15,7 +15,9 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let file = cx.nodes::<ClassName>(SyntaxKind::CLASS_NAME).next();
-    let file = file.and_then(|c| c.name()).map(|j| j.text().to_string());
+    let file = file
+        .and_then(|c| c.name())
+        .map(|token| token.text().to_string());
     for access in cx.nodes::<AttributeExpr>(SyntaxKind::ATTRIBUTE) {
         let (Some(name), Some(base)) = (access.name(), access.base()) else {
             continue;
@@ -33,7 +35,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .ancestors()
             .filter_map(Class::cast)
             .filter_map(|c| c.name())
-            .map(|j| j.text().to_string())
+            .map(|token| token.text().to_string())
             .chain(file.clone())
             .collect();
         if is_own_class(&base, access.syntax(), &classes) {
@@ -51,7 +53,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn name_text(e: &Expr) -> Option<String> {
     let Expr::Name(n) = e else { return None };
-    n.name().map(|j| j.text().to_string())
+    n.name().map(|token| token.text().to_string())
 }
 
 /// Is `base` one of `classes`, or a value the code says has one of these types?
@@ -101,20 +103,22 @@ fn declaration(name: &str, from: &SyntaxNode) -> Option<Option<String>> {
         };
         let param = params.and_then(|p| {
             p.params()
-                .find(|p| p.name().is_some_and(|j| j.text() == name))
+                .find(|p| p.name().is_some_and(|token| token.text() == name))
         });
         if let Some(param) = param {
             return Some(param.declared_type().map(|t| type_text(&t)));
         }
         if let Some(for_loop) = ForStmt::cast(ancestor.clone())
-            && for_loop.variable().is_some_and(|j| j.text() == name)
+            && for_loop
+                .variable()
+                .is_some_and(|token| token.text() == name)
         {
             return Some(for_loop.declared_type().map(|t| type_text(&t)));
         }
         let variable = ancestor
             .children()
             .filter_map(Var::cast)
-            .find(|v| v.name().is_some_and(|j| j.text() == name));
+            .find(|v| v.name().is_some_and(|token| token.text() == name));
         if let Some(v) = variable {
             let declared = v.declared_type().map(|t| type_text(&t));
             return Some(declared.or_else(|| v.initializer().and_then(|e| written_type(&e))));

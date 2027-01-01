@@ -11,8 +11,8 @@ use super::expected_type::name_and_type;
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
 use super::{
-    common_type, enclosing_virtual, is_container, is_object, is_virtual, returns, returns_any,
-    type_name,
+    common_type, enclosing_loose_virtual, is_container, is_loose_virtual, is_object, returns,
+    returns_any, type_name,
 };
 use crate::context::{Context, called_name, enclosing_function, is_call_to, start, strip_parens};
 use crate::rules::{Finding, Rule, report};
@@ -267,7 +267,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
     match holder.kind() {
         SyntaxKind::PARAM => {
             let param = Param::cast(holder.clone());
-            enclosing_virtual(holder).is_some_and(|f| {
+            enclosing_loose_virtual(holder).is_some_and(|f| {
                 holder.parent().and_then(|l| l.parent()).as_ref() == Some(f.syntax())
             }) || param.is_some_and(|p| {
                 // Godot refuses a typed `...rest: Array`.
@@ -275,7 +275,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
             })
         }
         SyntaxKind::RETURN_TYPE => holder.parent().is_some_and(|f| {
-            Func::cast(f.clone()).is_some_and(|f| is_virtual(&f))
+            Func::cast(f.clone()).is_some_and(|f| is_loose_virtual(&f))
                 || returns_any(&f, |e| match e {
                     Expr::Dict(d) => !is_array && (is_object(cx, &d) || writes_own_fields(cx, &d)),
                     Expr::Array(a) => is_array && returns::is_tuple(cx, &a),
@@ -290,7 +290,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
         _ => {
             // The list a virtual method builds before returning it.
             if fault == Fault::NestedContainer
-                && enclosing_virtual(holder)
+                && enclosing_loose_virtual(holder)
                     .and_then(|f| f.return_type())
                     .is_some_and(|r| r.text().trim() == t.text().trim())
             {

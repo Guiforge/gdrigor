@@ -45,7 +45,7 @@ fn is_unchecked(call: &SyntaxNode) -> bool {
         SyntaxKind::ATTRIBUTE => return true,
         SyntaxKind::VAR => gdsyntax::ast::Var::cast(parent)
             .and_then(|v| v.name())
-            .map(|j| j.text().to_string()),
+            .map(|token| token.text().to_string()),
         SyntaxKind::ASSIGNMENT => gdsyntax::ast::Assignment::cast(parent)
             .and_then(|a| a.target())
             .map(|t| code(t.syntax())),

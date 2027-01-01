@@ -18,8 +18,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // Bare `load` only: `ResourceLoader.load` has its own cache options.
     let loads = cx
         .calls(&["load"])
-        .filter(|a| matches!(a.callee(), Some(Expr::Name(_))))
-        .filter_map(|a| a.arguments().next());
+        .filter(|call| matches!(call.callee(), Some(Expr::Name(_))))
+        .filter_map(|call| call.arguments().next());
     let preloads = cx
         .nodes::<PreloadExpr>(SyntaxKind::PRELOAD)
         .filter_map(|p| p.path());

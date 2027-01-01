@@ -179,6 +179,11 @@ pub fn enclosing_function(node: &SyntaxNode) -> Option<SyntaxNode> {
         .find(|a| matches!(a.kind(), SyntaxKind::FUNC | SyntaxKind::LAMBDA))
 }
 
+/// The function around the node. Lambdas do not count: they see the locals of that function.
+pub fn enclosing_named_function(node: &SyntaxNode) -> Option<ast::Func> {
+    node.ancestors().find_map(ast::Func::cast)
+}
+
 /// The function declares this name as a parameter, a variable or a loop variable.
 pub fn is_local(function: &SyntaxNode, name: &str) -> bool {
     function.descendants().any(|n| {
