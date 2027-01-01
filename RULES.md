@@ -1682,7 +1682,7 @@ var current := SPEED
 
 ### unused-signal
 
-Nothing emits this signal or connects to it. Delete it.
+Nothing emits this signal or connects to it. Delete it. `@warning_ignore("unused_signal")` silences this rule too.
 
 ```gdscript
 # Bad

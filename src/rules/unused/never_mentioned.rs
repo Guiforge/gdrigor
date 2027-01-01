@@ -1,7 +1,10 @@
 //! A declaration that nothing mentions, neither the game nor its tests.
 
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{Annotation, AstNode, Signal};
+
 use super::unused_by_game;
-use crate::context::Context;
+use crate::context::{Context, code, start};
 use crate::project::Kind;
 use crate::rules::{Finding, Rule};
 
@@ -50,13 +53,40 @@ pub const ENUM_MEMBER: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
-        if !mentions.by_tests() {
+        let silent = match kind {
+            Kind::Signal => is_warning_ignored(cx, d.offset),
+            _ => false,
+        };
+        if !mentions.by_tests() && !silent {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!("{problem}: remove `{}`", d.name),
             });
         }
     }
+}
+
+/// Under `@warning_ignore("unused_signal")`, or after `@warning_ignore_start("unused_signal")`.
+fn is_warning_ignored(cx: &Context, signal: usize) -> bool {
+    let is_on_signal = |a: &Annotation| {
+        let on = a.syntax().parent().and_then(Signal::cast);
+        on.and_then(|s| s.name())
+            .is_some_and(|n| usize::from(n.text_range().start()) == signal)
+    };
+    let mut ignored = false;
+    for a in cx.nodes::<Annotation>(SyntaxKind::ANNOTATION_NODE) {
+        if start(a.syntax()) > signal || !code(a.syntax()).contains("unused_signal") {
+            continue;
+        }
+        let name = a.name();
+        match name.as_ref().map(|n| n.text().trim_start_matches('@')) {
+            Some("warning_ignore_start") => ignored = true,
+            Some("warning_ignore_restore") => ignored = false,
+            _ if is_on_signal(&a) => return true,
+            _ => {}
+        }
+    }
+    ignored
 }
 
 #[cfg(test)]
@@ -79,6 +109,9 @@ mod tests {
             assert_eq!(findings(rule, source), lines, "{}", rule.name);
         }
         // Godot calls `_process` and `_init`, not any name starting with `_`.
+        let source = "@warning_ignore(\"unused_signal\")\nsignal r\nsignal s\n\
+                      @warning_ignore_start(\"unused_signal\")\n@warning_ignore_restore(\"unused_signal\")\nsignal t\n";
+        assert_eq!(findings(&SIGNAL, source), [3, 6]);
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n\n\
                       func _process(_d):\n\tpass\n\nfunc _init():\n\tpass\n\nfunc _lost():\n\tpass\n";
         assert_eq!(findings(&FUNCTION, source), [10]);
@@ -86,6 +119,19 @@ mod tests {
             findings(&ENUM_MEMBER, "enum Place { HERE, THERE }\n"),
             [1, 1]
         );
+        // In a test file, only what the frameworks call is used.
+        let suite = "func test_a():\n\tpass\n\nfunc before_each():\n\tpass\n\nfunc lost():\n\tpass\n\n\
+                     class TestMove:\n\tpass\n\nclass Lost:\n\tpass\n";
+        for (path, rule, lines) in [
+            ("test_a.gd", &FUNCTION, vec![7]),
+            ("test_a.gd", &CLASS, vec![13]),
+            ("a.gd", &FUNCTION, vec![1, 4, 7]),
+            ("a.gd", &CLASS, vec![10, 13]),
+        ] {
+            let found = project_findings(rule, &[(path, suite)]);
+            let found: Vec<_> = found.into_iter().map(|(_, line)| line).collect();
+            assert_eq!(found, lines, "{path} {}", rule.name);
+        }
     }
 
     #[test]
@@ -114,6 +160,14 @@ mod tests {
             ("b.gd", "var x := A.Place.values()\n"),
         ];
         assert_eq!(project_findings(&ENUM_MEMBER, &files), []);
+
+        for ignored in [
+            "@warning_ignore(\"unused_signal\")\nsignal s\n",
+            "@warning_ignore(\"unused_signal\") signal s\n",
+            "extends Node\n@warning_ignore_start(\"unused_signal\")\nsignal r\n\nsignal s\n",
+        ] {
+            assert_eq!(findings(&SIGNAL, ignored), [], "{ignored}");
+        }
 
         // An override is used through its base class.
         let base = "class_name Base\nfunc play():\n\tpass\n\nfunc turn():\n\tplay()\n\nfunc _ready():\n\tturn()\n";
