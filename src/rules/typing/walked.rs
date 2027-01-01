@@ -89,10 +89,10 @@ pub fn is_walked(cx: &Context, d: &SyntaxNode) -> bool {
             .and_then(|f| walked_value(&f))
             .is_some_and(|value| code(value.syntax()) == name.text()),
         SyntaxKind::NAME_REF => {
-            is_given_to_walker(cx, &n)
-                && NameRef::cast(n)
-                    .and_then(|n| n.name())
-                    .is_some_and(|token| token.text() == name.text())
+            NameRef::cast(n.clone())
+                .and_then(|n| n.name())
+                .is_some_and(|token| token.text() == name.text())
+                && is_given_to_walker(cx, &n)
         }
         _ => false,
     })
