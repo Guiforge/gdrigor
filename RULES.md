@@ -63,7 +63,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [identical-branches](#identical-branches) | an `if` and an `else` that do the same thing |
 | [range-zero-start](#range-zero-start) | `range(0, n)` |
 | [repeated-string](#repeated-string) | the same word tested in three files |
-| [too-many-arguments](#too-many-arguments) | more than six parameters |
+| [too-many-arguments](#too-many-arguments) | more than six required parameters |
 
 **Conventions**
 
@@ -326,7 +326,7 @@ func f():
 
 ### no-else-return
 
-After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`.
+After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`. A chain of three returning branches or more is left alone: it reads like a `match`.
 
 ```gdscript
 # Bad
@@ -575,7 +575,7 @@ func f(x):
 
 ### collapsible-else-if
 
-An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead.
+An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead. No alert if a comment labels the `else`, on its line or just above.
 
 ```gdscript
 # Bad
@@ -655,7 +655,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
 
 ```gdscript
 # Bad
@@ -1087,16 +1087,16 @@ func f(node):
 
 ### shared-resource-mutation
 
-A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped, and so are a load with a cache mode and a resource that the function gives to `ResourceSaver.save`.
+A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped, and so are a load with a cache mode and a resource that the function gives to `ResourceSaver.save`. Only a path written in this file counts: a computed path, or one in `user://`, may lead to a document of the player, which you change on purpose.
 
 ```gdscript
 # Bad
-func f(path):
-	var style = load(path)
+func f():
+	var style = load("res://button.tres")
 	style.bg_color = Color.RED
 # Good
-func f(path):
-	var style = load(path).duplicate()
+func f():
+	var style = load("res://button.tres").duplicate()
 	style.bg_color = Color.RED
 ```
 
@@ -1179,7 +1179,7 @@ func f():
 
 ### misplaced-doc-comment
 
-Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. The first block of the file documents the script and is always fine.
+Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine.
 
 To ignore an alert, put the ignore comment above the `##` block, never below it.
 
@@ -1261,7 +1261,7 @@ func clear():
 
 ### call-by-literal-name
 
-Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`.
+Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`. `has_method` is fine when no script of the project has this method: a plugin may bring it.
 
 On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too, but `finished.emit.call_deferred()` is better: Godot can check it.
 
@@ -1644,7 +1644,7 @@ func f(a, b):
 
 ### unknown-doc-param
 
-The `##` documentation of a function or a signal mentions `[param x]`, but there is no parameter `x`. It was probably renamed. The alert is on the declaration.
+The `##` documentation of a function or a signal mentions `[param x]`, but there is no parameter `x`. It was probably renamed. For a piece of code, like `a.size() - 1`, write `[code]` instead. The alert is on the declaration.
 
 ```gdscript
 # Bad
@@ -1668,6 +1668,8 @@ Before you delete something, search for it in what gdrigor does not read, such a
 ### unused-function
 
 Nothing calls this function, in the game or in its tests. A function that only calls itself counts as unused. Delete it.
+
+In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
 
 ```gdscript
 # Bad
@@ -1774,7 +1776,7 @@ A `match` on an enum forgets some values and has no `_:` branch. For those value
 
 A `match` that returns nothing is only reported when it handles more values than it forgets: one that handles few may not care about the others.
 
-The rule stays silent if code follows the `match`, if it is in a loop, or if gdrigor cannot tell which enum is meant.
+The rule stays silent if code follows the `match`, if it is in a loop, if gdrigor cannot tell which enum is meant, or if the matched value is not declared with that enum: an `int` may hold something else on purpose.
 
 ```gdscript
 # Bad
@@ -1816,7 +1818,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any script, scene, resource, `.cfg` file or `project.godot`. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, and the `script_templates` folder. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd

@@ -26,7 +26,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if name.is_empty()
             || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
             || receiver(&call).is_some_and(|r| may_be_callable(cx, &r))
-            || method == "has_method" && receiver(&call).is_some_and(|r| is_singleton(&r))
+            || method == "has_method"
+                && (receiver(&call).is_some_and(|r| is_singleton(&r))
+                    // A plugin may bring this method: there is no type to test.
+                    || !cx.project.declares_function(&name))
         {
             continue;
         }
@@ -135,7 +138,7 @@ mod tests {
             "Global.call(\"update\")",
             "member.call(\"update\")",
         ] {
-            let source = format!("func f(x):\n\t{call}\nvar member\n");
+            let source = format!("func f(x):\n\t{call}\nvar member\nfunc update():\n\tpass\n");
             assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
@@ -181,7 +184,9 @@ mod tests {
             "r.call(\"peace\")",
             "x.callback.call(\"peace\")",
             "x.call(method)",
-            "DisplayServer.has_method(\"window_get_size\")",
+            "DisplayServer.has_method(\"f\")",
+            // No script has this method.
+            "x.has_method(\"optional_hook\")",
         ] {
             let source = format!(
                 "var _r: Callable\nvar callback: Callable\nvar r := func(): pass\n\

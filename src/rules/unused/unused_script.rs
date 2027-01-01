@@ -39,7 +39,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     if run_by_hand || class_mentioned || test_suite || template {
         return;
     }
-    if is_referenced(cx) {
+    if is_referenced(cx) || is_linked_sample(cx) {
         return;
     }
     findings.push(Finding {
@@ -50,16 +50,44 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     });
 }
 
+/// The README links to the folder, as in `[samples](extra/samples)`: these scripts are there to be
+/// read.
+fn is_linked_sample(cx: &Context) -> bool {
+    let Some((folder, _)) = cx.file.rsplit_once('/') else {
+        return false;
+    };
+    let readme = fs::read_to_string(cx.project.root.join("README.md")).unwrap_or_default();
+    let links = readme.split("](").skip(1);
+    links
+        .filter_map(|l| l.split(')').next())
+        .any(|link| link.trim_start_matches("./").trim_end_matches('/') == folder)
+}
+
 /// Another script, a scene or a resource names this script by its path or its uid.
 pub fn is_referenced(cx: &Context) -> bool {
     let project = cx.project;
-    let name = cx.file.rsplit('/').next().unwrap_or(cx.file);
-    let uid = fs::read_to_string(project.root.join(format!("{}.uid", cx.file)));
-    let uid = uid.unwrap_or_default();
-    let keys = [name, uid.trim()];
-    let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(*k));
+    let keys = keys(cx);
+    let refers = |references: &HashSet<String>| keys.iter().any(|k| references.contains(k));
     let mut others = project.scripts.iter().filter(|s| s.path != cx.file);
     refers(&project.scene_references) || others.any(|s| refers(&s.referenced))
+}
+
+/// The game loads code at run time, such as extensions, and this script is an autoload: that code
+/// reaches it, and gdrigor cannot see who uses what. Reads `project.godot`.
+pub fn serves_loaded_code(cx: &Context) -> bool {
+    let keys = keys(cx);
+    cx.project.mentions("load_resource_pack").code > 0
+        && cx.project.section("[autoload]").iter().any(|(_, value)| {
+            let references = referenced(value);
+            keys.iter().any(|k| references.contains(k))
+        })
+}
+
+/// What `referenced` finds in a text that names this script: its file name or its uid.
+fn keys(cx: &Context) -> [String; 2] {
+    let name = cx.file.rsplit('/').next().unwrap_or(cx.file);
+    let uid = fs::read_to_string(cx.project.root.join(format!("{}.uid", cx.file)));
+    [name.to_string(), uid.unwrap_or_default().trim().to_string()]
 }
 
 /// The `.gd` file names and the `uid://` written in a text. Only the file name counts, not the
@@ -140,6 +168,24 @@ mod tests {
             let scene = format!("[ext_resource type=\"Script\" uid=\"{uid}\"]\n");
             let files = [("a.gd", "extends Node\n"), ("b.tscn", scene.as_str())];
             assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{uid}");
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn samples_linked_by_the_readme() {
+        let root = std::env::temp_dir().join(format!("gdrigor-readme-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = [("extra/samples/a.gd", "extends Node\n")];
+        for (readme, count) in [
+            ("See [samples](extra/samples).\n", 0),
+            ("See [samples](./extra/samples/).\n", 0),
+            // A folder described in passing proves nothing.
+            ("The code is in `extra/samples`.\n", 1),
+            ("See [more](extra).\n", 1),
+        ] {
+            fs::write(root.join("README.md"), readme).unwrap();
+            assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{readme}");
         }
         fs::remove_dir_all(&root).unwrap();
     }

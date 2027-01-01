@@ -414,15 +414,19 @@ impl Project {
         self.scripts.get(index)
     }
 
-    /// The names set in a section of `project.godot`, such as `[input]`. Reads the file.
-    pub fn section(&self, header: &str) -> Vec<String> {
+    /// The names set in a section of `project.godot`, such as `[input]`, with their values. Reads
+    /// the file.
+    pub fn section(&self, header: &str) -> Vec<(String, String)> {
         let text = fs::read_to_string(self.root.join("project.godot")).unwrap_or_default();
         text.lines()
             .skip_while(|l| l.trim() != header)
             .skip(1)
             .take_while(|l| !l.starts_with('['))
             .filter_map(|l| l.split_once('='))
-            .map(|(name, _)| name.trim().trim_matches('"').to_string())
+            .map(|(name, value)| {
+                let name = name.trim().trim_matches('"');
+                (name.to_string(), value.to_string())
+            })
             .collect()
     }
 

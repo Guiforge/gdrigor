@@ -28,13 +28,26 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         let mut statements = body.statements();
-        if matches!(statements.next(), Some(Stmt::If(_))) && statements.next().is_none() {
+        if matches!(statements.next(), Some(Stmt::If(_)))
+            && statements.next().is_none()
+            && !is_labelled(cx, start(else_clause.syntax()))
+        {
             findings.push(Finding {
                 offset: start(else_clause.syntax()),
                 message: "`else` holding only an `if`: write `elif`".to_string(),
             });
         }
     }
+}
+
+/// `else:  # the rest`, or a comment just above at the same level: the author names this case.
+fn is_labelled(cx: &Context, offset: usize) -> bool {
+    let branch = cx.tree.position(offset);
+    cx.comments.iter().any(|c| {
+        let comment = cx.tree.position(c.text_range().start().into());
+        comment.line == branch.line
+            || comment.line + 1 == branch.line && comment.column == branch.column
+    })
 }
 
 #[cfg(test)]
@@ -47,6 +60,9 @@ mod tests {
         let source =
             "func f():\n\tif a:\n\t\tpass\n\telse:\n\t\tif b:\n\t\t\tpass\n\t\telse:\n\t\t\tpass\n";
         assert_eq!(findings(&RULE, source), [4]);
+        // The comment belongs to the branch above.
+        let source = "func f():\n\tif a:\n\t\tpass\n\t\t# done\n\telse:\n\t\tif b:\n\t\t\tpass\n";
+        assert_eq!(findings(&RULE, source), [5]);
     }
 
     #[test]
@@ -54,6 +70,15 @@ mod tests {
         let source = "func f():\n\tif a:\n\t\tpass\n\telse:\n\t\tif b:\n\t\t\tpass\n\t\tg()\n\
                       \tif a:\n\t\tpass\n\telif b:\n\t\tpass\n\telse:\n\t\tg()\n\t\tif c:\n\t\t\tpass\n";
         assert_eq!(findings(&RULE, source), []);
+    }
+
+    #[test]
+    fn stays_quiet_when_a_comment_labels_the_else() {
+        for branch in ["else:  # cold", "# cold\n\telse:"] {
+            let source =
+                format!("func f():\n\tif a:\n\t\tpass\n\t{branch}\n\t\tif b:\n\t\t\tpass\n");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
+        }
     }
 
     #[test]

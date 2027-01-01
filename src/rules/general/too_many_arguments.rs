@@ -20,12 +20,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if has_imposed_signature(&function) {
             continue;
         }
-        let count = function.params().map_or(0, |p| p.params().count());
+        // A call may leave out those with a default value.
+        let count = function.params().map_or(0, |p| {
+            p.params().filter(|p| p.default_value().is_none()).count()
+        });
         if count > MAXIMUM {
             findings.push(Finding {
                 offset: func_offset(function.syntax()),
                 message: format!(
-                    "{count} parameters (at most {MAXIMUM}): group those that belong together in a small class"
+                    "{count} required parameters (at most {MAXIMUM}): group those that belong together in a small class"
                 ),
             });
         }
@@ -54,6 +57,8 @@ mod tests {
     #[test]
     fn stays_quiet() {
         assert_eq!(findings(&RULE, &source(6)), []);
+        let with_default = source(7).replace("p6", "p6 := true");
+        assert_eq!(findings(&RULE, &with_default), []);
         for name in ["_log_error", "_parse_property"] {
             let imposed = source(8).replace("func f", &format!("func {name}"));
             assert_eq!(findings(&RULE, &imposed), [], "{name}");

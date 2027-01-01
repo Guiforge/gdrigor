@@ -51,6 +51,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         } else {
             match lines.get(last + 1) {
                 None => "nothing follows it, remove it or write `#`",
+                Some(&"") if is_title(lines.get(last + 2)) => {
+                    "it reads as a section title, write `#`"
+                }
                 Some(&"") => "a blank line follows it, attach it to its declaration",
                 Some(l) if l.starts_with('#') => {
                     "a `#` comment follows it, move that comment (or `# fmt: off`) above"
@@ -67,12 +70,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         findings.push(Finding {
             offset: comment.text_range().start().into(),
-            message: format!(
-                "documentation lost (line {}), Godot ignores this `##`: {cause}",
-                first + 1
-            ),
+            message: format!("Godot ignores this `##` (line {}): {cause}", first + 1),
         });
     }
+}
+
+/// After a `##` block and a blank line: another blank line, or the block that documents what follows.
+fn is_title(next: Option<&&str>) -> bool {
+    next.is_none_or(|l| l.is_empty() || l.starts_with("##"))
 }
 
 /// `@export ## d` then `var a`: Godot loses that documentation.
@@ -128,7 +133,7 @@ fn is_between_annotation_and_declaration(comment: &SyntaxToken) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     const HEADER: &str = "extends Node\nconst Z := 1\n";
 
@@ -152,6 +157,19 @@ mod tests {
         }
         // The second header block no longer documents the script.
         assert_eq!(findings(&RULE, "## s\n\n## d\n\nextends Node\n"), [3]);
+    }
+
+    #[test]
+    fn a_section_title_is_not_lost_documentation() {
+        for (rest, title) in [
+            ("## d\n\n\nconst A := 1\n", true),
+            ("## d\n\n## e\nconst A := 1\n", true),
+            ("## d\n\nconst A := 1\n", false),
+        ] {
+            let message = &messages(&RULE, &format!("{HEADER}{rest}"))[0];
+            assert_eq!(message.contains("write `#`"), title, "{message}");
+            assert_eq!(message.contains("attach"), !title, "{message}");
+        }
     }
 
     #[test]
