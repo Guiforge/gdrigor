@@ -1146,7 +1146,7 @@ func f(lines):
 
 ### unchecked-regex-match
 
-`search` returns `null` when nothing matches, and using that result crashes. Keep it in a variable and test it.
+`search` returns `null` when nothing matches, and using that result crashes. Keep it in a variable and test it. The rule stays silent if the project declares its own `search` function.
 
 ```gdscript
 # Bad

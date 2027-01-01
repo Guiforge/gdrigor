@@ -64,12 +64,14 @@ fn in_loop(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 fn unchecked_match(cx: &Context, findings: &mut Vec<Finding>) {
+    if cx.project.declares_function("search") {
+        return;
+    }
     for call in cx.calls(&["search"]) {
-        if call
-            .syntax()
-            .parent()
-            .is_some_and(|p| p.kind() == SyntaxKind::ATTRIBUTE)
-        {
+        // `TextEdit.search` has four arguments.
+        let of_regex = (1..=3).contains(&call.arguments().count());
+        let parent = call.syntax().parent();
+        if of_regex && parent.is_some_and(|p| p.kind() == SyntaxKind::ATTRIBUTE) {
             report(
                 findings,
                 call.syntax(),
@@ -126,9 +128,13 @@ fn fault(pattern: &str) -> Option<&'static str> {
                         Some('\\') => {
                             chars.next();
                         }
-                        // The `]` of `[:alpha:]` does not close the class.
-                        Some('[') if chars.next_if_eq(&':').is_some() => {
-                            while chars.next().is_some_and(|d| d != ']') {}
+                        // The `]` of `[:alpha:]` does not close the class, the one of `[:a]` does.
+                        Some('[') if chars.peek() == Some(&':') => {
+                            let rest: String = chars.clone().skip(1).collect();
+                            let name = rest.split_once(":]").map(|(name, _)| name);
+                            if name.is_some_and(|n| !n.contains(['[', ']'])) {
+                                while chars.next().is_some_and(|d| d != ']') {}
+                            }
                         }
                         Some(_) => {}
                     }
@@ -190,8 +196,10 @@ mod tests {
     #[test]
     fn reports() {
         let source = "func f():\n\tfor l in lines:\n\t\tvar r := RegEx.create_from_string(\"a\")\n\
-                      \twhile x:\n\t\tre.compile(\"b\")\n\nfunc _draw():\n\tre.compile(\"c\")\n";
-        assert_eq!(findings(&IN_LOOP, source), [3, 5, 8]);
+                      \twhile x:\n\t\tre.compile(\"b\")\n\nfunc _draw():\n\tre.compile(\"c\")\n\n\
+                      func _process(_d):\n\tre.compile(\"d\")\n\n\
+                      func _physics_process(_d):\n\tre.compile(\"e\")\n";
+        assert_eq!(findings(&IN_LOOP, source), [3, 5, 8, 11, 14]);
         let source = "func f():\n\tvar a = r.search(s).get_string()\n\
                       \tvar b = RegEx.create_from_string(\"a\").search(s).strings\n";
         assert_eq!(findings(&UNCHECKED_MATCH, source), [2, 3]);
@@ -199,7 +207,19 @@ mod tests {
         assert_eq!(findings(&INVALID, source), [2]);
         // Godot 4.8 rejects these patterns and accepts the ones in `stays_quiet`.
         for pattern in [
-            "(a", "a)", "[a", "*a", "+a", "?a", "a\\", "a|*b", "{2}a", "(?:+a)", "(?=+)", "a|+",
+            "(a",
+            "a)",
+            "[a",
+            "*a",
+            "+a",
+            "?a",
+            "a\\",
+            "a|*b",
+            "{2}a",
+            "[[:alpha:",
+            "(?:+a)",
+            "(?=+)",
+            "a|+",
         ] {
             assert!(fault(pattern).is_some(), "{pattern}");
         }
@@ -212,8 +232,11 @@ mod tests {
                       \tfor shape in shapes:\n\t\tpatterns.append(RegEx.create_from_string(shape))\n";
         assert_eq!(findings(&IN_LOOP, source), []);
         let source = "func f():\n\tvar m := r.search(s)\n\tif m:\n\t\tm.get_string()\n\
-                      \tif r.search(s) != null:\n\t\tpass\n\tvar n = r.search_all(s).size()\n";
+                      \tif r.search(s) != null:\n\t\tpass\n\tvar n = r.search_all(s).size()\n\
+                      \tvar column = text_edit.search(s, 0, 1, 2).x\n";
         assert_eq!(findings(&UNCHECKED_MATCH, source), []);
+        let own = "func f():\n\tvar a = index.search(s).name\n\nfunc search(s):\n\treturn s\n";
+        assert_eq!(findings(&UNCHECKED_MATCH, own), []);
         for pattern in [
             "a]",
             "a{",
@@ -232,6 +255,11 @@ mod tests {
             "{a}",
             "(*atomic:(a))",
             "(*UTF)a",
+            "[a[:b]",
+            "[[:]",
+            "[[:a[:]",
+            "[[:a]:]",
+            "(?x)a # (",
         ] {
             assert!(fault(pattern).is_none(), "{pattern}");
         }
