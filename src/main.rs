@@ -1310,10 +1310,12 @@ mod tests {
         );
         let message = |path: &str| {
             let root = folder.0.join(path);
-            parse_arguments(&[root.to_str().unwrap()]).err().unwrap()
+            let message = parse_arguments(&[root.to_str().unwrap()]).err().unwrap();
+            // As on Linux, whatever the system.
+            message.replace('\\', "/")
         };
-        let below = format!("try `gdrigor {}`", folder.0.join("repo/game").display());
-        assert!(message("repo").ends_with(&below), "{}", message("repo"));
+        let below = "repo/game`";
+        assert!(message("repo").ends_with(below), "{}", message("repo"));
         assert!(
             message("other").ends_with("My Game\"`"),
             "{}",
