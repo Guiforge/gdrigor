@@ -2,7 +2,10 @@
 //! [--format text|github|json]`: always the whole
 //! project. `--explain RULE` only prints what a rule is about, `--show-settings` what would run.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
+use std::fmt::Write as _;
 use std::io::Write;
 use std::num::NonZero;
 use std::path::{Component, Path, PathBuf};
@@ -37,7 +40,7 @@ use context::Context;
 use index::Index;
 use output::Format;
 use project::{Project, Script, Unread};
-use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
+use rules::{Diagnostic, READ_ERROR, Rule};
 use settings::Settings;
 
 const HELP: &str = "\
@@ -216,22 +219,44 @@ fn lint() -> ExitCode {
     if let Some(fixed) = fixed {
         let _ = writeln!(stderr, "{fixed} fixed");
     }
-    let _ = writeln!(
-        stderr,
-        "{} files, {} read errors, {} silenced, {} ms",
-        report.files,
-        report.errors,
-        report.silenced,
-        started.elapsed().as_millis()
-    );
-    let ignore_checks = [INVALID_IGNORE, UNUSED_IGNORE];
-    for name in cli.active.iter().map(|r| r.name).chain(ignore_checks) {
-        let count = report.diagnostics.iter().filter(|d| d.rule == name).count();
-        if count > 0 {
-            let _ = writeln!(stderr, "  {name}: {count}");
-        }
-    }
+    let millis = started.elapsed().as_millis();
+    let _ = stderr.write_all(summary(&report, millis).as_bytes());
     ExitCode::from(report.code())
+}
+
+/// "1 file", "2 files".
+fn count(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// What goes to stderr after the alerts: the counts, and what to do next.
+fn summary(report: &Report, millis: u128) -> String {
+    let mut text = format!(
+        "{}, {}, {} hidden by ignore comments, {millis} ms\n",
+        count(report.files, "file"),
+        count(report.errors, "read error"),
+        report.silenced
+    );
+    if report.diagnostics.is_empty() {
+        return text;
+    }
+    let mut counts = BTreeMap::new();
+    for d in &report.diagnostics {
+        *counts.entry(d.rule).or_insert(0) += 1;
+    }
+    let mut counts: Vec<_> = counts.into_iter().collect();
+    // Stable: rules with as many alerts stay in the order of their names.
+    counts.sort_by_key(|(_, n)| Reverse(*n));
+    let _ = writeln!(text, "{}:", count(report.diagnostics.len(), "alert"));
+    for (rule, n) in counts {
+        let _ = writeln!(text, "  {rule}: {n}");
+    }
+    // A file that cannot be read has no rule to explain, and stops `--add-ignores`.
+    if report.errors == 0 {
+        text += "next: `gdrigor --explain RULE` says why; `gdrigor --add-ignores` silences them all, \
+            to start clean on an old project\n";
+    }
+    text
 }
 
 fn explain_rule(name: Option<&OsStr>) -> ExitCode {
@@ -626,6 +651,7 @@ fn work(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::UNUSED_IGNORE;
 
     /// A temporary folder, deleted at the end of the test.
     struct TempFolder(PathBuf);
@@ -764,6 +790,34 @@ mod tests {
     fn folder_without_script() {
         let folder = TempFolder::new("empty", &[("a.txt", b"")]);
         assert_eq!(lint(&folder.0).code(), 2);
+    }
+
+    #[test]
+    fn summary_counts_and_says_what_next() {
+        let mut report = Report {
+            files: 1,
+            errors: 0,
+            silenced: 0,
+            diagnostics: Vec::new(),
+        };
+        assert_eq!(
+            summary(&report, 5),
+            "1 file, 0 read errors, 0 hidden by ignore comments, 5 ms\n"
+        );
+        report.diagnostics = ["in-keys", "size-zero", "size-zero"]
+            .map(|rule| Diagnostic {
+                file: String::new(),
+                line: 1,
+                column: 1,
+                rule,
+                message: String::new(),
+                fix: Vec::new(),
+            })
+            .to_vec();
+        let text = summary(&report, 5);
+        let lines: Vec<_> = text.lines().skip(1).collect();
+        assert_eq!(lines[..3], ["3 alerts:", "  size-zero: 2", "  in-keys: 1"]);
+        assert!(lines[3].contains("--explain RULE") && lines[3].contains("--add-ignores"));
     }
 
     #[test]
