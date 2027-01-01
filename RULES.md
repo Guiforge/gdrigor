@@ -1805,7 +1805,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any script, scene, resource, `.cfg` file or `project.godot`. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, and the `script_templates` folder. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd

@@ -39,7 +39,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     if run_by_hand || class_mentioned || test_suite || template {
         return;
     }
-    if is_referenced(cx) {
+    if is_referenced(cx) || is_linked_sample(cx) {
         return;
     }
     findings.push(Finding {
@@ -48,6 +48,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             "nothing refers to this script (path, `class_name`, uid): remove it and its `.uid`"
                 .to_string(),
     });
+}
+
+/// The README links to the folder, as in `[samples](extra/samples)`: these scripts are there to be
+/// read.
+fn is_linked_sample(cx: &Context) -> bool {
+    let Some((folder, _)) = cx.file.rsplit_once('/') else {
+        return false;
+    };
+    let readme = fs::read_to_string(cx.project.root.join("README.md")).unwrap_or_default();
+    let links = readme.split("](").skip(1);
+    links
+        .filter_map(|l| l.split(')').next())
+        .any(|link| link.trim_start_matches("./").trim_end_matches('/') == folder)
 }
 
 /// Another script, a scene or a resource names this script by its path or its uid.
@@ -140,6 +153,24 @@ mod tests {
             let scene = format!("[ext_resource type=\"Script\" uid=\"{uid}\"]\n");
             let files = [("a.gd", "extends Node\n"), ("b.tscn", scene.as_str())];
             assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{uid}");
+        }
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn samples_linked_by_the_readme() {
+        let root = std::env::temp_dir().join(format!("gdrigor-readme-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = [("extra/samples/a.gd", "extends Node\n")];
+        for (readme, count) in [
+            ("See [samples](extra/samples).\n", 0),
+            ("See [samples](./extra/samples/).\n", 0),
+            // A folder described in passing proves nothing.
+            ("The code is in `extra/samples`.\n", 1),
+            ("See [more](extra).\n", 1),
+        ] {
+            fs::write(root.join("README.md"), readme).unwrap();
+            assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{readme}");
         }
         fs::remove_dir_all(&root).unwrap();
     }
