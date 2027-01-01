@@ -95,13 +95,13 @@ pub fn optional_paths(index: &Index) -> Vec<String> {
 fn may_be_missing(node: &SyntaxNode) -> bool {
     call_with_argument(node).is_some_and(|c| {
         let is_on = |class: &str| receiver_code(&c).as_deref() == Some(class);
-        let mode = c.arguments().nth(1).map(|m| code(m.syntax()));
+        let mode = || c.arguments().nth(1).map(|m| code(m.syntax()));
         let name = called_name(&c).unwrap_or_default();
         match name.as_str() {
             "file_exists" | "dir_exists" | "dir_exists_absolute" => true,
             "exists" => is_on("ResourceLoader"),
             "open" => {
-                is_on("FileAccess") && mode.is_some_and(|m| m.starts_with("FileAccess . WRITE"))
+                is_on("FileAccess") && mode().is_some_and(|m| m.starts_with("FileAccess . WRITE"))
             }
             _ => name.starts_with("save"),
         }
