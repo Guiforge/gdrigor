@@ -101,7 +101,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [unbound-tree-tween](#unbound-tree-tween) | a tween that outlives its node |
 | [await-in-process](#await-in-process) | an `await` in code that runs every frame |
 | [load-in-process](#load-in-process) | a load or a search on every frame |
-| [typed-array-from-map](#typed-array-from-map) | the result of `map` stored in a typed array |
+| [typed-array-from-map](#typed-array-from-map) | an untyped array, as from `map`, stored in a typed array |
 | [shallow-nested-copy](#shallow-nested-copy) | a copy that still shares its content |
 | [assert-with-side-effect](#assert-with-side-effect) | an action hidden in an `assert` |
 | [string-signal-connect](#string-signal-connect) | a signal named by a string |
@@ -1057,7 +1057,7 @@ func _process(_delta):
 
 ### typed-array-from-map
 
-`map` returns an untyped `Array`, and storing it in an `Array[T]` fails at runtime. Use `target.assign(source.map(f))`. The rule stays silent if your project declares its own `map` function.
+`map` returns an untyped `Array`, and storing it in an `Array[T]` fails at runtime. Use `target.assign(source.map(f))`. The same goes for the `[...]` of a ternary, and for `d.get(key, [])`, which fails when the key is missing. The rule stays silent if your project declares its own `map` or `get` function.
 
 ```gdscript
 # Bad
