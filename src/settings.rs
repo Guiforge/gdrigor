@@ -41,7 +41,14 @@ impl Default for Settings {
             strict: false,
             enable: Vec::new(),
             exclude: list(&["addons"]),
-            tests: list(&["test_*", "*_test.gd", "test/*", "tests/*"]),
+            tests: list(&[
+                "test_*",
+                "*_test.gd",
+                "test/*",
+                "tests/*",
+                "*/test/*",
+                "*/tests/*",
+            ]),
             check_function: None,
             names: Vec::new(),
             palette: None,
@@ -370,10 +377,22 @@ mod tests {
     #[test]
     fn patterns_and_folders() {
         let settings = Settings::default();
-        for name in ["test_a.gd", "x/a_test.gd", "test/a.gd", "tests/unit/a.gd"] {
+        for name in [
+            "test_a.gd",
+            "x/a_test.gd",
+            "test/a.gd",
+            "tests/unit/a.gd",
+            "x/test/a.gd",
+            "game/x/tests/a.gd",
+        ] {
             assert!(settings.is_test(name), "{name}");
         }
-        for name in ["contest/a.gd", "x/test/a.gd", "contest_a.gd", "a_tests.gd"] {
+        for name in [
+            "contest/a.gd",
+            "x/attest/a.gd",
+            "contest_a.gd",
+            "a_tests.gd",
+        ] {
             assert!(!settings.is_test(name), "{name}");
         }
         assert!(matches("*shot*", "my_shots.gd") && !matches("a*b", "ab_c"));
