@@ -418,7 +418,7 @@ fn parse(file: &SourceFile) -> Result<SyntaxTree, Diagnostic> {
         }
     };
     match tree.errors().into_iter().next() {
-        Some(e) => fail(Some(e.start), e.message),
+        Some(e) => fail(Some(rules::position(&tree, e.start)), e.message),
         None => Ok(tree),
     }
 }
@@ -592,6 +592,25 @@ mod tests {
         let folder = TempFolder::new("bytes", &[("a.gd", source.as_bytes())]);
         let report = lint(&folder.0);
         assert_eq!(report.code(), 0, "{:?}", report.diagnostics);
+    }
+
+    /// Editors do not count the BOM as a column.
+    #[test]
+    fn columns_of_a_first_line_after_a_bom() {
+        let folder = TempFolder::new(
+            "bom",
+            &[
+                ("a.gd", "\u{feff}var a = [].size() == 0\n".as_bytes()),
+                ("b.gd", "\u{feff}func f(:\n".as_bytes()),
+                ("c.gd", "func f(:\n".as_bytes()),
+            ],
+        );
+        let columns: Vec<_> = lint(&folder.0)
+            .diagnostics
+            .iter()
+            .map(|d| d.column)
+            .collect();
+        assert_eq!(columns, [9, 7, 7]);
     }
 
     #[test]

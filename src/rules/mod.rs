@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use gdsyntax::{SyntaxNode, ast};
+use gdsyntax::{Position, SyntaxNode, SyntaxTree, ast};
 
 use crate::context::{Context, start};
 use crate::project::Project;
@@ -223,6 +223,14 @@ pub fn check_project(project: &Project, active: &[&Rule]) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// A BOM is no character of the first line: editors do not count it.
+pub fn position(tree: &SyntaxTree, mut position: Position) -> Position {
+    if position.line == 1 && tree.source().starts_with('\u{feff}') {
+        position.column = position.column.saturating_sub(1).max(1);
+    }
+    position
+}
+
 /// A tool wrote this file, and says so in a banner before its first declaration: `@generated`, or
 /// on one line or two in a row, one of `GENERATED` and an order to leave the file alone. Nobody
 /// fixes such a file by hand.
@@ -306,7 +314,7 @@ pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
     let diagnostics = findings
         .into_iter()
         .map(|(rule, finding)| {
-            let position = cx.tree.position(finding.offset);
+            let position = position(cx.tree, cx.tree.position(finding.offset));
             Diagnostic {
                 file: cx.file.to_string(),
                 line: position.line,
