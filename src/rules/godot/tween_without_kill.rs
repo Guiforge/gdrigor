@@ -1,9 +1,8 @@
 //! Replacing a stored tween without killing it leaves both animating at once.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var};
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var, code_tokens};
 
-use super::descendants_of;
 use crate::context::{
     Context, enclosing_named_function, is_call_to, is_local, receiver_code, start, strip_self,
 };
@@ -37,9 +36,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         ) else {
             continue;
         };
-        // `_ready` and `_init` run only once.
+        // These run only once.
         if f.name()
-            .is_some_and(|n| matches!(n.text(), "_ready" | "_init"))
+            .is_some_and(|n| matches!(n.text(), "_ready" | "_init" | "setup"))
         {
             continue;
         }
@@ -59,14 +58,18 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .descendants()
             .filter_map(CallExpr::cast)
             .any(|c| is_call_to(&c, &["create_tween"]));
-        // shortcut: a `kill` done by a function called earlier is not seen; follow calls if that
-        // shows up.
-        let guarded = descendants_of::<CallExpr>(f.syntax()).any(|c| {
-            start(c.syntax()) < start(assignment.syntax())
-                && is_call_to(&c, &["kill", "is_running", "is_valid"])
-                && receiver_code(&c).is_some_and(|r| strip_self(&r) == name)
-        });
-        if creates && !guarded {
+        // `if t: return`, `await t.finished`: the function knows about the old tween.
+        let read_before = || {
+            code_tokens(f.syntax())
+                .take_while(|t| usize::from(t.text_range().start()) < start(assignment.syntax()))
+                .any(|t| t.text() == name)
+        };
+        // A `kill` in another function may well run before this one.
+        let killed = || {
+            cx.calls(&["kill"])
+                .any(|c| receiver_code(&c).is_some_and(|r| strip_self(&r) == name))
+        };
+        if creates && !read_before() && !killed() {
             report(
                 findings,
                 assignment.syntax(),
@@ -97,7 +100,7 @@ func f():
                 r#"var t: Tween
 func f():
 	t = node.create_tween().set_trans(Tween.TRANS_SINE)
-	t.kill()
+	t.play()
 "#,
                 3,
             ),
@@ -117,6 +120,25 @@ func f():
     #[test]
     fn stays_quiet() {
         for source in [
+            r#"var t: Tween
+func f():
+	t = create_tween()
+func stop():
+	self.t.kill()
+"#,
+            r#"var t: Tween
+func f():
+	if t:
+		await t.finished
+	t = create_tween()
+"#,
+            r#"func f():
+	inherited = create_tween()
+"#,
+            r#"var t: Tween
+func setup():
+	t = create_tween()
+"#,
             r#"var t: Tween
 func f():
 	if t != null:

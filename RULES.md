@@ -938,7 +938,7 @@ func g():
 
 ### tween-without-kill
 
-A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready` and `_init` are skipped, and so is a function that first calls `kill`, `is_running` or `is_valid` on the tween.
+A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere.
 
 ```gdscript
 # Bad
