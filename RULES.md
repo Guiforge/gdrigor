@@ -326,7 +326,7 @@ func f():
 
 ### no-else-return
 
-After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`.
+After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`. A chain of three returning branches or more is left alone: it reads like a `match`.
 
 ```gdscript
 # Bad

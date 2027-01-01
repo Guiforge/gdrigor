@@ -19,6 +19,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if needless_bool::if_fix(cx, &if_stmt).is_some() {
             continue;
         }
+        // Three returning branches or more read like a `match`: in line, they are easier to compare.
+        let bodies = std::iter::once(if_stmt.body())
+            .chain(if_stmt.elif_clauses().map(|e| e.body()))
+            .chain(if_stmt.else_clause().map(|e| e.body()));
+        if bodies.take_while(|b| ends_with_return(b.clone())).count() >= 3 {
+            continue;
+        }
         // True while every branch so far ends with `return`.
         let mut all_return = ends_with_return(if_stmt.body());
         for elif in if_stmt.elif_clauses() {
@@ -59,7 +66,8 @@ mod tests {
     fn reports() {
         let source = "func f(a, b):\n\tif a:\n\t\treturn 1\n\telse:\n\t\treturn 2\n";
         assert_eq!(findings(&RULE, source), [4]);
-        let source = "func f(a, b):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\treturn 2\n\telse:\n\t\treturn 3\n";
+        let source =
+            "func f(a, b):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\treturn 2\n\telse:\n\t\tg()\n";
         assert_eq!(findings(&RULE, source), [4, 6]);
         // An annotation alone on its line is not a statement.
         let source = "func f(a):\n\tif a:\n\t\treturn 1\n\t\t@warning_ignore_restore(\"x\")\n\telse:\n\t\treturn 2\n";
@@ -70,6 +78,8 @@ mod tests {
     fn stays_quiet() {
         let source = "func f(a, b):\n\tif a:\n\t\tg()\n\telse:\n\t\treturn 2\n\tif b:\n\t\treturn 1\n\treturn 0\n";
         assert_eq!(findings(&RULE, source), []);
+        let chain = "func f(a, b):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\treturn 2\n\telse:\n\t\treturn 3\n";
+        assert_eq!(findings(&RULE, chain), []);
         // The second `elif` follows one that does not return, so it cannot become an `if`.
         let source = "func f(a, b, c):\n\tif a:\n\t\treturn 1\n\telif b:\n\t\tg()\n\telif c:\n\t\treturn 3\n\telse:\n\t\treturn 4\n";
         assert_eq!(findings(&RULE, source), [4]);
