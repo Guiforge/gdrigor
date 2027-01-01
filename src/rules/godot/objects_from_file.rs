@@ -12,6 +12,41 @@ pub const RULE: Rule = Rule {
     check,
 };
 
+/// Types whose text cannot contain an object (checked in 4.8 with hostile texts).
+const VALUE_TYPES: &[&str] = &[
+    "AABB",
+    "Basis",
+    "Color",
+    "Plane",
+    "Projection",
+    "Quaternion",
+    "Rect2",
+    "Rect2i",
+    "Transform2D",
+    "Transform3D",
+    "Vector2",
+    "Vector2i",
+    "Vector3",
+    "Vector3i",
+    "Vector4",
+    "Vector4i",
+];
+
+/// A fixed text, or one that starts as a value: `"Color" + text`.
+fn gives_value(text: Expr) -> bool {
+    let mut first = text;
+    let mut is_fixed = true;
+    while let Expr::Binary(b) = &first {
+        let Some(left) = b.lhs() else { return false };
+        is_fixed = false;
+        first = left;
+    }
+    string_value(first).is_some_and(|t| {
+        let name = t.split('(').next().unwrap_or_default();
+        is_fixed || VALUE_TYPES.contains(&name)
+    })
+}
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let is_config_file = |t: Option<Type>| t.is_some_and(|t| t.text().trim() == "ConfigFile");
     let variables = cx.nodes::<Var>(SyntaxKind::VAR).filter_map(|v| {
@@ -46,7 +81,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let bare = matches!(call.callee(), Some(Expr::Name(_)));
         let unsafe_read = match name.as_str() {
-            "str_to_var" | "bytes_to_var_with_objects" => bare && string_value(argument).is_none(),
+            "str_to_var" | "bytes_to_var_with_objects" => bare && !gives_value(argument),
             "get_var" => !bare && bool_value(argument) == Some(true),
             "load" | "parse" | "load_encrypted" | "load_encrypted_pass" => {
                 receiver_code(&call).is_some_and(|r| config_files.contains(&r))
@@ -121,6 +156,25 @@ mod tests {
 "#,
                 3,
             ),
+            (
+                r#"func f():
+	var a = str_to_var("Object" + t)
+"#,
+                2,
+            ),
+            (
+                r#"func f():
+	var a = str_to_var("Array" + t)
+"#,
+                2,
+            ),
+            // A closing parenthesis in `t` does not help: only the start counts.
+            (
+                r#"func f():
+	var a = str_to_var(t + "Color")
+"#,
+                2,
+            ),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
         }
@@ -129,6 +183,11 @@ mod tests {
     #[test]
     fn stays_quiet() {
         for source in [
+            r#"func f():
+	var a = str_to_var("Color" + t)
+	var b = str_to_var("Vector2" + t + u)
+	var c = str_to_var("Vector3(%s)" % t)
+"#,
             r#"func f():
 	var a = str_to_var("[1, 2]")
 "#,
