@@ -1,7 +1,7 @@
 //! A function that returns several things returns a class, not a bag: a misspelled key or a wrong
 //! index only fails at run time.
 
-use gdsyntax::ast::{ArrayExpr, AstNode, Expr, ReturnStmt};
+use gdsyntax::ast::{ArrayExpr, AstNode, DictEntry, Expr, ReturnStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::serialization::is_saved;
@@ -9,7 +9,7 @@ use super::{
     enclosing_loose_virtual, expected_type, infer, is_container, is_object, or_fractions,
     returned_values, returns_of, text_keys,
 };
-use crate::context::{Context, called_name, enclosing_named_function};
+use crate::context::{Context, called_name, enclosing_named_function, is_call_to, strip_parens};
 use crate::rules::general::has_imposed_signature;
 use crate::rules::{Finding, Rule, report};
 
@@ -79,6 +79,7 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         // `PackedStringArray`, and `Array[String]` does not compile.
         if enclosing_named_function(statement.syntax()).is_some_and(|f| has_imposed_signature(&f))
             || enclosing_loose_virtual(statement.syntax()).is_some()
+            || is_stored(cx, &statement)
         {
             continue;
         }
@@ -95,6 +96,16 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
             ),
         );
     }
+}
+
+/// `{"with": f()}`: what `f` returns is a part of this data, often saved with it.
+fn is_stored(cx: &Context, statement: &ReturnStmt) -> bool {
+    let function = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
+    function.is_some_and(|name| {
+        cx.nodes::<DictEntry>(SyntaxKind::DICT_ENTRY)
+            .filter_map(|e| e.value())
+            .any(|v| matches!(strip_parens(v), Expr::Call(c) if is_call_to(&c, &[name.text()])))
+    })
 }
 
 /// The type that every `return` of this function gives.
@@ -145,6 +156,17 @@ mod tests {
             message.contains("`-> Array[int]`, or `Array[float]`"),
             "{message}"
         );
+    }
+
+    #[test]
+    fn a_tuple_stored_in_a_dictionary_is_data() {
+        let source = |body: &str| format!("func f():\n\treturn [1, x]\nfunc g():\n\t{body}\n");
+        for body in ["return {\"with\": f()}", "s.data = {\"with\": (self.f())}"] {
+            assert_eq!(findings(&TUPLE_RETURN, &source(body)), [], "{body}");
+        }
+        for body in ["return {\"with\": f()[0]}", "return {f(): 1}", "return f()"] {
+            assert_eq!(findings(&TUPLE_RETURN, &source(body)), [2], "{body}");
+        }
     }
 
     #[test]

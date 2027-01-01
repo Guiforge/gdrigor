@@ -35,21 +35,24 @@ const LOADERS: &[&str] = &[
     "set_config",
 ];
 
+/// In a function that writes a class as data.
+pub fn is_in_saver(cx: &Context, node: &SyntaxNode) -> bool {
+    let name = enclosing_named_function(node).and_then(|f| f.name());
+    name.is_some_and(|name| {
+        let name = name.text().trim_start_matches('_');
+        SAVERS.contains(&name) || name.starts_with("save_") || is_result_exported(cx, name)
+    })
+}
+
 /// The dictionary is written as data, or returned by an override: its parent returns a
 /// `Dictionary`, and Godot refuses a class there.
 pub fn is_saved(cx: &Context, d: &DictExpr) -> bool {
-    let is_saver = |f: &Func| {
-        f.name().is_some_and(|name| {
-            let name = name.text().trim_start_matches('_');
-            SAVERS.contains(&name) || name.starts_with("save_") || is_result_exported(cx, name)
-        })
-    };
     let is_text = |value: Expr| match strip_parens(value) {
         Expr::Call(call) => is_call_to(&call, &["var_to_str"]),
         _ => false,
     };
     let parent = || overridden(cx, d.syntax())?.declared_type.as_deref();
-    enclosing_named_function(d.syntax()).is_some_and(|f| is_saver(&f))
+    is_in_saver(cx, d.syntax())
         || d.entries().filter_map(|e| e.value()).any(is_text)
         || is_returned(d.syntax()) && parent().is_some_and(|t| t.starts_with("Dictionary"))
 }

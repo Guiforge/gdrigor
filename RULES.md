@@ -1368,7 +1368,7 @@ var city: City
 
 ### untyped-nested-container
 
-In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
+In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are. So is what a function that saves data builds, such as `to_dict`.
 
 ```gdscript
 # Bad
@@ -1403,7 +1403,7 @@ func loot() -> Loot:
 
 ### tuple-return
 
-With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. Virtual methods are skipped, since Godot chooses what they return.
+With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. Virtual methods are skipped, since Godot chooses what they return. So is a function whose result is stored in a dictionary, like `{"range": bounds()}`: it is often saved with it.
 
 ```gdscript
 # Bad

@@ -12,7 +12,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 use super::dictionary_as_object::is_exported;
 use super::expected_type::{is_typed_source, name_and_type};
 use super::parameter_read_by_keys::keys_read;
-use super::serialization::{is_loaded_data, writes_own_fields};
+use super::serialization::{is_in_saver, is_loaded_data, writes_own_fields};
 use super::{
     common_type, enclosing_loose_virtual, infer, is_container, is_loose_virtual, is_object,
     or_fractions, returns, returns_any, type_name,
@@ -372,6 +372,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
             is_for_engine
                 || is_array && is_mesh_array(cx, holder)
                 || is_exported(cx, holder)
+                || fault == Fault::NestedContainer && is_in_saver(cx, holder)
                 || value_of(holder).is_some_and(|v| match v {
                     Expr::Dict(d) => !is_array && is_object(cx, &d),
                     v => is_type_tested(&v) || is_from_engine(cx, v),
@@ -539,6 +540,12 @@ mod tests {
         let passed_on = source("s.intersect_shape(q)");
         assert_eq!(findings(&NESTED_CONTAINER, &passed_on), []);
         assert_eq!(findings(&NESTED_CONTAINER, &source("s.search(q)")), [1]);
+        // What is saved stays made of dictionaries.
+        let saver =
+            "func to_dict() -> Dictionary:\n\tvar l: Array[Dictionary] = []\n\treturn g(l)\n";
+        assert_eq!(findings(&NESTED_CONTAINER, saver), []);
+        let other = saver.replace("to_dict", "gather");
+        assert_eq!(findings(&NESTED_CONTAINER, &other), [2]);
     }
 
     #[test]
