@@ -34,7 +34,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if offsets.len() > 1 {
             findings.extend(offsets.into_iter().map(|offset| Finding {
                 offset,
-                message: format!("`{path}` loaded more than once: keep it in a constant"),
+                message: format!(
+                    "`{path}` loaded more than once: keep it in a constant, or just its path if that \
+                     file loads this one too"
+                ),
             }));
         }
     }
@@ -43,13 +46,21 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
         let source =
             "const A = preload(\"res://a.gd\")\nfunc f():\n\tvar _b = load('res://a.gd')\n";
         assert_eq!(findings(&RULE, source), [1, 3]);
+    }
+
+    /// Two scenes whose scripts `preload` each other do not load.
+    #[test]
+    fn advice_warns_about_a_cycle() {
+        let source = "func f():\n\tgo(load(\"res://b.tscn\"))\n\tgo(load(\"res://b.tscn\"))\n";
+        let message = &messages(&RULE, source)[0];
+        assert!(message.contains("just its path if"), "{message}");
     }
 
     #[test]

@@ -310,7 +310,7 @@ func f(x, y):
 
 ### duplicated-load
 
-The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant.
+The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
 
 ```gdscript
 # Bad
@@ -991,7 +991,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad

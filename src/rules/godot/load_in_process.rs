@@ -17,7 +17,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for f in cx.nodes::<Func>(SyntaxKind::FUNC).filter(runs_every_frame) {
         for call in descendants_outside_lambdas::<CallExpr>(f.syntax()) {
             let message = if is_load(&call) {
-                "`load` every frame: use `preload` or keep the resource"
+                "`load` every frame: keep the resource, or `preload` it unless that file loads this one"
             } else if is_call_to(&call, &["find_child"]) {
                 "`find_child` every frame: keep the node in an `@onready` variable"
             } else if is_call_to(&call, &["get_nodes_in_group"]) {
@@ -35,7 +35,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -58,6 +58,16 @@ mod tests {
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
         }
+    }
+
+    /// Two scenes whose scripts `preload` each other do not load.
+    #[test]
+    fn advice_warns_about_a_cycle() {
+        let message = &messages(&RULE, "func _process():\n\tvar a = load(p)\n")[0];
+        assert!(
+            message.contains("unless that file loads this one"),
+            "{message}"
+        );
     }
 
     #[test]
