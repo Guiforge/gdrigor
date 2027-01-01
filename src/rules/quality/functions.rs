@@ -27,9 +27,9 @@ pub const DEEP_NESTING: Rule = Rule {
     check: deep_nesting,
 };
 
-const MAX_LINES: usize = 80;
-const MAX_COMPLEXITY: usize = 15;
-const MAX_DEPTH: usize = 4;
+pub const MAX_LINES: usize = 80;
+pub const MAX_COMPLEXITY: usize = 15;
+pub const MAX_DEPTH: usize = 4;
 
 /// Every function and lambda, with the offset of its `func` keyword.
 fn functions(cx: &Context) -> impl Iterator<Item = (SyntaxNode, usize)> {
@@ -79,19 +79,20 @@ const BLOCKS: [SyntaxKind; 4] = [
 ];
 
 fn too_long(cx: &Context, findings: &mut Vec<Finding>) {
+    let max = cx.project.settings.limit(TOO_LONG.name);
     let source: Vec<&str> = cx.tree.source().lines().collect();
     for (function, offset) in functions(cx) {
         let first = cx.tree.position(offset).line;
         let line_of = |end: TextSize| cx.tree.position(end.into()).line;
         // The node ends at or after its code: if it is short enough, skip the costly `code_range`.
-        if line_of(function.text_range().end()) < first + MAX_LINES {
+        if line_of(function.text_range().end()) < first + max {
             continue;
         }
         let Some(range) = code_range(&function) else {
             continue;
         };
         let last = line_of(range.end());
-        if last < first + MAX_LINES {
+        if last < first + max {
             continue;
         }
         let data = table_lines(cx, &function);
@@ -103,12 +104,12 @@ fn too_long(cx: &Context, findings: &mut Vec<Finding>) {
                     .is_some_and(|t| !t.trim().is_empty() && !is_ignore_line(t))
             })
             .count();
-        if count > MAX_LINES {
+        if count > max {
             findings.push(Finding {
                 fix: Vec::new(),
                 offset,
                 message: format!(
-                    "function of {count} lines (at most {MAX_LINES}): move parts into named \
+                    "function of {count} lines (at most {max}): move parts into named \
                      functions"
                 ),
             });
@@ -133,6 +134,7 @@ fn table_lines(cx: &Context, function: &SyntaxNode) -> HashSet<usize> {
 }
 
 fn too_complex(cx: &Context, findings: &mut Vec<Finding>) {
+    let max = cx.project.settings.limit(TOO_COMPLEX.name);
     let branches = by_function(cx, BLOCKS.into_iter().chain([SyntaxKind::ELIF_CLAUSE]));
     for (function, offset) in functions(cx) {
         // McCabe as in Ruff C901: `and`, `or` and ternaries do not count.
@@ -145,12 +147,12 @@ fn too_complex(cx: &Context, findings: &mut Vec<Finding>) {
                 None => 1,
             })
             .sum::<usize>();
-        if count > MAX_COMPLEXITY {
+        if count > max {
             findings.push(Finding {
                 fix: Vec::new(),
                 offset,
                 message: format!(
-                    "complexity {count} (at most {MAX_COMPLEXITY}): split the function, or replace \
+                    "complexity {count} (at most {max}): split the function, or replace \
                      branches with a table"
                 ),
             });
@@ -159,6 +161,7 @@ fn too_complex(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 fn deep_nesting(cx: &Context, findings: &mut Vec<Finding>) {
+    let max = cx.project.settings.limit(DEEP_NESTING.name);
     let blocks = by_function(cx, BLOCKS);
     for (function, offset) in functions(cx) {
         let deepest = blocks
@@ -176,14 +179,14 @@ fn deep_nesting(cx: &Context, findings: &mut Vec<Finding>) {
             })
             .max_by_key(|&(depth, _)| depth);
         if let Some((depth, block)) = deepest
-            && depth > MAX_DEPTH
+            && depth > max
         {
             let line = cx.tree.position(block).line;
             findings.push(Finding {
                 fix: Vec::new(),
                 offset,
                 message: format!(
-                    "{depth} nested blocks at line {line} (at most {MAX_DEPTH}): exit early with \
+                    "{depth} nested blocks at line {line} (at most {max}): exit early with \
                      `return` or `continue`, or extract a function"
                 ),
             });

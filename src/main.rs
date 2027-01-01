@@ -823,6 +823,52 @@ mod tests {
     }
 
     #[test]
+    fn set_limits() {
+        let toml =
+            b"strict = true\n[limits]\nfunction-too-long = 2\ntoo-complex = 1\ndeep-nesting = 1\n\
+            file-too-long = 3\ntoo-many-arguments = 1\n";
+        let code = b"func f(a, b):\n\tif a:\n\t\tif b:\n\t\t\tpass\n";
+        let folder = TempFolder::new(
+            "limits",
+            &[
+                ("project.godot", b"".as_slice()),
+                ("gdrigor.toml", toml),
+                ("a.gd", code),
+            ],
+        );
+        let cli = parse_arguments(&[folder.0.to_str().unwrap()]).unwrap();
+        let limited = [
+            "function-too-long",
+            "too-complex",
+            "deep-nesting",
+            "file-too-long",
+            "too-many-arguments",
+        ];
+        let active: Vec<_> = cli
+            .active
+            .into_iter()
+            .filter(|r| limited.contains(&r.name))
+            .collect();
+        let sources = Sources::read(&folder.0, cli.settings);
+        let report = run(&folder.0, &sources, &active);
+        let messages: Vec<_> = report
+            .diagnostics
+            .iter()
+            .map(|d| d.message.split(':').next().unwrap())
+            .collect();
+        assert_eq!(
+            messages,
+            [
+                "2 nested blocks at line 3 (at most 1)",
+                "file of 4 lines (at most 3)",
+                "function of 4 lines (at most 2)",
+                "complexity 3 (at most 1)",
+                "2 required parameters (at most 1)",
+            ]
+        );
+    }
+
+    #[test]
     fn folder_without_project_godot() {
         let folder = TempFolder::new("no-project", &[("a.gd", TWO_FINDINGS)]);
         let message = parse_arguments(&[folder.0.to_str().unwrap()])

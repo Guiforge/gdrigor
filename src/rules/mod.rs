@@ -318,7 +318,7 @@ pub fn check(cx: &Context, active: &[&Rule]) -> (Vec<Diagnostic>, usize) {
     let mut findings = Vec::new();
     // A rule that does not run here leaves its ignore comments alone.
     let runs =
-        |r: &&&Rule| !(r.skip_tests && is_test) && !cx.project.settings.ignores(cx.file, r.name);
+        |r: &&&Rule| !(cx.project.settings.ignores(cx.file, r.name) || r.skip_tests && is_test);
     for rule in active.iter().filter(runs) {
         let mut found = Vec::new();
         (rule.check)(cx, &mut found);

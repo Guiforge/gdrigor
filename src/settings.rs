@@ -1,8 +1,19 @@
 //! `gdrigor.toml`, next to `project.godot`: what the linter cannot guess about a project.
 
 use crate::rules;
+use crate::rules::general::too_many_arguments;
+use crate::rules::quality::{file_too_long, functions};
 
 pub const FILE_NAME: &str = "gdrigor.toml";
+
+/// The rules that count something, and the most they accept unless `[limits]` says otherwise.
+pub const LIMITS: [(&str, usize); 5] = [
+    (functions::TOO_LONG.name, functions::MAX_LINES),
+    (file_too_long::RULE.name, file_too_long::MAXIMUM),
+    (functions::TOO_COMPLEX.name, functions::MAX_COMPLEXITY),
+    (functions::DEEP_NESTING.name, functions::MAX_DEPTH),
+    (too_many_arguments::RULE.name, too_many_arguments::MAXIMUM),
+];
 
 /// A rule that needs a missing setting reports nothing.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -32,6 +43,8 @@ pub struct Settings {
     /// Path patterns, written like `tests` or as a plain folder, and the rules or families that
     /// do not run there.
     pub ignore_in: Vec<(String, Vec<String>)>,
+    /// The limits set in `[limits]`, by rule.
+    pub limits: Vec<(String, usize)>,
     /// A word the player must not see, in lowercase, and the word to write instead.
     pub banned_words: Vec<(String, String)>,
 }
@@ -60,6 +73,7 @@ impl Default for Settings {
             min_font_size: None,
             banned_words: Vec::new(),
             ignore_in: Vec::new(),
+            limits: Vec::new(),
         }
     }
 }
@@ -74,7 +88,9 @@ impl Settings {
         for (line, entry) in entries(text)? {
             let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
             let (key, value) = match entry {
-                Entry::Section(name) if ["banned-words", "ignore-in"].contains(&name.as_str()) => {
+                Entry::Section(name)
+                    if ["banned-words", "ignore-in", "limits"].contains(&name.as_str()) =>
+                {
                     section = name;
                     continue;
                 }
@@ -94,6 +110,21 @@ impl Settings {
                     return fail(&format!("unknown rule or family `{n}`"));
                 }
                 settings.ignore_in.push((key, l));
+                continue;
+            }
+            if section == "limits" {
+                if !LIMITS.iter().any(|&(rule, _)| rule == key) {
+                    return fail(&format!("no limit for `{key}`"));
+                }
+                // `u32`, so that adding a limit to a line number cannot overflow.
+                let number = match value {
+                    Value::Integer(n) => u32::try_from(n).ok().filter(|&n| n > 0),
+                    _ => None,
+                };
+                let Some(number) = number else {
+                    return fail(&format!("`{key}` takes a whole number above zero"));
+                };
+                settings.limits.push((key, number as usize));
                 continue;
             }
             if section == "banned-words" {
@@ -193,6 +224,16 @@ impl Settings {
             (false, "strict only")
         };
         (on, why.to_string())
+    }
+
+    /// The most a rule of `LIMITS` accepts.
+    pub fn limit(&self, rule: &str) -> usize {
+        let set = self.limits.iter().rev().find(|(name, _)| name == rule);
+        let default = || LIMITS.iter().find(|&&(name, _)| name == rule);
+        // A rule that counts nothing has no limit.
+        set.map(|&(_, n)| n)
+            .or_else(|| default().map(|&(_, n)| n))
+            .unwrap_or(usize::MAX)
     }
 
     /// A test or a tool: a file the player never runs.
@@ -502,6 +543,11 @@ mod tests {
             ("palette = \"a\" spacings = \"b\"", 1),
             ("palette", 1),
             ("[other]", 1),
+            ("[limits]\nfunction-too-long = 0", 2),
+            ("[limits]\nfunction-too-long = -1", 2),
+            ("[limits]\nfunction-too-long = 1.5", 2),
+            ("[limits]\nfunction-too-long = \"80\"", 2),
+            ("[limits]\ntoo-long = 80", 2),
             ("[ignore-in]\n\"a/\" = [\"size-zero\"]", 2),
             ("[ignore-in]\n\"a/*\" = [\"size-zer\"]", 2),
             ("[ignore-in]\n\"a/*\" = [\"unused-ignore\"]", 2),

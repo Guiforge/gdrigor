@@ -10,7 +10,7 @@ pub const RULE: Rule = Rule {
     check,
 };
 
-const MAXIMUM: usize = 1000;
+pub const MAXIMUM: usize = 1000;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let count = cx
@@ -19,12 +19,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         .lines()
         .filter(|l| !is_ignore_line(l))
         .count();
-    if count > MAXIMUM {
+    let max = cx.project.settings.limit(RULE.name);
+    if count > max {
         findings.push(Finding {
             fix: Vec::new(),
             offset: 0,
             message: format!(
-                "file of {count} lines (at most {MAXIMUM}): move one topic to another script"
+                "file of {count} lines (at most {max}): move one topic to another script"
             ),
         });
     }

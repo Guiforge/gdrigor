@@ -27,7 +27,7 @@ pub mod repeated_string;
 mod self_assignment;
 mod size_zero;
 mod strip_characters;
-mod too_many_arguments;
+pub mod too_many_arguments;
 
 pub const RULES: &[Rule] = &[
     size_zero::RULE,

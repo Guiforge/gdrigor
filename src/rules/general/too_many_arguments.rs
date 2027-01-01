@@ -13,15 +13,16 @@ pub const RULE: Rule = Rule {
     check,
 };
 
-const MAXIMUM: usize = 6;
+pub const MAXIMUM: usize = 6;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    let max = cx.project.settings.limit(RULE.name);
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
         // A call may leave out those with a default value.
         let count = function.params().map_or(0, |p| {
             p.params().filter(|p| p.default_value().is_none()).count()
         });
-        if count <= MAXIMUM {
+        if count <= max {
             continue;
         }
         // Filling the fields of a class is the whole job of a constructor.
@@ -30,7 +31,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             findings.push(Finding { fix: Vec::new(),
                 offset: func_offset(function.syntax()),
                 message: format!(
-                    "{count} required parameters (at most {MAXIMUM}): group those that belong together in a small class"
+                    "{count} required parameters (at most {max}): group those that belong together in a small class"
                 ),
             });
         }
