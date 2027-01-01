@@ -11,11 +11,8 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    if is_base_of_tests(cx) {
-        return;
-    }
     for (d, mentions) in unused_by_game(cx, |_| true) {
-        if mentions.test_code > 0 {
+        if mentions.test_code > 0 && !is_base_of_tests(cx) {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!(

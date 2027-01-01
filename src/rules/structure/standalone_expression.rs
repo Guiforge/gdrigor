@@ -16,9 +16,8 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let statements = cx
         .nodes::<ExprStmt>(SyntaxKind::EXPR_STMT)
-        .filter(|s| !is_loop_body(s.syntax()))
+        .filter(|s| s.expr().is_some_and(|e| has_no_effect(&e)) && !is_loop_body(s.syntax()))
         .filter_map(|s| s.expr())
-        .filter(has_no_effect)
         .map(|e| finding(e.syntax()));
     // At class level, a string used as a comment has its own node kind.
     let strings = cx
