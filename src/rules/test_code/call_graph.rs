@@ -10,7 +10,7 @@ use gdsyntax::rowan::TextRange;
 use crate::context::{enclosing_named_function, is_local, nodes};
 use crate::index::Index;
 use crate::project::{Kind, Project, Script};
-use crate::rules::unused::VIRTUAL_METHODS;
+use crate::rules::engine;
 
 /// `name`, or `owner.name`.
 pub type NamedRef = (Option<String>, String);
@@ -265,7 +265,6 @@ pub fn reachability(project: &Project) -> Reachability {
 
 fn reached(project: &Project, graph: &Graph) -> FunctionNames {
     let scripts = &project.scripts;
-    let virtual_methods: HashSet<&str> = VIRTUAL_METHODS.lines().collect();
     let mut starts = Vec::new();
     for (i, script) in scripts.iter().enumerate() {
         for (function, named) in &script.links {
@@ -294,7 +293,7 @@ fn reached(project: &Project, graph: &Graph) -> FunctionNames {
             let mentions = project.mentions(&d.name);
             if is_loaded
                 || mentions.test_strings + mentions.scenes > 0
-                || virtual_methods.contains(d.name.as_str())
+                || engine::is_virtual(&d.name)
             {
                 starts.push((i, d.name.as_str()));
             }

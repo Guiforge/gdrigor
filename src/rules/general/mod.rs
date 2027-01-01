@@ -4,7 +4,7 @@ use gdsyntax::ast::Func;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
-use super::unused::VIRTUAL_METHODS;
+use super::engine;
 
 mod collapsible_else_if;
 mod duplicate_condition;
@@ -58,7 +58,7 @@ pub const RULES: &[Rule] = &[
 pub(super) fn has_imposed_signature(function: &Func) -> bool {
     function
         .name()
-        .is_some_and(|n| n.text() != "_init" && VIRTUAL_METHODS.lines().any(|v| v == n.text()))
+        .is_some_and(|n| n.text() != "_init" && engine::is_virtual(n.text()))
 }
 
 fn in_lambda(node: &SyntaxNode, limit: &SyntaxNode) -> bool {

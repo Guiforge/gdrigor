@@ -27,11 +27,6 @@ pub const RULES: &[Rule] = &[
     unused_script::RULE,
 ];
 
-/// Functions that Godot calls on its own: the virtual methods listed by
-/// `godot --headless --dump-extension-api` (4.8), without the `*Extension` classes, plus those of
-/// `Object`, which that dump leaves out.
-pub const VIRTUAL_METHODS: &str = include_str!("virtual_methods.txt");
-
 /// GUT and `GdUnit4` call these functions of a test script without anyone writing their name.
 fn called_by_test_framework(function: &str) -> bool {
     const HOOKS: [&str; 8] = [
@@ -100,7 +95,7 @@ fn unused_by_game<'a>(
         }
         let used = match d.kind {
             Kind::Function => {
-                VIRTUAL_METHODS.lines().any(|v| v == d.name)
+                engine::is_virtual(&d.name)
                     || d.name.starts_with('_')
                         && bases.iter().any(|base| engine::has_member(base, &d.name))
                     || *is_test && called_by_test_framework(&d.name)

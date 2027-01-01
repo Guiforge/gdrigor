@@ -8,7 +8,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, OBJECT_METHODS, same_code, strip_parens};
 use crate::project::Kind;
-use crate::rules::unused::VIRTUAL_METHODS;
+use crate::rules::engine;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -71,7 +71,7 @@ fn hides_a_method_of_object(cx: &Context, access: &AttributeExpr) -> bool {
     access.name().is_some_and(|n| {
         // `_get` and `_set` are virtual methods: calling them from outside is the fault.
         is_called
-            && !VIRTUAL_METHODS.lines().any(|v| v == n.text())
+            && !engine::is_virtual(n.text())
             && n.text()
                 .strip_prefix('_')
                 .is_some_and(|name| OBJECT_METHODS.contains(&name))
