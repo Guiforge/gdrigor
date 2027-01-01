@@ -1,5 +1,7 @@
 //! `range(0, n)` is just `range(n)`.
 
+use std::collections::HashSet;
+
 use gdsyntax::ast::{AstNode, CallExpr, Expr};
 use gdsyntax::literal::LiteralValue;
 
@@ -25,15 +27,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         cx.calls(&["range"])
             .filter(|c| matches!(c.callee(), Some(Expr::Name(_))))
     };
+    // `range(0, a)` then `range(a, b)`: the zero lines up with the other start.
+    let lined_up: HashSet<_> = calls()
+        .filter(|c| starts_at_zero(c) == Some(false))
+        .map(|c| enclosing_function(c.syntax()))
+        .collect();
     for call in calls() {
-        // `range(0, a)` then `range(a, b)`: the zero lines up with the other start.
-        let beside_another = || {
-            let function = enclosing_function(call.syntax());
-            calls().any(|c| {
-                starts_at_zero(&c) == Some(false) && enclosing_function(c.syntax()) == function
-            })
-        };
-        if starts_at_zero(&call) == Some(true) && !beside_another() {
+        if starts_at_zero(&call) == Some(true)
+            && !lined_up.contains(&enclosing_function(call.syntax()))
+        {
             report(
                 findings,
                 call.syntax(),
