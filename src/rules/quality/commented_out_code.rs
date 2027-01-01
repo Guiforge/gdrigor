@@ -17,6 +17,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // sentence stays quiet.
     let mut block: Vec<(usize, &str)> = Vec::new();
     let mut next_line = 0;
+    let mut is_introduced = false;
     for comment in cx.comments {
         let Some(text) = own_line_text(comment) else {
             continue;
@@ -25,7 +26,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let line = cx.tree.position(offset).line;
         let blank = text.trim().is_empty();
         if line != next_line || blank {
-            judge(&block, findings);
+            // `# Usage:`, an empty `#` line, then the code.
+            is_introduced |= block.last().is_some_and(|(_, t)| introduces(t));
+            if !is_introduced {
+                judge(&block, findings);
+            }
+            is_introduced &= line == next_line;
             block.clear();
         }
         if !blank {
@@ -33,7 +39,18 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         next_line = line + 1;
     }
-    judge(&block, findings);
+    if !is_introduced {
+        judge(&block, findings);
+    }
+}
+
+/// `Usage:` or `Use it like so:`, and not `else:`, `State.IDLE:` nor `func f(a):`.
+fn introduces(text: &str) -> bool {
+    let text = text.trim();
+    text.starts_with(char::is_uppercase)
+        && text.contains(char::is_lowercase)
+        && text.ends_with(':')
+        && !text.contains(['(', '=', '.'])
 }
 
 /// The text of a `#` comment alone on its line, unless it talks to a tool.
@@ -175,7 +192,10 @@ mod tests {
         for (source, line) in [
             ("#region Cities\n#var a = 1\n", 2),
             ("# fmt: off\n#var a = 1\n", 2),
-            ("# Example:\n#\n# var a = 1\n", 3),
+            ("# Done.\n#\n# var a = 1\n", 3),
+            ("# if a:\n#\n# g()\n", 3),
+            ("# match a:\n# \tB.ONE:\n#\n# g()\n", 4),
+            ("# Example:\n\n# var a = 1\n", 3),
             ("# pos = Vector2(1, 2)\n", 1),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
@@ -194,6 +214,7 @@ mod tests {
             "# return value\n",
             "# var comment\n",
             "# Example:\n# var a = 1\n",
+            "# Usage:\n#\n# var a = 1\n# a.f()\n#\n# a.g()\n",
             "## var a = 1\n",
             "#region Cities\n#endregion\n",
             "# fmt: off\n# fmt: on\n",
