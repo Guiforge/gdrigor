@@ -105,7 +105,7 @@ fn is_name_exported(cx: &Context, place: &SyntaxNode, name: &str) -> bool {
             .any(|call| {
                 let mut names = call.syntax().descendants().filter_map(NameRef::cast);
                 names.any(|n| {
-                    code(n.syntax()) == name
+                    n.name().is_some_and(|token| token.text() == name)
                         && outside_literals(n.syntax())
                             .and_then(|list| list.parent())
                             .as_ref()
@@ -154,9 +154,9 @@ fn is_key_write(a: &Assignment, name: &str, test: impl Fn(Option<String>) -> boo
     let is_ours = |e: Option<Expr>| e.is_some_and(|e| strip_self(&code(e.syntax())) == name);
     match a.target() {
         Some(Expr::Attribute(t)) => {
-            is_ours(t.base()) && test(t.name().map(|token| token.text().to_string()))
+            test(t.name().map(|token| token.text().to_string())) && is_ours(t.base())
         }
-        Some(Expr::Subscript(s)) => is_ours(s.base()) && test(s.index().and_then(string_value)),
+        Some(Expr::Subscript(s)) => test(s.index().and_then(string_value)) && is_ours(s.base()),
         _ => false,
     }
 }
@@ -178,6 +178,9 @@ fn is_type_kept(cx: &Context, d: &DictExpr, key: &str, key_type: &str) -> bool {
 /// `var d := {...}` or `d["x"] = {...}`, then `return d` as a `Dictionary`, in a file that writes
 /// such data: `JSON.stringify(data)`.
 fn is_part_of_saved(cx: &Context, d: &DictExpr) -> bool {
+    if cx.calls(&["stringify", "store_var"]).next().is_none() {
+        return false;
+    }
     let holder = outside_literals(d.syntax());
     let name = holder.and_then(|h| match Var::cast(h.clone()) {
         Some(v) => v.name(),
@@ -193,7 +196,6 @@ fn is_part_of_saved(cx: &Context, d: &DictExpr) -> bool {
         f.return_type()
             .is_some_and(|t| type_code(&t) == "Dictionary")
             && returns_any(f.syntax(), |e| is_name(&e, name.text()))
-            && cx.calls(&["stringify", "store_var"]).next().is_some()
     })
 }
 
