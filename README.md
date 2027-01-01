@@ -44,7 +44,7 @@ player.gd:25:6: unused-function: function never called: remove `heal`
 ```yaml
 repos:
   - repo: https://github.com/Guiforge/gdrigor
-    rev: v0.3.0
+    rev: v0.4.0
     hooks:
       - id: gdrigor
         args: [game]  # the folder of project.godot, if it is not the root
@@ -55,7 +55,7 @@ Then run `prek install` or `pre-commit install`. The first run compiles gdrigor,
 **As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Windows, macOS, and Linux with glibc 2.35 or later, as in Ubuntu 22.04 or Debian 12), or with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
-cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.3.0
+cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.4.0
 gdrigor path/to/project
 ```
 
@@ -95,7 +95,7 @@ None are needed. To change something, write a `gdrigor.toml` next to `project.go
 
 ```toml
 disable = ["nested-ternary"]
-enable = ["global-random"]  # one of the nine rules that are off by default
+enable = ["global-random"]  # one of the eleven rules that are off by default
 exclude = ["addons"]        # read, but never judged
 ```
 
@@ -107,7 +107,7 @@ Facts as of January 2027, read from each project's code and documentation. Somet
 
 | Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
 | --- | --- | --- | --- | --- | --- | --- |
-| **gdrigor** (Rust)<br>new, v0.3.0, Jan 2027 | 114 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| **gdrigor** (Rust)<br>new, v0.4.0, Jan 2027 | 114 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
 | [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
 | [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
 | [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |

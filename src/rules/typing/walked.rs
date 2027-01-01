@@ -14,10 +14,15 @@ use crate::context::{
     is_call_to, nodes, receiver,
 };
 use crate::index::Index;
+use crate::project::Script;
+
+/// Which of the two sets of `walked_parameters` of a script to read.
+pub type Parameters = fn(&Script) -> &HashSet<(String, usize)>;
 
 /// The function and the position of each parameter it walks, tests with `is Dictionary`, `has` or
 /// `erase`, declares as a `Dictionary`, or hands to a function of the same file that does.
-pub fn walked_parameters(index: &Index) -> HashSet<(String, usize)> {
+/// With `only_loops`, the walked ones alone: their keys are data.
+pub fn walked_parameters(index: &Index, only_loops: bool) -> HashSet<(String, usize)> {
     let is_dictionary = |t| type_code(&t) == "Dictionary";
     let tested = nodes::<TypeTestExpr>(index, SyntaxKind::TYPE_TEST)
         .filter(|test| test.tested_type().is_some_and(is_dictionary))
@@ -30,9 +35,7 @@ pub fn walked_parameters(index: &Index) -> HashSet<(String, usize)> {
         .filter_map(|p| parameter(p.syntax()));
     let mut walked: HashSet<_> = nodes::<ForStmt>(index, SyntaxKind::FOR_STMT)
         .filter_map(|f| parameter(walked_value(&f)?.syntax()))
-        .chain(tested)
-        .chain(asked)
-        .chain(declared)
+        .chain(tested.chain(asked).chain(declared).filter(|_| !only_loops))
         .collect();
     let mut count = 0;
     while walked.len() > count {
@@ -78,10 +81,10 @@ fn parameter(node: &SyntaxNode) -> Option<(String, usize)> {
 }
 
 /// The dictionary, or the variable that holds it, is walked here or by the function it is given to.
-pub fn is_walked(cx: &Context, d: &SyntaxNode) -> bool {
+pub fn is_walked(cx: &Context, d: &SyntaxNode, parameters: Parameters) -> bool {
     let (Some(variable), Some(function)) = (d.parent().and_then(Var::cast), enclosing_function(d))
     else {
-        return is_given_to_walker(cx, d);
+        return is_given_to_walker(cx, d, parameters);
     };
     let Some(name) = variable.name() else {
         return false;
@@ -94,13 +97,13 @@ pub fn is_walked(cx: &Context, d: &SyntaxNode) -> bool {
             NameRef::cast(n.clone())
                 .and_then(|n| n.name())
                 .is_some_and(|token| token.text() == name.text())
-                && is_given_to_walker(cx, &n)
+                && is_given_to_walker(cx, &n, parameters)
         }
         _ => false,
     })
 }
 
-fn is_given_to_walker(cx: &Context, node: &SyntaxNode) -> bool {
+fn is_given_to_walker(cx: &Context, node: &SyntaxNode, parameters: Parameters) -> bool {
     // `paste({"nodes": [{"x": 1, "y": 2}]})`: what such a dictionary holds is data too.
     let argument = &literals_around(node)
         .last()
@@ -115,7 +118,7 @@ fn is_given_to_walker(cx: &Context, node: &SyntaxNode) -> bool {
     position.is_some_and(|position| {
         let parameter = (name, position);
         let mut scripts = cx.project.scripts.iter();
-        scripts.any(|script| script.walked_parameters.contains(&parameter))
+        scripts.any(|script| parameters(script).contains(&parameter))
     })
 }
 

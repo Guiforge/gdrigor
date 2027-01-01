@@ -2,6 +2,27 @@
 
 ## 0.4.0
 
+No new rule: this version is about being right and being solid.
+
+Fewer wrong alerts:
+
+- Files that say a tool wrote them and that nobody should edit them get no alert at all.
+- `misplaced-doc-comment` skips banners like `## vars ######`.
+- `tween-without-kill` is now off by default: whether two tweens overlap often depends on timing, which the code does not show. Add it to `enable` to keep it.
+- `parameter-read-by-keys` is now off by default too: it still takes too much real data, such as JSON, for an object.
+- `parameter-read-by-keys` and `untyped-dictionary` skip a method name that several scripts declare and that is called on an object.
+- `tuple-return` and `dictionary-return` skip `to_pretty` and `_to_...` functions.
+- `dictionary-as-object` follows data into `JSON.stringify` through `append` and `=`, and skips a dictionary whose keys a `for` reads.
+- `private-access` skips calls like `_connect`, named after a method of `Object`.
+- `call-by-literal-name` skips a hook that no script of the game has, guarded by `has_method`.
+- `call-by-literal-name` skips the text given to a method or a signal, and calls on classes of the engine.
+- `parameter-read-by-keys` skips functions that a list runs, such as with `filter`, and the keys of `get_property_list`.
+- `duplicated-load` skips a file listed several times in one table.
+- `only-used-by-tests` skips `mock`, `mocks` and `fixtures` folders.
+- `missing-res-path` skips an add-on that `.gitignore` leaves out.
+
+More solid:
+
 - The Linux programs of the releases are several times faster. They now need glibc 2.35 or later (Ubuntu 22.04, Debian 12): on older or musl systems, build with `cargo install`.
 - `--fix` no longer turns `var a := k in d.keys()` into a line Godot refuses to load when `d` has no type.
 - `--add-ignores` no longer takes minutes on a very long file with thousands of alerts.

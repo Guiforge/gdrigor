@@ -4,22 +4,11 @@ Fewer false alarms come first. A new rule ships only if most of its alerts are u
 
 The numbers below come from a rough prototype script, not from gdrigor, run on the official Godot demos and eight open source Godot 4 projects: 1805 scripts and 1291 scenes. Expect them to move once a rule is written.
 
-## Next
+## Always
 
-**Fewer false alarms** in the rules we have. Aim for less than 10% wrong alerts for any rule that is on by default.
+**Fewer false alarms.** Aim for less than 10% wrong alerts for any rule that is on by default. Before each release, two versions are compared on the same public games, and every alert that appears or disappears is read.
 
-## Then, a release with no new rule
-
-Version 0.4 only makes gdrigor more reliable:
-
-- **Broken and odd files**: feed it thousands of damaged scripts and scenes. It must never crash, hang or write a file it did not understand.
-- **Real projects**: run every release on the same set of public games, and read every alert that appears or disappears.
-- **`--fix`**: run small scripts in Godot before and after, and compare what they print.
-- **Every system**: start the published programs on Windows, macOS and Linux, not only the tests.
-- **False alarms**: a new blind count, on projects never used before. Any rule above 10% is fixed, or turned off by default.
-- **Bugs first**: no open bug report or false alarm left when it ships.
-
-## After that, things written twice
+## Next, things written twice
 
 Version 0.5, each one measured on real projects first:
 

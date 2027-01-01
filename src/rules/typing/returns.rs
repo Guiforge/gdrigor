@@ -51,6 +51,9 @@ fn check_dictionary(cx: &Context, findings: &mut Vec<Finding>) {
         _ => None,
     });
     for (statement, d) in objects {
+        if is_format_of_a_caller(&statement) {
+            continue;
+        }
         let fields: Vec<String> = text_keys(&d)
             .into_iter()
             .map(|(key, t)| match t {
@@ -78,7 +81,7 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         // The engine imposes the return type: `_get_configuration_warnings` gives a
         // `PackedStringArray`, and `Array[String]` does not compile.
         if enclosing_named_function(statement.syntax()).is_some_and(|f| has_imposed_signature(&f))
-            || enclosing_loose_virtual(statement.syntax()).is_some()
+            || is_format_of_a_caller(&statement)
             || is_stored(cx, &statement)
         {
             continue;
@@ -96,6 +99,13 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
             ),
         );
     }
+}
+
+/// The engine, or a library such as a logger, calls this function and expects this shape.
+fn is_format_of_a_caller(statement: &ReturnStmt) -> bool {
+    let function = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
+    function.is_some_and(|n| n.text() == "to_pretty" || n.text().starts_with("_to_"))
+        || enclosing_loose_virtual(statement.syntax()).is_some()
 }
 
 /// `{"with": f()}`: what `f` returns is a part of this data, often saved with it.
@@ -172,5 +182,16 @@ mod tests {
     #[test]
     fn tuple_return() {
         assert_marked(&TUPLE_RETURN, include_str!("tuple_return.gd"));
+    }
+    #[test]
+    fn stays_quiet_when_a_caller_outside_chose_the_format() {
+        for name in ["to_pretty", "_to_entry", "_get_property_list"] {
+            let source = format!("func {name}():\n\treturn [1, \"a\"]\n");
+            assert_eq!(findings(&TUPLE_RETURN, &source), [], "{name}");
+            let source = format!("func {name}():\n\treturn {{\"a\": x, \"b\": 1}}\n");
+            assert_eq!(findings(&DICTIONARY_RETURN, &source), [], "{name}");
+        }
+        let source = "func to_entry():\n\treturn {\"a\": x, \"b\": 1}\n";
+        assert_eq!(findings(&DICTIONARY_RETURN, source), [2]);
     }
 }

@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-use gdsyntax::ast::{AstNode, Expr, Literal, Member, ParamList, Type, Var, code_tokens};
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Literal, Member, ParamList, Type, Var, code_tokens};
 use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
@@ -114,8 +114,12 @@ pub struct Script {
     pub shrunk: Vec<String>,
     /// See `missing_res_path::optional_paths`.
     pub optional_paths: Vec<String>,
+    /// The `x.f(...)` that it calls, `self`, `super` and classes aside: `x` may have any type.
+    pub called_on_objects: HashSet<String>,
     /// See `walked::walked_parameters`.
     pub walked_parameters: HashSet<(String, usize)>,
+    /// Those of them that a `for` walks.
+    pub looped_parameters: HashSet<(String, usize)>,
     /// Name, count in code, count in strings. Moved into `Project`.
     mentions: Vec<(String, usize, usize)>,
     /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
@@ -192,7 +196,9 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         enumerated: enumerated(tree.source(), index),
         shrunk: called_on(tree.source(), index, await_in_live_iteration::REMOVALS).collect(),
         optional_paths: missing_res_path::optional_paths(index),
-        walked_parameters: walked::walked_parameters(index),
+        called_on_objects: called_on_objects(index),
+        walked_parameters: walked::walked_parameters(index, false),
+        looped_parameters: walked::walked_parameters(index, true),
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,
         actions: unknown_input_action::added_names(index, "add_action"),
@@ -204,6 +210,21 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         steps: call_graph::steps(index),
         statics: call_graph::statics(index),
     }
+}
+
+/// See `Script::called_on_objects`.
+fn called_on_objects(index: &Index) -> HashSet<String> {
+    nodes::<CallExpr>(index, SyntaxKind::CALL)
+        .filter_map(|call| {
+            let Expr::Attribute(callee) = call.callee()? else {
+                return None;
+            };
+            let base = code(callee.base()?.syntax());
+            let is_object = !matches!(base.as_str(), "self" | "super")
+                && !base.starts_with(|c: char| c.is_ascii_uppercase());
+            is_object.then(|| callee.name().map(|n| n.text().to_string()))?
+        })
+        .collect()
 }
 
 /// See `Script::mentions`.

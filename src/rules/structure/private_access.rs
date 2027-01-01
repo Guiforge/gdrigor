@@ -6,8 +6,9 @@ use gdsyntax::ast::{
 };
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, same_code, strip_parens};
+use crate::context::{Context, OBJECT_METHODS, same_code, strip_parens};
 use crate::project::Kind;
+use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -28,6 +29,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if !name.text().starts_with('_') || matches!(base, Expr::SelfExpr(_)) {
+            continue;
+        }
+        if hides_a_method_of_object(&access) {
             continue;
         }
         // `super` parses as an ordinary name.
@@ -55,6 +59,23 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             ),
         });
     }
+}
+
+/// `U._connect(a, b)`: the `_` only avoids the name of `Object.connect`, it hides nothing.
+fn hides_a_method_of_object(access: &AttributeExpr) -> bool {
+    let node = access.syntax();
+    let is_called = node
+        .parent()
+        .and_then(CallExpr::cast)
+        .is_some_and(|c| c.callee().is_some_and(|f| f.syntax() == node));
+    access.name().is_some_and(|n| {
+        // `_get` and `_set` are virtual methods: calling them from outside is the fault.
+        is_called
+            && !VIRTUAL_METHODS.lines().any(|v| v == n.text())
+            && n.text()
+                .strip_prefix('_')
+                .is_some_and(|name| OBJECT_METHODS.contains(&name))
+    })
 }
 
 fn name_text(e: &Expr) -> Option<String> {
@@ -298,5 +319,18 @@ mod tests {
             ("b.gd", "class Inner:\n\tvar _x\n"),
         ];
         assert_eq!(project_findings(&RULE, &files), [("a.gd".to_string(), 2)]);
+    }
+    #[test]
+    fn stays_quiet_when_the_underscore_only_avoids_a_method_of_object() {
+        let lines = |call: &str| {
+            let source = format!("func f(u, s):\n\t{call}\n");
+            findings(&RULE, &source)
+        };
+        assert_eq!(lines("u._connect(s)"), []);
+        assert_eq!(lines("u._emit_signal(s)"), []);
+        // A virtual method, another name, or not a call.
+        for call in ["u._set(s, 1)", "u._connection(s)", "print(u._connect)"] {
+            assert_eq!(lines(call), [2], "{call}");
+        }
     }
 }

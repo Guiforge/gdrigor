@@ -4,8 +4,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
 use crate::context::{
-    Context, called_name, code, enclosing_named_function, is_call_to, is_local, receiver,
-    receiver_code, string_value, strip_parens,
+    Context, OBJECT_METHODS, called_name, code, enclosing_named_function, is_call_to, is_local,
+    receiver, receiver_code, string_value, strip_parens,
 };
 use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
@@ -25,13 +25,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // Not an identifier: it is an argument of a `Callable`, not a name.
         if name.is_empty()
             || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
-            || receiver(&call).is_some_and(|r| may_be_callable(cx, &r))
+            || receiver(&call).is_some_and(|r| may_be_callable(cx, &r) || is_engine(&r))
             || method == "has_method"
                 && (receiver(&call).is_some_and(|r| is_singleton(&r))
                     // A plugin may bring this method: there is no type to test.
-                    || !cx.project.declares_function(&name)
-                    // Several unrelated scripts have it: no type covers them all.
-                    || owners(cx, &name) > 1)
+                    // No script of the game has it, or several unrelated ones: no type to test.
+                    || owners(cx, &name) != 1)
+            // `if x.has_method("hook"): x.call("hook")`, for a method nobody in the game has.
+            || owners(cx, &name) == 0 && is_guarded(cx, &name)
             || receiver_code(&call).is_some_and(|r| !matches!(r.as_str(), "self" | "super"))
                 && unknown_methods_are_errors(cx)
         {
@@ -39,6 +40,49 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         report(findings, call.syntax(), message(&call, &method, &name));
     }
+}
+
+/// `DisplayServer.call("file_dialog_show")`: the only way to call what an older version of Godot
+/// does not have.
+fn is_engine(r: &Expr) -> bool {
+    const CLASSES: &[&str] = &[
+        "AudioServer",
+        "ClassDB",
+        "DirAccess",
+        "DisplayServer",
+        "Engine",
+        "EditorInterface",
+        "FileAccess",
+        "Input",
+        "InputMap",
+        "JavaScriptBridge",
+        "NavigationServer2D",
+        "NavigationServer3D",
+        "OS",
+        "PhysicsServer2D",
+        "PhysicsServer3D",
+        "ProjectSettings",
+        "RenderingServer",
+        "ResourceLoader",
+        "ResourceSaver",
+        "Time",
+        "TranslationServer",
+        "XRServer",
+    ];
+    matches!(r, Expr::Name(_)) && CLASSES.contains(&code(r.syntax()).as_str())
+}
+
+/// `x.emit_signal` or `x.done`: a method or a signal, that no variable shares its name with.
+fn is_method(cx: &Context, name: &str) -> bool {
+    let mut declared = cx.project.declarations_of(name).peekable();
+    let known = OBJECT_METHODS.contains(&name) || declared.peek().is_some();
+    known && declared.all(|(_, d)| matches!(d.kind, Kind::Function | Kind::Signal))
+}
+
+/// The file asks `has_method` for this name.
+fn is_guarded(cx: &Context, name: &str) -> bool {
+    cx.calls(&["has_method"])
+        .any(|c| c.arguments().next().and_then(string_value).as_deref() == Some(name))
 }
 
 /// Godot then refuses `x.method()` when the type of `x` does not have it: the name has to be text.
@@ -118,7 +162,13 @@ fn may_be_callable(cx: &Context, r: &Expr) -> bool {
             }
             name
         }
-        Expr::Attribute(a) => a.name().map(|n| n.text().to_string()).unwrap_or_default(),
+        Expr::Attribute(a) => {
+            let name = a.name().map(|n| n.text().to_string()).unwrap_or_default();
+            if is_method(cx, &name) {
+                return true;
+            }
+            name
+        }
         // `actions[i]` or a lambda: often a `Callable`.
         Expr::Subscript(_) | Expr::Lambda(_) => return true,
         Expr::Call(c) => return is_call_to(c, &["Callable", "bind"]),
@@ -250,5 +300,42 @@ mod tests {
             ("b.gd", "var callback: Callable\n"),
         ];
         assert_eq!(project_findings(&RULE, &files), []);
+    }
+    #[test]
+    fn stays_quiet_on_an_optional_hook() {
+        let lines = |source: &str, other: &str| {
+            let files = [("a.gd", source), ("test_mock.gd", other)];
+            project_findings(&RULE, &files).len()
+        };
+        let guarded = "func f(x):\n\tif x.has_method(\"hook\"):\n\t\tx.call(\"hook\")\n";
+        // No script of the game has it: a test double is not a type to test with `is`.
+        assert_eq!(lines(guarded, "func hook():\n\tpass\n"), 0);
+        assert_eq!(lines(guarded, ""), 0);
+        // Without the guard, or with a script of the game that has it.
+        assert_eq!(lines("func f(x):\n\tx.call(\"hook\")\n", ""), 1);
+        let source = format!("{guarded}func hook():\n\tpass\n");
+        assert_eq!(lines(&source, ""), 2);
+    }
+    #[test]
+    fn stays_quiet_when_the_name_is_an_argument() {
+        let lines = |call: &str| {
+            let source =
+                format!("signal done\nvar member\nfunc f(x):\n\t{call}\nfunc update():\n\tpass\n");
+            findings(&RULE, &source)
+        };
+        for call in [
+            "x.emit_signal.call_deferred(\"resized\")",
+            "x.update.call(\"update\")",
+            "x.done.call_deferred(\"update\")",
+            "DisplayServer.call(\"file_dialog_show\", 1)",
+            "Engine.call_deferred(\"update\")",
+            "OS.callv(\"update\", [])",
+        ] {
+            assert_eq!(lines(call), [0; 0], "{call}");
+        }
+        // A variable or an autoload may be an object of the project.
+        for call in ["x.member.call(\"update\")", "Global.call(\"update\")"] {
+            assert_eq!(lines(call), [4], "{call}");
+        }
     }
 }

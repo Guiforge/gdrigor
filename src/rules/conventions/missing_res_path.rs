@@ -1,5 +1,6 @@
 //! A complete `res://` path must point to something that exists.
 
+use std::fs;
 use std::path::Path;
 
 use gdsyntax::ast::{AstNode, AttributeExpr, BinaryExpr, BinaryOp, Const, Literal, NameRef, Var};
@@ -42,9 +43,23 @@ fn problem(project: &Project, text: &str, path: &str) -> Option<String> {
              `res://{}`",
             found.first()?
         )),
-        None if project.root.join(path).exists() => None,
+        None if project.root.join(path).exists() || is_ignored_addon(project, path) => None,
         None => Some(format!("`{text}` does not exist: fix the path")),
     }
+}
+
+/// An add-on that is not there while `.gitignore` leaves add-ons out: it is installed apart.
+// shortcut: patterns are not read, and only the `.gitignore` next to `project.godot`.
+fn is_ignored_addon(project: &Project, path: &str) -> bool {
+    let mut parts = path.split('/');
+    let (Some("addons"), Some(addon)) = (parts.next(), parts.next()) else {
+        return false;
+    };
+    !project.root.join("addons").join(addon).exists()
+        && fs::read_to_string(project.root.join(".gitignore")).is_ok_and(|text| {
+            let mut lines = text.lines().map(str::trim);
+            lines.any(|l| !l.starts_with(['#', '!']) && l.contains("addons"))
+        })
 }
 
 /// The autoloads, main scene, icon and splash image of `project.godot`. Other settings may name
@@ -231,5 +246,22 @@ mod tests {
             let files = [("a.gd", source), ("b.gd", other)];
             assert_eq!(project_findings(&RULE, &files), [], "{source}");
         }
+    }
+    #[test]
+    fn stays_quiet_on_an_addon_installed_apart() {
+        let source = "var a = \"res://addons/menu/a.tscn\"\nvar b = \"res://art/b.png\"\n";
+        let lines = |ignore: &str, folder: &str| {
+            let name = format!("gdrigor-ignore-{}", std::process::id());
+            let root = std::env::temp_dir().join(name);
+            fs::create_dir_all(root.join(folder)).unwrap();
+            fs::write(root.join(".gitignore"), ignore).unwrap();
+            let found = run(&[&RULE], &[("a.gd", source)], &root).0;
+            fs::remove_dir_all(&root).unwrap();
+            found.iter().map(|d| d.line).collect::<Vec<_>>()
+        };
+        assert_eq!(lines("addons/*\n!addons/gd-plug/\n", ""), [2]);
+        // The add-on is there, or nothing says that add-ons stay out of the repository.
+        assert_eq!(lines("addons/*\n", "addons/menu"), [1, 2]);
+        assert_eq!(lines("# addons\n*.log\n", ""), [1, 2]);
     }
 }
