@@ -2,12 +2,33 @@
 
 use std::collections::HashSet;
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr, ForStmt, Func, Literal, NameRef, Var};
+use gdsyntax::ast::{
+    AstNode, BinaryExpr, BinaryOp, CallExpr, Expr, ForStmt, Func, Literal, MatchStmt, Var,
+};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::descendants_of;
-use crate::context::{Context, called_name, code, is_call_to, receiver_code, string_value};
+use super::{descendants_of, holders};
+use crate::context::{
+    Context, called_name, code, is_call_to, receiver, receiver_code, string_value,
+};
 use crate::rules::{Finding, Rule, report};
+
+/// The methods that give a text made of the one they are called on, or given.
+const KEEPS_THE_NAME: &[&str] = &[
+    "duplicate",
+    "format",
+    "get_base_dir",
+    "lstrip",
+    "path_join",
+    "replace",
+    "rstrip",
+    "slice",
+    "strip_edges",
+    "substr",
+    "to_lower",
+    "trim_prefix",
+    "trim_suffix",
+];
 
 pub const RULE: Rule = Rule {
     name: "archive-path-traversal",
@@ -23,12 +44,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             // Not the dots of `"Downloading..."`.
             .any(|text| text == ".." || text.contains("../") || text.contains("/.."))
     };
-    if !cx.writes("ZIPReader") || !cx.writes("get_files") || cx.writes("simplify_path") || looks() {
+    // Only the names listed by a variable known to be a `ZIPReader`.
+    let readers = holders(cx, "ZIPReader");
+    if readers.is_empty() || cx.writes("simplify_path") || looks() {
         return;
     }
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
         let function = function.syntax();
-        let entries = entry_names(function);
+        let entries = entry_names(function, &readers);
         // `is_safe(entry)` or `Paths.is_safe(entry)`: a function of the project may be the check.
         let checked = descendants_of::<CallExpr>(function).any(|call| {
             let is_ours = receiver_code(&call).is_none_or(|r| {
@@ -38,9 +61,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             });
             is_ours
                 && called_name(&call).is_some_and(|name| cx.project.declares_function(&name))
-                && call.arguments().any(|a| uses(a.syntax(), &entries))
+                && call.arguments().any(|a| carries(&a, &entries, &readers))
         });
-        if checked {
+        if checked || compares(function, &entries, &readers) {
             continue;
         }
         for call in descendants_of::<CallExpr>(function) {
@@ -51,7 +74,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             if is_call_to(&call, &["open"])
                 && receiver_code(&call).is_some_and(|r| r == "FileAccess")
                 && code(mode.syntax()).contains("WRITE")
-                && uses(path.syntax(), &entries)
+                && carries(&path, &entries, &readers)
             {
                 report(
                     findings,
@@ -64,8 +87,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// The variables of the function that hold a name from `get_files`, or a text made from one.
-fn entry_names(function: &SyntaxNode) -> HashSet<String> {
+/// The variables of the function that hold a name from a zip, or a text made from one.
+fn entry_names(function: &SyntaxNode, readers: &[String]) -> HashSet<String> {
     let mut names = HashSet::new();
     // In source order, so a variable comes after those it is made from.
     for node in function.descendants() {
@@ -76,35 +99,58 @@ fn entry_names(function: &SyntaxNode) -> HashSet<String> {
         } else {
             continue;
         };
-        let (Some(name), Some(value)) = (name, value) else {
-            continue;
-        };
-        let lists = value
-            .syntax()
-            .descendants()
-            .filter_map(CallExpr::cast)
-            .any(|call| is_call_to(&call, &["get_files"]) && !is_of_a_folder(&call));
-        if lists || uses(value.syntax(), &names) {
+        if let (Some(name), Some(value)) = (name, value)
+            && carries(&value, &names, readers)
+        {
             names.insert(name.text().to_string());
         }
     }
     names
 }
 
-/// `dir.get_files()` and `DirAccess.get_files_at` list a folder: its names are safe.
-fn is_of_a_folder(call: &CallExpr) -> bool {
-    receiver_code(call).is_none_or(|r| r.contains("dir") || r.contains("Dir"))
+/// The value of this expression holds the text of a name from the zip. Only what is known to keep
+/// it counts: a size, an index or `validate_filename` do not.
+fn carries(e: &Expr, names: &HashSet<String>, readers: &[String]) -> bool {
+    let any = |mut parts: Vec<Option<Expr>>| {
+        parts
+            .drain(..)
+            .flatten()
+            .any(|part| carries(&part, names, readers))
+    };
+    match e {
+        Expr::Name(n) => n.name().is_some_and(|n| names.contains(n.text())),
+        Expr::Paren(p) => any(vec![p.inner()]),
+        Expr::Subscript(s) => any(vec![s.base()]),
+        Expr::Ternary(t) => any(vec![t.true_value(), t.false_value()]),
+        Expr::Binary(b) if matches!(b.op(), Some(BinaryOp::Add | BinaryOp::Modulo)) => {
+            any(vec![b.lhs(), b.rhs()])
+        }
+        Expr::Array(a) => any(a.elements().map(Some).collect()),
+        Expr::Call(call) => {
+            let name = called_name(call).unwrap_or_default();
+            if name == "get_files" {
+                return receiver_code(call).is_some_and(|r| readers.contains(&r));
+            }
+            let keeps = match receiver(call) {
+                Some(_) => KEEPS_THE_NAME.contains(&name.as_str()),
+                None => ["str", "Array", "PackedStringArray"].contains(&name.as_str()),
+            };
+            let parts = receiver(call).into_iter().chain(call.arguments());
+            keeps && any(parts.map(Some).collect())
+        }
+        _ => false,
+    }
 }
 
-/// One of these names is written here, other than as `name.get_file()`, which drops the folders.
-fn uses(node: &SyntaxNode, names: &HashSet<String>) -> bool {
-    node.descendants().filter_map(NameRef::cast).any(|n| {
-        n.name().is_some_and(|name| names.contains(name.text()))
-            && !n
-                .syntax()
-                .parent()
-                .is_some_and(|p| code(&p).ends_with(". get_file"))
-    })
+/// `if name not in allowed` or `allowed.has(name)`: the function chooses the names it takes.
+fn compares(function: &SyntaxNode, names: &HashSet<String>, readers: &[String]) -> bool {
+    let is_entry = |e: Option<Expr>| e.is_some_and(|e| carries(&e, names, readers));
+    descendants_of::<BinaryExpr>(function).any(|b| {
+        use BinaryOp::{Equal, In, NotEqual, NotIn};
+        matches!(b.op(), Some(Equal | NotEqual | In | NotIn)) && is_entry(b.lhs())
+    }) || descendants_of::<CallExpr>(function)
+        .any(|call| is_call_to(&call, &["has"]) && is_entry(call.arguments().next()))
+        || descendants_of::<MatchStmt>(function).any(|m| is_entry(m.subject()))
 }
 
 #[cfg(test)]
@@ -136,6 +182,23 @@ mod tests {
             "{OPEN}\t\tFileAccess.open(dir + file, FileAccess.WRITE)\n\nfunc open(_p, _m):\n\tpass\n"
         );
         assert_eq!(findings(&RULE, &source), [3]);
+    }
+
+    #[test]
+    fn stays_quiet_without_proof() {
+        for body in [
+            // A folder, whatever its name.
+            "var d := DirAccess.open(s)\n\tfor n in d.get_files():\n\t\tFileAccess.open(n, FileAccess.WRITE)",
+            "var files := r.get_files()\n\tfor i in files.size():\n\t\tFileAccess.open(\"p_%d\" % i, FileAccess.WRITE)",
+            "var total := r.get_files().size()\n\tFileAccess.open(\"log_%d\" % total, FileAccess.WRITE)",
+            "for f in r.get_files():\n\t\tFileAccess.open(s + f.validate_filename(), FileAccess.WRITE)",
+            "for f in r.get_files():\n\t\tif f != \"save.json\":\n\t\t\tcontinue\n\t\tFileAccess.open(f, FileAccess.WRITE)",
+            "for f in r.get_files():\n\t\tif f not in s:\n\t\t\tcontinue\n\t\tFileAccess.open(f, FileAccess.WRITE)",
+            "for f in r.get_files():\n\t\tif s.has(f):\n\t\t\tFileAccess.open(f, FileAccess.WRITE)",
+        ] {
+            let source = format!("func f(r: ZIPReader, s):\n\t{body}\n");
+            assert_eq!(findings(&RULE, &source), [], "{body}");
+        }
     }
 
     #[test]
