@@ -1,11 +1,11 @@
-//! The classes of Godot 4.8 with their parent and signals, as listed by
+//! The classes of Godot 4.8 with their parent, signals and virtual methods, as listed by
 //! `godot --headless --dump-extension-api`: one class per line, `-` for no parent.
 
 use crate::project::{Base, Project, Script};
 
 const CLASSES: &str = include_str!("engine_classes.txt");
 
-/// The parent and the signals of a class of the engine.
+/// The parent and the members of a class of the engine.
 fn class(name: &str) -> Option<(&'static str, std::str::SplitWhitespace<'static>)> {
     CLASSES.lines().find_map(|line| {
         let mut words = line.split_whitespace();
@@ -13,9 +13,10 @@ fn class(name: &str) -> Option<(&'static str, std::str::SplitWhitespace<'static>
     })
 }
 
-pub fn has_signal(mut name: &str, signal: &str) -> bool {
-    while let Some((parent, mut signals)) = class(name) {
-        if signals.any(|s| s == signal) {
+/// A signal, or a virtual method, which starts with `_`.
+pub fn has_member(mut name: &str, member: &str) -> bool {
+    while let Some((parent, mut members)) = class(name) {
+        if members.any(|m| m == member) {
             return true;
         }
         name = parent;

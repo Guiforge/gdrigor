@@ -131,7 +131,7 @@ pub fn listed_folders(index: &Index) -> Vec<String> {
 }
 
 /// `None` for an image, a sound or any other binary file, and for a large text, such as a 3D model.
-fn text_of(path: &Path) -> Option<String> {
+pub fn text_of(path: &Path) -> Option<String> {
     const LIMIT: u64 = 128 * 1024;
     let mut file = fs::File::open(path).ok()?;
     if file.metadata().ok()?.len() > LIMIT {

@@ -231,6 +231,29 @@ fn called_on_objects(index: &Index) -> HashSet<(String, usize)> {
         .collect()
 }
 
+/// `spell_fire` in a cell of a `.csv` or a value of a `.json`: code may call it from there.
+fn count_table_names(files: &[PathBuf], names: &mut HashMap<String, NameUse>) {
+    for path in files {
+        let is = |wanted: &str| path.extension().is_some_and(|e| e == wanted);
+        if !is("csv") && !is("json") {
+            continue;
+        }
+        let text = unused_script::text_of(path).unwrap_or_default();
+        // The whole cell or string only: a sentence of a translation names nothing.
+        let values: Vec<&str> = if is("json") {
+            text.split('"').skip(1).step_by(2).collect()
+        } else {
+            let cells = text.split([',', ';', '\t', '\r', '\n']);
+            cells.map(|c| c.trim().trim_matches('"')).collect()
+        };
+        for value in values {
+            if let Some(name) = names.get_mut(value) {
+                name.mentions.scenes += 1;
+            }
+        }
+    }
+}
+
 /// See `Script::mentions`.
 fn mentions(
     index: &Index,
@@ -534,6 +557,7 @@ impl Project {
                 name.mentions.scenes += 1;
             }
         }
+        count_table_names(&other_files, &mut names);
         let scene_references = texts()
             .flat_map(|text| unused_script::referenced(text))
             .collect();

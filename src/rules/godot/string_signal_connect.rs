@@ -92,9 +92,9 @@ fn is_declared(cx: &Context, object: Option<Expr>, signal: &str) -> bool {
             let (chain, base) = engine::lineage(cx.project, script);
             let declares = |d: &Declaration| d.kind == Kind::Signal && d.name == signal;
             chain.iter().any(|s| s.declarations.iter().any(declares))
-                || base.is_some_and(|b| engine::has_signal(b, signal))
+                || base.is_some_and(|b| engine::has_member(b, signal))
         }
-        None => engine::has_signal(&class, signal),
+        None => engine::has_member(&class, signal),
     }
 }
 

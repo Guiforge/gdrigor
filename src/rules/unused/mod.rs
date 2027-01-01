@@ -81,6 +81,14 @@ fn unused_by_game<'a>(
     let script = project.script(cx.file);
     let is_test =
         LazyCell::new(move || cx.is_test() || script.is_some_and(|s| engine::is_suite(project, s)));
+    // What it extends, inner classes included: `MultiplayerPeerExtension` asks for `_close`.
+    let bases = LazyCell::new(move || -> Vec<&str> {
+        let Some(script) = script else {
+            return Vec::new();
+        };
+        let inner = script.used_as_value.iter().map(String::as_str);
+        inner.chain(engine::lineage(project, script).1).collect()
+    });
     cx.declarations().iter().filter_map(move |d| {
         if !wanted(d.kind) {
             return None;
@@ -93,6 +101,8 @@ fn unused_by_game<'a>(
         let used = match d.kind {
             Kind::Function => {
                 VIRTUAL_METHODS.lines().any(|v| v == d.name)
+                    || d.name.starts_with('_')
+                        && bases.iter().any(|base| engine::has_member(base, &d.name))
                     || *is_test && called_by_test_framework(&d.name)
                     || built_name::may_call(project, &d.name)
             }

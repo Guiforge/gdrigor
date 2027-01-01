@@ -7,7 +7,7 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, Func};
 
 use super::{is_enum_type, is_script_class, unused_by_game, unused_script};
 use crate::context::Context;
-use crate::project::{Declaration, Kind};
+use crate::project::{Declaration, Kind, Script};
 use crate::rules::godot::missing_signal_method;
 use crate::rules::{Finding, Rule, engine};
 
@@ -104,21 +104,48 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             let renamed = kind == Kind::Function
                 && d.name.starts_with("_on_")
                 && missing_signal_method::misses_here(cx);
-            let advice = if renamed {
+            let caller = (kind == Kind::Function)
+                .then(|| dead_caller(cx, &d.name))
+                .flatten();
+            let message = if let Some(caller) = caller {
                 format!(
-                    "`{}` may be the method that `missing-signal-method` misses",
+                    "only called by `{caller}.{}`, which nothing calls: remove both",
+                    d.name
+                )
+            } else if renamed {
+                format!(
+                    "{problem}: `{}` may be the method that `missing-signal-method` misses",
                     d.name
                 )
             } else {
-                format!("remove `{}`{warning}", d.name)
+                format!("{problem}: remove `{}`{warning}", d.name)
             };
             findings.push(Finding {
                 fix: Vec::new(),
                 offset: d.offset,
-                message: format!("{problem}: {advice}"),
+                message,
             });
         }
     }
+}
+
+/// The script of a function of the same name that calls `x.name()`: as nothing else names the
+/// function, that call is the only one of this one. `None` for the caller itself.
+fn dead_caller<'a>(cx: &Context<'a>, name: &str) -> Option<&'a str> {
+    let calls = |s: &Script| s.called_on_objects.iter().any(|(called, _)| called == name);
+    let declares = |s: &Script| {
+        let mut all = s.declarations.iter();
+        all.any(|d| d.kind == Kind::Function && d.name == name)
+    };
+    let scripts = &cx.project.scripts;
+    if scripts.iter().any(|s| s.path == cx.file && calls(s)) {
+        return None;
+    }
+    let caller = scripts
+        .iter()
+        .find(|s| s.path != cx.file && calls(s) && declares(s))?;
+    let file = || caller.path.rsplit('/').next().unwrap_or(&caller.path);
+    Some(caller.class_name.as_deref().unwrap_or_else(file))
 }
 
 /// The value serves without its name: it holds a place before values in use, as in the enum of a
@@ -486,5 +513,64 @@ func _helper():
         );
         let (found, _) = run(&[&FUNCTION], &files[..1], std::path::Path::new(""));
         assert!(found[0].message.contains("remove"), "{found:?}");
+    }
+
+    #[test]
+    fn a_name_in_a_table_is_used() {
+        let root = std::env::temp_dir().join(format!("gdrigor-table-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let source =
+            "func spell_fire():\n\tpass\nfunc spell_ice():\n\tpass\nfunc lost():\n\tpass\n";
+        for (file, text) in [
+            (
+                "t.csv",
+                "id,call\n1,\"spell_fire\"\n2, spell_ice\nthe lost city,3\n",
+            ),
+            (
+                "t.json",
+                "{\"a\": \"spell_fire\", \"b\": [\"spell_ice\"], \"c\": \"lost city\"}",
+            ),
+        ] {
+            std::fs::write(root.join(file), text).unwrap();
+            let files = [("a.gd", source), (file, "")];
+            let found = run(&[&FUNCTION], &files, &root).0;
+            let lines: Vec<_> = found.iter().map(|d| d.line).collect();
+            assert_eq!(lines, [5], "{file}");
+            std::fs::remove_file(root.join(file)).unwrap();
+        }
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn stays_quiet_on_the_virtual_methods_of_extensions() {
+        for source in [
+            "extends MultiplayerPeerExtension\nfunc _close():\n\tpass\n",
+            "extends OpenXRExtensionWrapper\nfunc _on_instance_created(i):\n\tpass\n",
+            "class Peer:\n\textends MultiplayerPeerExtension\n\tfunc _close():\n\t\tpass\nvar p := Peer.new()\n",
+        ] {
+            assert_eq!(findings(&FUNCTION, source), [], "{source}");
+        }
+        let plain = "extends Node\nfunc _close():\n\tpass\n";
+        assert_eq!(findings(&FUNCTION, plain), [2]);
+    }
+
+    #[test]
+    fn names_the_dead_caller() {
+        let files = [
+            (
+                "a.gd",
+                "class_name A\nvar b\nfunc rate():\n\treturn b.rate()\n",
+            ),
+            ("b.gd", "class_name B\nfunc rate():\n\treturn 1\n"),
+        ];
+        let (found, _) = run(&[&FUNCTION], &files, std::path::Path::new(""));
+        let messages: Vec<_> = found.iter().map(|d| d.message.as_str()).collect();
+        assert_eq!(
+            messages,
+            [
+                "function never called: remove `rate`",
+                "only called by `A.rate`, which nothing calls: remove both",
+            ]
+        );
     }
 }
