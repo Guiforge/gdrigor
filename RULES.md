@@ -1393,9 +1393,9 @@ func f():
 
 ### await-in-callback
 
-`filter`, `any`, `all`, `reduce`, `sort_custom` and `bsearch_custom` do not wait for their lambda. When an `await` in it suspends, they get a coroutine state instead of the answer. In Godot 4.8, `filter` then keeps every element, `any` and `all` answer `true`, `sort_custom` and `bsearch_custom` give a wrong order and a wrong index, all without a word. `reduce`, when the last call suspends, stops the calling function with "Trying to call an async function without "await"". Write a `for` loop.
+`filter`, `any`, `all`, `reduce`, `sort_custom` and `bsearch_custom` do not wait for their lambda. When an `await` in it suspends, they get a coroutine state instead of the answer. In Godot 4.8, `filter` then keeps every element, `any` and `all` answer `true`, `sort_custom` and `bsearch_custom` give a wrong order and a wrong index, all without a word. `reduce`, when the last call suspends, stops the calling function with "Trying to call an async function without "await"". Write a `for` loop. For a sort or a search, `await` what the comparison needs before the call.
 
-No alert for `map`, which can start every task and await each one later, for an awaited `reduce`, when the project declares a function with the name of the method, or when every function of that name that is awaited never suspends. Only a lambda written in the call is read.
+No alert for `map`, which can start every task and await each one later, nor for an awaited `reduce` whose lambda awaits its first parameter, so each call waits for the one before. No alert when a function of the project with the name of the method can take the lambda, or when the awaited function never suspends: for `check(x)` and `self.check(x)`, only the functions of this script, of those it extends and of those that extend it count. Only a lambda written in the call is read.
 
 ```gdscript
 # Bad
