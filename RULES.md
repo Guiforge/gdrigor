@@ -120,6 +120,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [invalid-regex](#invalid-regex) | a malformed pattern |
 | [misplaced-doc-comment](#misplaced-doc-comment) | a `##` comment that Godot ignores |
 | [await-emitted-signal](#await-emitted-signal) | an `await` on a signal that was just emitted |
+| [await-in-callback](#await-in-callback) | an `await` in a lambda that the method does not wait for |
 | [use-after-free](#use-after-free) | an object used after `free()` |
 | [thread-not-joined](#thread-not-joined) | a local thread that nothing waits for |
 | [unawaited-task](#unawaited-task) | a task that nothing can wait for |
@@ -1388,6 +1389,25 @@ func f():
 func f():
 	finished.emit.call_deferred()
 	await finished
+```
+
+### await-in-callback
+
+`filter`, `any`, `all`, `reduce`, `sort_custom` and `bsearch_custom` do not wait for their lambda. When an `await` in it suspends, they get a coroutine state instead of the answer. In Godot 4.8, `filter` then keeps every element, `any` and `all` answer `true`, `sort_custom` and `bsearch_custom` give a wrong order and a wrong index, all without a word. `reduce`, when the last call suspends, stops the calling function with "Trying to call an async function without "await"". Write a `for` loop.
+
+No alert for `map`, which can start every task and await each one later, for an awaited `reduce`, when the project declares a function with the name of the method, or when every function of that name that is awaited never suspends. Only a lambda written in the call is read.
+
+```gdscript
+# Bad
+func allowed(items: Array) -> Array:
+	return items.filter(func(item): return await check(item))
+# Good
+func allowed(items: Array) -> Array:
+	var result := []
+	for item in items:
+		if await check(item):
+			result.append(item)
+	return result
 ```
 
 ### use-after-free

@@ -13,6 +13,7 @@ mod allocation_in_draw;
 mod archive_path_traversal;
 mod assert_with_side_effect;
 mod await_emitted_signal;
+mod await_in_callback;
 pub mod await_in_live_iteration;
 mod await_in_process;
 mod await_killable_tween;
@@ -72,6 +73,7 @@ pub const RULES: &[Rule] = &[
     regex::INVALID,
     misplaced_doc_comment::RULE,
     await_emitted_signal::RULE,
+    await_in_callback::RULE,
     use_after_free::RULE,
     thread_not_joined::RULE,
     unawaited_task::RULE,

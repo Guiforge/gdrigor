@@ -10,7 +10,7 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, Literal, Member, ParamList, Type, V
 use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
-use crate::context::{code, nodes, string_content, string_value};
+use crate::context::{code, enclosing_function, nodes, string_content, string_value};
 use crate::index::{Index, words};
 use crate::rules::conventions::{invalid_uid, missing_res_path};
 use crate::rules::general::repeated_string;
@@ -51,6 +51,8 @@ pub struct Declaration {
     pub parameters: Vec<Option<String>>,
     /// How many of them have no default value.
     pub required: usize,
+    /// A function that has an `await` of its own, lambdas aside: a coroutine.
+    pub awaits: bool,
     /// Has an `@export...` annotation: the editor and the scenes use it.
     pub exported: bool,
     /// The written value of an enum member.
@@ -376,6 +378,7 @@ impl Members {
             declared_type,
             parameters: Vec::new(),
             required: 0,
+            awaits: false,
             exported: false,
             value: None,
         });
@@ -396,6 +399,10 @@ impl Members {
                         let all = all.iter().flat_map(ParamList::params);
                         added.required = all.filter(|p| p.default_value().is_none()).count();
                         added.parameters = params.map(|p| p.declared_type().map(written)).collect();
+                        added.awaits = f.syntax().descendants().any(|n| {
+                            n.kind() == SyntaxKind::AWAIT_EXPR
+                                && enclosing_function(&n).as_ref() == Some(f.syntax())
+                        });
                     }
                 }
             }
