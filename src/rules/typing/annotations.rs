@@ -14,7 +14,10 @@ use super::{
     common_type, enclosing_loose_virtual, is_container, is_loose_virtual, is_object, or_fractions,
     returns, returns_any, type_name,
 };
-use crate::context::{Context, called_name, enclosing_function, is_call_to, start, strip_parens};
+use crate::context::{
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
+    strip_self,
+};
 use crate::rules::{Finding, Rule, report};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -26,14 +29,16 @@ enum Fault {
     Variant,
 }
 
-/// Engine methods that return dictionaries: no other type can be written.
+/// Engine methods that return dictionaries or the arrays of a mesh: no other type can be written.
 const ENGINE_METHODS: &[&str] = &[
+    "commit_to_arrays",
     "get_date_dict_from_system",
     "get_datetime_dict_from_system",
     "get_datetime_dict_from_unix_time",
     "get_global_class_list",
     "get_incoming_connections",
     "get_memory_info",
+    "get_mesh_arrays",
     "get_method_list",
     "get_property_list",
     "get_rest_info",
@@ -43,6 +48,7 @@ const ENGINE_METHODS: &[&str] = &[
     "get_version_info",
     "intersect_ray",
     "intersect_shape",
+    "surface_get_arrays",
 ];
 
 macro_rules! rule {
@@ -167,10 +173,27 @@ fn inferred_type(cx: &Context, value: Option<Expr>) -> Option<String> {
 }
 
 /// The value comes from an engine method, and no project function shares its name.
-fn is_from_engine(cx: &Context, value: Option<Expr>) -> bool {
-    matches!(value.map(strip_parens), Some(Expr::Call(call))
+fn is_from_engine(cx: &Context, value: Expr) -> bool {
+    matches!(strip_parens(value), Expr::Call(call)
         if called_name(&call).is_some_and(|n| ENGINE_METHODS.contains(&n.as_str())
             && cx.project.return_type(&n).is_none()))
+}
+
+/// `arrays.resize(Mesh.ARRAY_MAX)`: each position has its own type, and the engine wants a bare
+/// `Array`.
+fn is_mesh_array(cx: &Context, holder: &SyntaxNode) -> bool {
+    let Some((name, _)) = name_and_type(holder) else {
+        return false;
+    };
+    let function = enclosing_function(holder);
+    cx.writes("ARRAY_MAX")
+        && cx.calls(&["resize"]).any(|call| {
+            receiver_code(&call).is_some_and(|r| strip_self(&r) == name.text())
+                && call
+                    .arguments()
+                    .any(|a| code(a.syntax()).ends_with("ARRAY_MAX"))
+                && (function.is_none() || enclosing_function(call.syntax()) == function)
+        })
 }
 
 /// The code tests the type of this `Variant`, whether it is null, or whether it is still alive:
@@ -276,6 +299,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
         }
         SyntaxKind::RETURN_TYPE => holder.parent().is_some_and(|f| {
             Func::cast(f.clone()).is_some_and(|f| is_loose_virtual(&f))
+                || returns_any(&f, |e| is_from_engine(cx, e))
                 || returns_any(&f, |e| match e {
                     Expr::Dict(d) => !is_array && (is_object(cx, &d) || writes_own_fields(cx, &d)),
                     Expr::Array(a) => is_array && returns::is_tuple(cx, &a),
@@ -299,7 +323,8 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
             let value = holder.children().find_map(Expr::cast);
             !is_array
                 && matches!(value.clone().map(strip_parens), Some(Expr::Dict(d)) if is_object(cx, &d))
-                || is_from_engine(cx, value)
+                || value.is_some_and(|v| is_from_engine(cx, v))
+                || is_array && is_mesh_array(cx, holder)
         }
     }
 }
@@ -367,7 +392,9 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
             continue;
         };
         let (container, general) = match (wanted, strip_parens(value.clone())) {
-            (Fault::Array, Expr::Array(_)) => ("Array", "write `: Array[T] =`"),
+            (Fault::Array, Expr::Array(_)) if !is_mesh_array(cx, &holder) => {
+                ("Array", "write `: Array[T] =`")
+            }
             (Fault::Dictionary, Expr::Dict(d)) if !is_object(cx, &d) => (
                 "Dictionary",
                 "write `: Dictionary[K, T] =`, or a small class",
@@ -412,6 +439,20 @@ mod tests {
     }
 
     #[test]
+    fn mesh_arrays() {
+        // `add_surface_from_arrays` wants a bare `Array`: each position has its own type.
+        let source = "var m := []\nfunc f():\n\tself.m.resize(ArrayMesh.ARRAY_MAX)\n\
+                      func g(mesh):\n\tvar a := []\n\ta.resize(Mesh.ARRAY_MAX)\n\
+                      \tvar b: Array = []\n\tb.resize(Mesh.ARRAY_MAX)\n\
+                      \tvar c: Array = mesh.surface_get_arrays(0)\n";
+        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
+        // Another size, or the namesake of another function.
+        let source = "func f():\n\tvar a := []\n\ta.resize(3)\n\tvar b := []\n\
+                      func g(b):\n\tb.resize(Mesh.ARRAY_MAX)\n";
+        assert_eq!(findings(&UNTYPED_ARRAY, source), [2, 4]);
+    }
+
+    #[test]
     fn dictionary_reports() {
         let source = "var a: Dictionary\nfunc f():\n\tvar b := {}\n\tvar c: Dictionary[Variant, Variant] = {}\n\tvar d: Dictionary[Variant, int] = {}\n";
         assert_eq!(findings(&UNTYPED_DICTIONARY, source), [1, 3, 4, 5]);
@@ -440,6 +481,10 @@ mod tests {
         assert_eq!(findings(&UNTYPED_ARRAY, source), []);
         let imposed = "func _get_property_list() -> Array[Dictionary]:\n\tvar l: Array[Dictionary] = []\n\treturn l\n";
         assert_eq!(findings(&NESTED_CONTAINER, imposed), []);
+        let source = |value: &str| format!("func f(s) -> Array[Dictionary]:\n\treturn {value}\n");
+        let passed_on = source("s.intersect_shape(q)");
+        assert_eq!(findings(&NESTED_CONTAINER, &passed_on), []);
+        assert_eq!(findings(&NESTED_CONTAINER, &source("s.search(q)")), [1]);
     }
 
     #[test]

@@ -1314,6 +1314,8 @@ An `Array` without an element type accepts anything, and the mistake appears far
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
+The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`.
+
 ```gdscript
 # Bad
 var cities: Array = []
@@ -1347,7 +1349,7 @@ var city: City
 
 ### untyped-nested-container
 
-In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`.
+In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
 
 ```gdscript
 # Bad
