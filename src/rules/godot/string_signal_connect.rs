@@ -5,6 +5,7 @@ use gdsyntax::ast::{AstNode, Expr, Param, Var};
 
 use crate::context::{Context, called_name, code, receiver, string_value};
 use crate::project::{Declaration, Kind};
+use crate::rules::godot::godot3_connect;
 use crate::rules::{Finding, Rule, engine, report};
 
 pub const RULE: Rule = Rule {
@@ -27,6 +28,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(name) = called_name(&call) else {
             continue;
         };
+        // `godot3-connect` says more about this line.
+        if godot3_connect::old_form(cx, &call).is_some() {
+            continue;
+        }
         let verb = match name.as_str() {
             "emit_signal" => "emit",
             // `connect("host", 80)` is not a signal: the second argument of one is a `Callable`.
@@ -141,6 +146,9 @@ mod tests {
 "#,
             r#"func f():
 	o.call("refresh")
+"#,
+            r#"func f(b: Button):
+	b.connect("pressed", self, "_on_pressed")
 "#,
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");

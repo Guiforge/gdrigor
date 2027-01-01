@@ -108,6 +108,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [typed-array-from-map](#typed-array-from-map) | an untyped array, as from `map`, stored in a typed array |
 | [shallow-nested-copy](#shallow-nested-copy) | a copy that still shares its content |
 | [assert-with-side-effect](#assert-with-side-effect) | an action hidden in an `assert` |
+| [godot3-connect](#godot3-connect) | `connect` written as in Godot 3 |
 | [string-signal-connect](#string-signal-connect) | a signal named by a string |
 | [fragile-node-path](#fragile-node-path) | a node path that breaks easily |
 | [find-child-unowned](#find-child-unowned) | a search that misses nodes created by code |
@@ -1202,6 +1203,21 @@ func f(items):
 func f(items):
 	var erased = items.erase(1)
 	assert(erased)
+```
+
+### godot3-connect
+
+`connect("pressed", self, "_on_pressed")` is how Godot 3 connected a signal. Godot 4.8 refuses it: on a typed object the script does not parse, and on an untyped one the line fails when it runs, so the signal is never connected. The same goes for `disconnect` and `is_connected`. The binds that followed go in `.bind(...)`.
+
+Only with `self` as the target and a method named in quotes: other classes have a `connect` of their own. Silent when the project declares such a function, and in a project still on Godot 3. [string-signal-connect](#string-signal-connect) leaves these lines to this rule.
+
+```gdscript
+# Bad
+func f(button):
+	button.connect("pressed", self, "_on_pressed")
+# Good
+func f(button):
+	button.pressed.connect(_on_pressed)
 ```
 
 ### string-signal-connect

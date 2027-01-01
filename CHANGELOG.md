@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.0
+
+- New rule `godot3-connect`: `connect("pressed", self, "_on_pressed")` is Godot 3, and connects nothing in Godot 4.
+
 ## 0.8.0
 
 Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 works as before, unless it holds one of the mistakes listed at the end.

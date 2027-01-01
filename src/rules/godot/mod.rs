@@ -20,6 +20,7 @@ mod call_by_literal_name;
 mod expression_from_data;
 mod find_child_unowned;
 mod fragile_node_path;
+mod godot3_connect;
 mod inexact_float_equality;
 mod is_class_script_name;
 mod load_in_process;
@@ -57,6 +58,7 @@ pub const RULES: &[Rule] = &[
     typed_array_from_map::RULE,
     shallow_nested_copy::RULE,
     assert_with_side_effect::RULE,
+    godot3_connect::RULE,
     string_signal_connect::RULE,
     fragile_node_path::RULE,
     find_child_unowned::RULE,
