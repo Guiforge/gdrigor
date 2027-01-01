@@ -1380,7 +1380,7 @@ func loot() -> Loot:
 
 ### tuple-return
 
-With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`.
+With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. Virtual methods are skipped, since Godot chooses what they return.
 
 ```gdscript
 # Bad

@@ -8,7 +8,8 @@ use super::{
     enclosing_loose_virtual, expected_type, infer, is_container, is_object, returned_values,
     text_keys,
 };
-use crate::context::{Context, called_name, start};
+use crate::context::{Context, called_name, enclosing_named_function, start};
+use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
 
 pub const DICTIONARY_RETURN: Rule = Rule {
@@ -72,7 +73,12 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         _ => None,
     });
     for (statement, a) in tuples {
-        if enclosing_loose_virtual(statement.syntax()).is_some() {
+        // The engine imposes the return type: `_get_configuration_warnings` gives a
+        // `PackedStringArray`, and `Array[String]` does not compile.
+        let name = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
+        if name.is_some_and(|n| VIRTUAL_METHODS.lines().any(|v| v == n.text()))
+            || enclosing_loose_virtual(statement.syntax()).is_some()
+        {
             continue;
         }
         let types: Vec<Option<String>> = a.elements().map(|e| element_type(cx, e)).collect();
@@ -134,6 +140,9 @@ mod tests {
     fn tuple_stays_quiet() {
         // A typed list, one value, a long list, a virtual method, a packed array.
         let source = "func f() -> Array[Vector2i]:\n\treturn [a, b]\nfunc g():\n\treturn [a]\nfunc h():\n\treturn [1, 2, 3, 4, 5]\nfunc _structured_text_parser(a, t):\n\treturn [a, t]\nfunc i() -> PackedInt32Array:\n\treturn [1, 2]\n";
+        assert_eq!(findings(&TUPLE_RETURN, source), []);
+        // The engine declares `-> PackedStringArray`: no other type compiles.
+        let source = "func _get_configuration_warnings():\n\treturn [\"a\", \"b\"]\n";
         assert_eq!(findings(&TUPLE_RETURN, source), []);
     }
 }
