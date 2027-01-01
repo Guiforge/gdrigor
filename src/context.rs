@@ -168,6 +168,13 @@ pub fn receiver_code(call: &CallExpr) -> Option<String> {
     receiver(call).map(|r| code(r.syntax()))
 }
 
+/// The call that has this node as a direct argument.
+pub fn call_with_argument(node: &SyntaxNode) -> Option<CallExpr> {
+    let list = node.parent()?;
+    (list.kind() == SyntaxKind::ARG_LIST).then_some(())?;
+    CallExpr::cast(list.parent()?)
+}
+
 /// The `code` of a member, where `self.x` and `x` are the same.
 pub fn strip_self(code: &str) -> &str {
     code.strip_prefix("self . ").unwrap_or(code)

@@ -7,8 +7,8 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, ForStmt, NameRef, ParamList, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{
-    Context, called_name, code, enclosing_function, enclosing_named_function, is_call_to, nodes,
-    receiver,
+    Context, call_with_argument, called_name, code, enclosing_function, enclosing_named_function,
+    is_call_to, nodes, receiver,
 };
 use crate::index::Index;
 
@@ -80,12 +80,9 @@ pub fn is_walked(cx: &Context, d: &SyntaxNode) -> bool {
 }
 
 fn is_given_to_walker(cx: &Context, argument: &SyntaxNode) -> bool {
-    let call = argument
-        .parent()
-        .filter(|list| list.kind() == SyntaxKind::ARG_LIST)
-        .and_then(|list| list.parent())
-        .and_then(CallExpr::cast);
-    let Some((name, call)) = call.and_then(|call| Some((called_name(&call)?, call))) else {
+    let Some((name, call)) =
+        call_with_argument(argument).and_then(|call| Some((called_name(&call)?, call)))
+    else {
         return false;
     };
     let position = call.arguments().position(|a| a.syntax() == argument);

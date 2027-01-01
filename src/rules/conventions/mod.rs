@@ -37,13 +37,6 @@ pub const RULES: &[Rule] = &[
     undocumented_script::RULE,
 ];
 
-/// The call that has this node as a direct argument.
-fn call_with_argument(node: &SyntaxNode) -> Option<CallExpr> {
-    let list = node.parent()?;
-    (list.kind() == SyntaxKind::ARG_LIST).then_some(())?;
-    CallExpr::cast(list.parent()?)
-}
-
 /// The `member` of `object.member`.
 fn member_of(expr: Option<Expr>, object: &str) -> Option<String> {
     let Some(Expr::Attribute(attribute)) = expr else {

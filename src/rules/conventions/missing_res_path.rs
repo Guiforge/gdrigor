@@ -6,8 +6,7 @@ use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, called_name, code, receiver_code, start};
-use crate::rules::conventions::call_with_argument;
+use crate::context::{Context, call_with_argument, called_name, code, receiver_code, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
