@@ -2,8 +2,8 @@
 
 use gdsyntax::ast::{AstNode, Expr};
 
-use crate::context::{Context, called_name, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, called_name};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "global-random",
@@ -34,13 +34,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             _ => matches!(name.as_str(), "shuffle" | "pick_random"),
         };
         if global {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: format!(
+            report(
+                findings,
+                call.syntax(),
+                format!(
                     "`{name}` uses the global random state: use a `RandomNumberGenerator` with a \
                      fixed seed"
                 ),
-            });
+            );
         }
     }
 }

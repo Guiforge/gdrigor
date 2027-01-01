@@ -5,7 +5,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, same_code, start};
 use crate::rules::general::identical_branches::shape;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 use crate::suppression::is_ignore_line;
 
 pub const RULE: Rule = Rule {
@@ -27,11 +27,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 // A comment on either branch says why they stay apart.
                 && !has_comment(cx, c1.syntax(), b.syntax())
             {
-                findings.push(Finding {
-                    offset: start(c2.syntax()),
-                    message: "same body as the branch above: join the two conditions with `or`"
-                        .to_string(),
-                });
+                report(
+                    findings,
+                    c2.syntax(),
+                    "same body as the branch above: join the two conditions with `or`",
+                );
             }
             previous = (condition, body);
         }

@@ -4,8 +4,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Func, Stmt};
 
-use crate::context::{Context, enclosing_function, is_call_to, receiver_code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, enclosing_function, is_call_to, receiver_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "unconditional-redraw",
@@ -30,12 +30,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     .calls(&["queue_redraw"])
                     .any(|c| c.syntax() != call.syntax() && redrawn(&c) == redrawn(&call))
             {
-                findings.push(Finding {
-                    offset: start(call.syntax()),
-                    message: "`queue_redraw()` on every frame makes the other calls useless: \
-                              remove it, or put it under an `if` that detects the change"
-                        .to_string(),
-                });
+                report(
+                    findings,
+                    call.syntax(),
+                    "`queue_redraw()` on every frame makes the other calls useless: \
+                              remove it, or put it under an `if` that detects the change",
+                );
             }
             // An early return guards everything after it.
             if statement.syntax().descendants().any(|n| {

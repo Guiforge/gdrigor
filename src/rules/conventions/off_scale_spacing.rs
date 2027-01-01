@@ -3,9 +3,9 @@
 use gdsyntax::ast::{AstNode, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start, string_value, strip_parens};
+use crate::context::{Context, string_value, strip_parens};
 use crate::rules::conventions::palette;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "off-scale-spacing",
@@ -25,10 +25,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         // A negative spacing tightens two lines on purpose.
         if n > 0 && is_spacing(name) && !scale.contains(&n) {
-            findings.push(Finding {
-                offset: start(value.syntax()),
-                message: format!("spacing {n} is off the scale: pick one of `{scale:?}`"),
-            });
+            report(
+                findings,
+                value.syntax(),
+                format!("spacing {n} is off the scale: pick one of `{scale:?}`"),
+            );
         }
     }
 }

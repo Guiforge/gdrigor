@@ -3,8 +3,8 @@
 use gdsyntax::ast::{AstNode, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, is_call_to, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, is_call_to};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "small-font",
@@ -33,10 +33,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if let Some(LiteralValue::Int(n)) = size.value()
             && n < min
         {
-            findings.push(Finding {
-                offset: start(size.syntax()),
-                message: format!("{n} px text: use at least {min} px"),
-            });
+            report(
+                findings,
+                size.syntax(),
+                format!("{n} px text: use at least {min} px"),
+            );
         }
     }
 }

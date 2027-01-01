@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxNode;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr};
 
-use crate::context::{Context, code, receiver_code, start};
+use crate::context::{Context, code, receiver_code};
 use crate::rules::conventions::{configured_later, member_of};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "button-without-focus-none",
@@ -32,10 +32,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if configured_later(cx, &call, disables_focus) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(call.syntax()),
-            message: format!("new `{kind}` takes focus: set `focus_mode = Control.FOCUS_NONE`"),
-        });
+        report(
+            findings,
+            call.syntax(),
+            format!("new `{kind}` takes focus: set `focus_mode = Control.FOCUS_NONE`"),
+        );
     }
 }
 

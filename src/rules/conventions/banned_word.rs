@@ -4,8 +4,8 @@ use gdsyntax::ast::{AstNode, CallExpr, DictEntry, Literal};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, called_name, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, called_name};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "banned-word",
@@ -34,10 +34,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if is_for_developers(literal.syntax()) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(literal.syntax()),
-            message: format!("`{word}` in text the player reads: write `{better}`"),
-        });
+        report(
+            findings,
+            literal.syntax(),
+            format!("`{word}` in text the player reads: write `{better}`"),
+        );
     }
 }
 

@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp};
 
-use crate::context::{Context, may_change, same_code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, may_change, same_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "comparison-with-itself",
@@ -25,10 +25,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if !may_change(left.syntax()) && same_code(left.syntax(), right.syntax()) {
-            findings.push(Finding {
-                offset: start(comparison.syntax()),
-                message: "value compared with itself: fix one side (to test for `NAN`, write `is_nan(x)`)".to_string(),
-            });
+            report(
+                findings,
+                comparison.syntax(),
+                "value compared with itself: fix one side (to test for `NAN`, write `is_nan(x)`)",
+            );
         }
     }
 }

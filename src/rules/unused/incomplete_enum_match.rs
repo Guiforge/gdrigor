@@ -6,9 +6,9 @@ use gdsyntax::ast::{AstNode, Expr, MatchStmt, Param, ReturnStmt, Stmt, Type, Var
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::{is_count, is_enum_type};
-use crate::context::{Context, called_name, code, enclosing_function, start, strip_parens};
+use crate::context::{Context, called_name, code, enclosing_function, strip_parens};
 use crate::project::{Kind, Script};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "incomplete-enum-match",
@@ -48,13 +48,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // A `match` that returns nothing and handles few values may only care about these.
         let forgotten = missing.len() < covered.len() || returns_value(statement.syntax());
         if !missing.is_empty() && forgotten {
-            findings.push(Finding {
-                offset: start(statement.syntax()),
-                message: format!(
+            report(
+                findings,
+                statement.syntax(),
+                format!(
                     "`match` on `{name}` misses `{}`: add these values or `_:`",
                     missing.join(", ")
                 ),
-            });
+            );
         }
     }
 }

@@ -4,8 +4,8 @@ use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, NameRef};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
-use crate::context::{Context, is_call_to, is_name, is_only_written, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, is_call_to, is_name, is_only_written};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "loop-variable-overwrite",
@@ -38,10 +38,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 && !is_shadowed(node, body, name)
                 && !is_read(node, body, name)
             {
-                findings.push(Finding {
-                    offset: start(node),
-                    message: format!("`{name}` is the loop variable, so this value is lost: {fix}"),
-                });
+                report(
+                    findings,
+                    node,
+                    format!("`{name}` is the loop variable, so this value is lost: {fix}"),
+                );
             }
         }
     }

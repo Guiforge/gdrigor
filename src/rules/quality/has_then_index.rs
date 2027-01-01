@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, TernaryExpr, UnaryOp};
 
-use crate::context::{Context, is_call_to, receiver, same_code, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, is_call_to, receiver, same_code, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "has-then-index",
@@ -15,12 +15,12 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for ternary in cx.nodes::<TernaryExpr>(SyntaxKind::TERNARY_EXPR) {
         if looks_up_twice(&ternary) == Some(true) {
-            findings.push(Finding {
-                offset: start(ternary.syntax()),
-                message: "key looked up twice: use `get(key, default)`, with a type on the left \
-                          instead of `:=`"
-                    .to_string(),
-            });
+            report(
+                findings,
+                ternary.syntax(),
+                "key looked up twice: use `get(key, default)`, with a type on the left \
+                          instead of `:=`",
+            );
         }
     }
 }

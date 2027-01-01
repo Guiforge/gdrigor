@@ -6,8 +6,8 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
-use crate::context::{Context, called_name, code, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, called_name, code, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "non-strict-sort-comparator",
@@ -37,11 +37,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 })
             });
         if loose || draws_random(body.syntax()) {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: "inconsistent sort comparator: return `<` or `>` with no randomness (to shuffle, draw one key per element first)"
-                    .to_string(),
-            });
+            report(
+                findings,
+                call.syntax(),
+                "inconsistent sort comparator: return `<` or `>` with no randomness (to shuffle, draw one key per element first)",
+            );
         }
     }
 }

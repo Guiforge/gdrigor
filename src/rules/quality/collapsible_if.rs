@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, IfStmt, Stmt};
 
 use crate::context::{Context, start};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 use crate::suppression::is_ignore_line;
 
 pub const RULE: Rule = Rule {
@@ -31,12 +31,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .filter(|c| !is_ignore_line(c.text()))
             .any(|c| between.contains(&c.text_range().start().into()));
         if is_plain(&inner) && !commented {
-            findings.push(Finding {
-                offset: start(outer.syntax()),
-                message: "`if` that only holds another `if`: join the conditions with `and`, \
-                          with parentheses around an `or` or a ternary"
-                    .to_string(),
-            });
+            report(
+                findings,
+                outer.syntax(),
+                "`if` that only holds another `if`: join the conditions with `and`, \
+                          with parentheses around an `or` or a ternary",
+            );
         }
     }
 }

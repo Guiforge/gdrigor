@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use crate::context::{Context, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "in-keys",
@@ -28,10 +28,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if method.name().is_some_and(|n| n.text() == "keys") && call.arguments().next().is_none() {
-            findings.push(Finding {
-                offset: start(test.syntax()),
-                message: "`in d.keys()` builds an array: write `in d`".to_string(),
-            });
+            report(
+                findings,
+                test.syntax(),
+                "`in d.keys()` builds an array: write `in d`",
+            );
         }
     }
 }

@@ -5,8 +5,8 @@ use std::collections::HashSet;
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::MatchStmt;
 
-use crate::context::{Context, code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "duplicate-match-pattern",
@@ -30,11 +30,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 }
                 let text = code(node);
                 if seen.contains(&text) {
-                    findings.push(Finding {
-                        offset: start(node),
-                        message: "pattern already matched above, so it never matches here: change it or delete the branch"
-                            .to_string(),
-                    });
+                    report(
+                        findings,
+                        node,
+                        "pattern already matched above, so it never matches here: change it or delete the branch",
+                    );
                 } else if !guarded {
                     // A `when` guard can refuse and let a later branch take the pattern.
                     seen.insert(text);

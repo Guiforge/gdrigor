@@ -4,8 +4,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, code, enclosing_function, is_compared, start, string_content};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, code, enclosing_function, is_compared, string_content};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "repeated-string",
@@ -79,14 +79,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(literal.syntax()),
-            message: format!(
+        report(
+            findings,
+            literal.syntax(),
+            format!(
                 "`{text}` is tested in {} files ({}): make it a constant",
                 files.len(),
                 files.join(", ")
             ),
-        });
+        );
     }
 }
 

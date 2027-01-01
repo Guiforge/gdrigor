@@ -4,9 +4,9 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func, Param};
 
 use super::type_name;
-use crate::context::{Context, bool_value, start};
+use crate::context::{Context, bool_value};
 use crate::rules::general::has_imposed_signature;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "two-bool-parameters",
@@ -37,15 +37,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|name| format!("`{}`", name.text()))
             .collect();
         if names.len() > MAXIMUM {
-            findings.push(Finding {
-                offset: start(function.syntax()),
-                message: format!(
+            report(
+                findings,
+                function.syntax(),
+                format!(
                     "{} boolean parameters ({}), at most {MAXIMUM}: use an enum, or one function \
                      per case",
                     names.len(),
                     names.join(", ")
                 ),
-            });
+            );
         }
     }
 }

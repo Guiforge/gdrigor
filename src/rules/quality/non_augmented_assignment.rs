@@ -5,8 +5,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, may_change, same_code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, may_change, same_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "non-augmented-assignment",
@@ -38,10 +38,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         );
         // A call in the target may pick another element the second time.
         if is_number && !may_change(target.syntax()) && same_code(target.syntax(), left.syntax()) {
-            findings.push(Finding {
-                offset: start(assignment.syntax()),
-                message: format!("variable repeated on the right: use `{augmented}`"),
-            });
+            report(
+                findings,
+                assignment.syntax(),
+                format!("variable repeated on the right: use `{augmented}`"),
+            );
         }
     }
 }

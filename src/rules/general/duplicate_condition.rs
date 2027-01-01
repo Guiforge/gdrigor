@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::IfStmt;
 
-use crate::context::{Context, code, may_change, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, code, may_change};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "duplicate-condition",
@@ -26,11 +26,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
             let text = code(node);
             if tested.contains(&text) {
-                findings.push(Finding {
-                    offset: start(node),
-                    message: "condition already tested above, so this `elif` never runs: change it or delete the branch"
-                        .to_string(),
-                });
+                report(
+                    findings,
+                    node,
+                    "condition already tested above, so this `elif` never runs: change it or delete the branch",
+                );
             }
             tested.push(text);
         }

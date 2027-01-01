@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Func, NameRef};
 
-use crate::context::{Context, start};
-use crate::rules::{Finding, Rule};
+use crate::context::Context;
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "unused-argument",
@@ -29,13 +29,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         for param in params.params().filter(|p| !p.is_rest()) {
             let Some(name) = param.name() else { continue };
             if !name.text().starts_with('_') && !is_read(name.text()) {
-                findings.push(Finding {
-                    offset: start(param.syntax()),
-                    message: format!(
+                report(
+                    findings,
+                    param.syntax(),
+                    format!(
                         "parameter `{0}` is never read: remove it or name it `_{0}`",
                         name.text()
                     ),
-                });
+                );
             }
         }
     }

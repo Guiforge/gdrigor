@@ -6,8 +6,8 @@ use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, call_with_argument, called_name, code, receiver_code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, call_with_argument, called_name, code, receiver_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "missing-res-path",
@@ -25,10 +25,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if root.join(&path).exists() || may_be_missing(literal.syntax()) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(literal.syntax()),
-            message: format!("`{text}` does not exist: fix the path"),
-        });
+        report(
+            findings,
+            literal.syntax(),
+            format!("`{text}` does not exist: fix the path"),
+        );
     }
 }
 

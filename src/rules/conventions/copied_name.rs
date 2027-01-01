@@ -6,8 +6,8 @@ use gdsyntax::ast::{AstNode, Literal};
 use gdsyntax::literal::LiteralValue;
 
 use super::class_or_path;
-use crate::context::{Context, is_compared, start, string_content};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, is_compared, string_content};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "copied-name",
@@ -36,10 +36,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|(s, constant, _)| format!("`{}.{constant}`", class_or_path(s)))
             .collect();
         if !constants.is_empty() {
-            findings.push(Finding {
-                offset: start(literal.syntax()),
-                message: format!("copied name `{name}`: write {}", constants.join(" or ")),
-            });
+            report(
+                findings,
+                literal.syntax(),
+                format!("copied name `{name}`: write {}", constants.join(" or ")),
+            );
         }
     }
 }

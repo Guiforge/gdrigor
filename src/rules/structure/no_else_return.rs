@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, IfStmt, Stmt, Suite};
 
-use crate::context::{Context, start};
+use crate::context::Context;
 use crate::rules::general::needless_bool;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "no-else-return",
@@ -30,20 +30,22 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let mut all_return = ends_with_return(if_stmt.body());
         for elif in if_stmt.elif_clauses() {
             if all_return {
-                findings.push(Finding {
-                    offset: start(elif.syntax()),
-                    message: "`elif` after a `return`: start a new `if`".to_string(),
-                });
+                report(
+                    findings,
+                    elif.syntax(),
+                    "`elif` after a `return`: start a new `if`",
+                );
             }
             all_return &= ends_with_return(elif.body());
         }
         if let Some(else_clause) = if_stmt.else_clause()
             && all_return
         {
-            findings.push(Finding {
-                offset: start(else_clause.syntax()),
-                message: "`else` after a `return`: remove it and dedent".to_string(),
-            });
+            report(
+                findings,
+                else_clause.syntax(),
+                "`else` after a `return`: remove it and dedent",
+            );
         }
     }
 }

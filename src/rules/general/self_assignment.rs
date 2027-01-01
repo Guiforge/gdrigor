@@ -3,8 +3,8 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, code, enclosing_function, is_local, same_code, start, strip_self};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, code, enclosing_function, is_local, same_code, strip_self};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "self-assignment",
@@ -22,10 +22,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if same_code(target.syntax(), value.syntax())
             && is_plain_variable(cx, strip_self(&code(target.syntax())), assignment.syntax())
         {
-            findings.push(Finding {
-                offset: start(assignment.syntax()),
-                message: "value assigned to itself: fix one side or delete the line".to_string(),
-            });
+            report(
+                findings,
+                assignment.syntax(),
+                "value assigned to itself: fix one side or delete the line",
+            );
         }
     }
 }

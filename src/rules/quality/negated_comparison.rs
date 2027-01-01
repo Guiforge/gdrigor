@@ -4,8 +4,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryOp, Expr, UnaryExpr, UnaryOp};
 
-use crate::context::{Context, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "negated-comparison",
@@ -26,10 +26,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             Some(BinaryOp::NotEqual) => "==",
             _ => continue,
         };
-        findings.push(Finding {
-            offset: start(negation.syntax()),
-            message: format!("negated comparison: write `{opposite}` instead"),
-        });
+        report(
+            findings,
+            negation.syntax(),
+            format!("negated comparison: write `{opposite}` instead"),
+        );
     }
 }
 

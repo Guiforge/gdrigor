@@ -9,10 +9,9 @@ use super::{
     enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
 };
 use crate::context::{
-    Context, enclosing_function, is_call_to, is_name, is_only_written, receiver, start,
-    string_value,
+    Context, enclosing_function, is_call_to, is_name, is_only_written, receiver, string_value,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "parameter-read-by-keys",
@@ -133,15 +132,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         let quoted: Vec<String> = keys.iter().map(|key| format!("`\"{key}\"`")).collect();
-        findings.push(Finding {
-            offset: start(p.syntax()),
-            message: format!(
+        report(
+            findings,
+            p.syntax(),
+            format!(
                 "`{name}` is read by the keys {}: make it a small typed class and read \
                  `{name}.{}`",
                 quoted.join(", "),
                 keys.first().map_or("", String::as_str)
             ),
-        });
+        );
     }
 }
 

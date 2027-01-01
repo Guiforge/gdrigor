@@ -4,8 +4,8 @@ use gdsyntax::ast::{AstNode, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
 use super::checks;
-use crate::context::{Context, may_change, same_code, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, may_change, same_code, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "always-true-check",
@@ -37,11 +37,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if is_always_true(&condition) {
-            findings.push(Finding {
-                offset: start(condition.syntax()),
-                message: "check that is always true: check something observable, or remove it"
-                    .to_string(),
-            });
+            report(
+                findings,
+                condition.syntax(),
+                "check that is always true: check something observable, or remove it",
+            );
         }
     }
 }

@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use crate::context::{Context, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "nan-comparison",
@@ -34,12 +34,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             } else {
                 ""
             };
-            findings.push(Finding {
-                offset: start(comparison.syntax()),
-                message: format!(
+            report(
+                findings,
+                comparison.syntax(),
+                format!(
                     "comparison with `NAN` always gives the same result: write `{not}is_nan(x)`"
                 ),
-            });
+            );
         }
     }
 }

@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, ExprStmt};
 
-use crate::context::{Context, is_call_to, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, is_call_to};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "map-for-side-effect",
@@ -22,10 +22,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             && call.arguments().count() == 1
             && !cx.project.declares_function("map")
         {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: "result of `map()` thrown away: write a `for x in ...:` loop".to_string(),
-            });
+            report(
+                findings,
+                call.syntax(),
+                "result of `map()` thrown away: write a `for x in ...:` loop",
+            );
         }
     }
 }

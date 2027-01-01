@@ -6,8 +6,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Literal};
 
 use super::missing_res_path::full_path;
-use crate::context::{Context, start};
-use crate::rules::{Finding, Rule};
+use crate::context::Context;
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "missing-uid",
@@ -34,10 +34,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             && path.ends_with(".gdshader")
             && lacks_uid(&root.join(&path))
         {
-            findings.push(Finding {
-                offset: start(literal.syntax()),
-                message: format!("`{text}` has no `.uid`: import it and commit the file"),
-            });
+            report(
+                findings,
+                literal.syntax(),
+                format!("`{text}` has no `.uid`: import it and commit the file"),
+            );
         }
     }
 }

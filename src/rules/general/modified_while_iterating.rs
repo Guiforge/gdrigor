@@ -4,9 +4,9 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, ForStmt, Stmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
-use crate::context::{Context, code, start};
+use crate::context::{Context, code};
 use crate::rules::godot::await_in_live_iteration::REMOVALS;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "modified-while-iterating",
@@ -36,11 +36,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 && !in_lambda(call.syntax(), body.syntax())
                 && !leaves_loop(call.syntax(), for_loop.syntax())
             {
-                findings.push(Finding {
-                    offset: start(call.syntax()),
-                    message: "list modified while iterating over it: iterate a copy (`.duplicate()`) or leave the loop right after"
-                        .to_string(),
-                });
+                report(
+                    findings,
+                    call.syntax(),
+                    "list modified while iterating over it: iterate a copy (`.duplicate()`) or leave the loop right after",
+                );
             }
         }
     }

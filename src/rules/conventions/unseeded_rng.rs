@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxNode;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr};
 
-use crate::context::{Context, enclosing_function, receiver_code, start};
+use crate::context::{Context, enclosing_function, receiver_code};
 use crate::rules::conventions::{configured_later, member_of};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "unseeded-rng",
@@ -22,12 +22,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if enclosing_function(call.syntax()).is_none() || configured_later(cx, &call, seeds) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(call.syntax()),
-            message: "random generator without a seed: set `.seed`, or call `randomize()` if \
-                      chance is wanted"
-                .to_string(),
-        });
+        report(
+            findings,
+            call.syntax(),
+            "random generator without a seed: set `.seed`, or call `randomize()` if \
+                      chance is wanted",
+        );
     }
 }
 

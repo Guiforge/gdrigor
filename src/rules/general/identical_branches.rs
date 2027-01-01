@@ -4,8 +4,8 @@ use gdsyntax::ast::{AstNode, IfStmt, TernaryExpr, is_code};
 use gdsyntax::rowan::WalkEvent;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, same_code, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, same_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "identical-branches",
@@ -18,11 +18,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if let (Some(yes), Some(no)) = (ternary.true_value(), ternary.false_value())
             && same_code(yes.syntax(), no.syntax())
         {
-            findings.push(Finding {
-                offset: start(ternary.syntax()),
-                message: "both sides are identical: write the value alone, or fix one side"
-                    .to_string(),
-            });
+            report(
+                findings,
+                ternary.syntax(),
+                "both sides are identical: write the value alone, or fix one side",
+            );
         }
     }
     // With `elif`s, two equal branches are often a deliberate grouping.
@@ -34,11 +34,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             (if_stmt.body(), if_stmt.else_clause().and_then(|e| e.body()))
             && shape(yes.syntax()) == shape(no.syntax())
         {
-            findings.push(Finding {
-                offset: start(if_stmt.syntax()),
-                message: "identical `if` and `else`: keep the body without the condition, or fix one branch"
-                    .to_string(),
-            });
+            report(
+                findings,
+                if_stmt.syntax(),
+                "identical `if` and `else`: keep the body without the condition, or fix one branch",
+            );
         }
     }
 }

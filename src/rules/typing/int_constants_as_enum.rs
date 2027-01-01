@@ -5,8 +5,8 @@ use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::type_name;
-use crate::context::{Context, literal, start};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, literal};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "int-constants-as-enum",
@@ -40,9 +40,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             })
             .collect();
         if names.len() >= MINIMUM {
-            findings.push(Finding {
-                offset: start(first.syntax()),
-                message: format!(
+            report(
+                findings,
+                first.syntax(),
+                format!(
                     "{} constants that count from 0: write `enum Name {{{}}}`, same values, \
                      or `enum {{...}}` without a name if other files read them",
                     names.len(),
@@ -50,7 +51,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     // shortened member (`2D` is not a name).
                     names.join(", ")
                 ),
-            });
+            );
         }
     }
 }

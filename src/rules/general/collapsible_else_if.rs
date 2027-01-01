@@ -5,7 +5,7 @@ use gdsyntax::ast::{AstNode, IfStmt, Stmt};
 
 use crate::context::{Context, start};
 use crate::rules::structure::no_else_return::ends_with_return;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "collapsible-else-if",
@@ -32,10 +32,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             && statements.next().is_none()
             && !is_labelled(cx, start(else_clause.syntax()))
         {
-            findings.push(Finding {
-                offset: start(else_clause.syntax()),
-                message: "`else` holding only an `if`: write `elif`".to_string(),
-            });
+            report(
+                findings,
+                else_clause.syntax(),
+                "`else` holding only an `if`: write `elif`",
+            );
         }
     }
 }

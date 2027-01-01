@@ -2,9 +2,9 @@
 
 use gdsyntax::ast::{AstNode, Expr};
 
-use crate::context::{Context, code, start};
+use crate::context::{Context, code};
 use crate::rules::conventions::{class_or_path, palette};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "copied-color",
@@ -30,13 +30,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         let color = normalize(&code(call.syntax()));
         if let Some((name, _)) = named.iter().find(|(_, c)| same_color(c, &color)) {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: format!(
+            report(
+                findings,
+                call.syntax(),
+                format!(
                     "copied palette color: write `{}.{name}`",
                     class_or_path(script)
                 ),
-            });
+            );
         }
     }
 }

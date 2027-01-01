@@ -10,10 +10,8 @@ use super::walked::is_walked;
 use super::{
     common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
 };
-use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start,
-};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, called_name, code, enclosing_function, is_call_to, receiver_code};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "dictionary-as-object",
@@ -177,14 +175,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if table.is_empty() && is_walked(cx, d.syntax()) {
             continue;
         }
-        findings.push(Finding {
-            offset: start(d.syntax()),
-            message: format!(
+        report(
+            findings,
+            d.syntax(),
+            format!(
                 "dictionary with fixed keys ({}): write a small class ({}){table}",
                 names.join(", "),
                 fields.join(", ")
             ),
-        });
+        );
     }
 }
 

@@ -3,8 +3,8 @@
 use gdsyntax::ast::{AstNode, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, start};
-use crate::rules::{Finding, Rule};
+use crate::context::Context;
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "range-zero-start",
@@ -21,10 +21,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if let [Expr::Literal(first), _] = arguments.as_slice()
             && first.value() == Some(LiteralValue::Int(0))
         {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: "`range(0, n)` starts at zero anyway: write `range(n)`".to_string(),
-            });
+            report(
+                findings,
+                call.syntax(),
+                "`range(0, n)` starts at zero anyway: write `range(n)`",
+            );
         }
     }
 }

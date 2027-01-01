@@ -9,9 +9,9 @@ use super::{
     enclosing_loose_virtual, expected_type, infer, is_container, is_object, or_fractions,
     returned_values, returns_of, text_keys,
 };
-use crate::context::{Context, called_name, enclosing_named_function, start};
+use crate::context::{Context, called_name, enclosing_named_function};
 use crate::rules::general::has_imposed_signature;
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const DICTIONARY_RETURN: Rule = Rule {
     name: "dictionary-return",
@@ -58,13 +58,14 @@ fn check_dictionary(cx: &Context, findings: &mut Vec<Finding>) {
                 None => format!("`{key}`"),
             })
             .collect();
-        findings.push(Finding {
-            offset: start(statement.syntax()),
-            message: format!(
+        report(
+            findings,
+            statement.syntax(),
+            format!(
                 "dictionary returned as an object: write a small typed class ({})",
                 fields.join(", ")
             ),
-        });
+        );
     }
 }
 
@@ -83,15 +84,16 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         }
         let types: Vec<Option<String>> = a.elements().map(|e| element_type(cx, e)).collect();
         let list = format!("Array[{}]", shared_type(&types).unwrap_or("T"));
-        findings.push(Finding {
-            offset: start(statement.syntax()),
-            message: format!(
+        report(
+            findings,
+            statement.syntax(),
+            format!(
                 "{} values stored by position: write a small class with named fields, or if it is \
                  a list, declare `-> {list}`{}",
                 types.len(),
                 or_fractions(&list)
             ),
-        });
+        );
     }
 }
 

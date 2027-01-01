@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, ExprStmt};
 
-use crate::context::{Context, start};
-use crate::rules::{Finding, Rule};
+use crate::context::Context;
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "ignored-result",
@@ -49,12 +49,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(name) = method.name() else { continue };
         let name = name.text();
         if PURE.contains(&name) && !cx.project.declares_function(name) {
-            findings.push(Finding {
-                offset: start(call.syntax()),
-                message: format!(
+            report(
+                findings,
+                call.syntax(),
+                format!(
                     "`{name}()` changes nothing: store its result in a variable or delete the line"
                 ),
-            });
+            );
         }
     }
 }

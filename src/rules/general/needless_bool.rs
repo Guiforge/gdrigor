@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryOp, Expr, IfStmt, Stmt, Suite, TernaryExpr, UnaryOp};
 
-use crate::context::{Context, bool_value, called_name, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, bool_value, called_name, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "needless-bool",
@@ -22,20 +22,22 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if let Some(fix) = fix(cx, c, bool_value(yes), bool_value(no)) {
-            findings.push(Finding {
-                offset: start(ternary.syntax()),
-                message: format!("`true`/`false` picked by a condition: write {fix}"),
-            });
+            report(
+                findings,
+                ternary.syntax(),
+                format!("`true`/`false` picked by a condition: write {fix}"),
+            );
         }
     }
     for if_stmt in cx.nodes::<IfStmt>(SyntaxKind::IF_STMT) {
         if let Some(fix) = if_fix(cx, &if_stmt) {
-            findings.push(Finding {
-                offset: start(if_stmt.syntax()),
-                message: format!(
+            report(
+                findings,
+                if_stmt.syntax(),
+                format!(
                     "`return true`/`return false` picked by a condition: write `return` followed by {fix}"
                 ),
-            });
+            );
         }
     }
 }

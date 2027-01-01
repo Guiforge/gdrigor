@@ -5,9 +5,9 @@ use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, call_with_argument, called_name, receiver_code, start};
+use crate::context::{Context, call_with_argument, called_name, receiver_code};
 use crate::project::{Declaration, Kind};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "hardcoded-user-path",
@@ -30,10 +30,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if text.starts_with("user://") && is_used_as_path(literal.syntax(), &text) {
-            findings.push(Finding {
-                offset: start(literal.syntax()),
-                message: format!("hardcoded `user://`: start from `{root}`"),
-            });
+            report(
+                findings,
+                literal.syntax(),
+                format!("hardcoded `user://`: start from `{root}`"),
+            );
         }
     }
 }
