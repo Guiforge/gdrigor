@@ -39,6 +39,7 @@ mod thread_not_joined;
 mod tr_formatted;
 mod tween_without_kill;
 mod typed_array_from_map;
+pub mod unawaited_task;
 mod unbound_tree_tween;
 mod unchecked_file_open;
 mod use_after_free;
@@ -73,6 +74,7 @@ pub const RULES: &[Rule] = &[
     await_emitted_signal::RULE,
     use_after_free::RULE,
     thread_not_joined::RULE,
+    unawaited_task::RULE,
     repeated_lambda_connect::RULE,
     remove_child_without_free::RULE,
     call_by_literal_name::RULE,

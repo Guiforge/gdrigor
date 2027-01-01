@@ -37,7 +37,7 @@ By default, only what misbehaves, crashes, does nothing or misleads:
 
 With `strict = true`, also what works and could be written better: `Array` and `Dictionary` without types, names, long functions, `size() == 0`, code left in comments, the same block of code copied twice.
 
-[All 128 rules](RULES.md), each with a bad and a good example.
+[All 129 rules](RULES.md), each with a bad and a good example.
 
 ## Against AI slop
 
@@ -149,7 +149,7 @@ Facts as of January 2027, read from each project's code and documentation. Somet
 
 | Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
 | --- | --- | --- | --- | --- | --- | --- |
-| **gdrigor** (Rust)<br>new, v0.9.0, Jan 2027 | 128 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| **gdrigor** (Rust)<br>new, v0.9.0, Jan 2027 | 129 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
 | [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
 | [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
 | [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |

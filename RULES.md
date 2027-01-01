@@ -122,6 +122,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [await-emitted-signal](#await-emitted-signal) | an `await` on a signal that was just emitted |
 | [use-after-free](#use-after-free) | an object used after `free()` |
 | [thread-not-joined](#thread-not-joined) | a local thread that nothing waits for |
+| [unawaited-task](#unawaited-task) | a task that nothing can wait for |
 | [repeated-lambda-connect](#repeated-lambda-connect) | a lambda connected again on every call |
 | [remove-child-without-free](#remove-child-without-free) | a node removed, then forgotten |
 | [call-by-literal-name](#call-by-literal-name) | `call("name")` instead of a checked call |
@@ -1423,6 +1424,24 @@ func load_all():
 
 func _exit_tree():
 	_thread.wait_to_finish()
+```
+
+### unawaited-task
+
+`WorkerThreadPool.add_task` and `add_group_task` return the number of the task, the only way to wait for it. Godot 4.8 keeps a task that was never waited for in memory until the game quits: nothing says so for a task, and for a group only an error when the game closes. Store the number, then call `wait_for_task_completion` or `wait_for_group_task_completion` with it, once the task is done or in `_exit_tree`: waiting right away blocks.
+
+```gdscript
+# Bad
+func load_level():
+	WorkerThreadPool.add_task(_load)
+# Good
+var _task := -1
+
+func load_level():
+	_task = WorkerThreadPool.add_task(_load)
+
+func _exit_tree():
+	WorkerThreadPool.wait_for_task_completion(_task)
 ```
 
 ### repeated-lambda-connect
