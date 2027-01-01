@@ -8,12 +8,12 @@ use super::expected_type::name_and_type;
 use super::serialization::is_saved;
 use super::walked::{is_walked, literals_around};
 use super::{
-    common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions,
+    common_type, infer, is_container, is_object, is_returned, is_table_of_dicts, or_fractions,
     returns_any, text_keys, type_code,
 };
 use crate::context::{
     Context, called_name, code, enclosing_function, is_call_to, is_name, receiver_code,
-    string_value,
+    string_value, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -128,26 +128,68 @@ fn gains_optional_keys(d: &DictExpr) -> bool {
     ) else {
         return false;
     };
-    let is_ours = |e: Option<Expr>| e.is_some_and(|e| is_name(&e, name.text()));
     let keys = text_keys(d);
     let is_new = |key: Option<String>| !keys.iter().any(|(k, _)| Some(k) == key.as_ref());
-    let is_key_added = |n: SyntaxNode| match Assignment::cast(n).and_then(|a| a.target()) {
-        Some(Expr::Attribute(a)) => {
-            is_ours(a.base()) && is_new(a.name().map(|token| token.text().to_string()))
-        }
-        Some(Expr::Subscript(s)) => is_ours(s.base()) && is_new(s.index().and_then(string_value)),
-        _ => false,
-    };
+    let is_key_added =
+        |n| Assignment::cast(n).is_some_and(|a| is_key_write(&a, name.text(), is_new));
     function
         .return_type()
         .is_some_and(|t| type_code(&t) == "Dictionary")
-        && returns_any(function.syntax(), |e| is_ours(Some(e)))
+        && returns_any(function.syntax(), |e| is_name(&e, name.text()))
         && function
             .syntax()
             .descendants()
             .filter(|n| n.kind() == SyntaxKind::IF_STMT)
             .filter(|n| !n.text_range().contains_range(d.syntax().text_range()))
             .any(|n| n.descendants().any(is_key_added))
+}
+
+/// `d.key = ...` or `d["key"] = ...`, for such a key: `None` when it is computed.
+fn is_key_write(a: &Assignment, name: &str, test: impl Fn(Option<String>) -> bool) -> bool {
+    let is_ours = |e: Option<Expr>| e.is_some_and(|e| strip_self(&code(e.syntax())) == name);
+    match a.target() {
+        Some(Expr::Attribute(t)) => {
+            is_ours(t.base()) && test(t.name().map(|token| token.text().to_string()))
+        }
+        Some(Expr::Subscript(s)) => is_ours(s.base()) && test(s.index().and_then(string_value)),
+        _ => false,
+    }
+}
+
+/// Every later `d.key = ...` shows this type too. With `var x: int`, `d.x = 0.5` stores 0.
+fn is_type_kept(d: &DictExpr, key: &str, key_type: &str) -> bool {
+    let variable = d.syntax().parent().and_then(Var::cast);
+    let scope = enclosing_function(d.syntax()).or_else(|| d.syntax().ancestors().last());
+    let (Some(name), Some(scope)) = (variable.and_then(|v| v.name()), scope) else {
+        return true;
+    };
+    let mut writes = scope
+        .descendants()
+        .filter_map(Assignment::cast)
+        .filter(|a| is_key_write(a, name.text(), |k| k.as_deref() == Some(key)));
+    writes.all(|a| a.value().and_then(infer).as_deref() == Some(key_type))
+}
+
+/// `var d := {...}` or `d["x"] = {...}`, then `return d` as a `Dictionary`, in a file that writes
+/// such data: `JSON.stringify(data)`.
+fn is_part_of_saved(cx: &Context, d: &DictExpr) -> bool {
+    let holder = outside_literals(d.syntax());
+    let name = holder.and_then(|h| match Var::cast(h.clone()) {
+        Some(v) => v.name(),
+        None => Assignment::cast(h)?
+            .target()?
+            .syntax()
+            .descendants()
+            .find_map(NameRef::cast)?
+            .name(),
+    });
+    let function = enclosing_function(d.syntax()).and_then(Func::cast);
+    name.zip(function).is_some_and(|(name, f)| {
+        f.return_type()
+            .is_some_and(|t| type_code(&t) == "Dictionary")
+            && returns_any(f.syntax(), |e| is_name(&e, name.text()))
+            && cx.calls(&["stringify", "store_var"]).next().is_some()
+    })
 }
 
 /// A list or a table of similar objects is one mistake: only its first object is reported.
@@ -184,6 +226,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             || !is_object(cx, &d)
             || is_imposed(cx, &d)
             || is_saved(cx, &d)
+            || is_part_of_saved(cx, &d)
             || gains_optional_keys(&d)
             || follows_another(cx, &d)
         {
@@ -194,8 +237,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let fields: Vec<String> = keys
             .iter()
             .map(|(key, t)| match t {
-                Some(t) => format!("`var {key}: {t}`"),
-                None => format!("`var {key}`"),
+                Some(t) if is_type_kept(&d, key, t) => format!("`var {key}: {t}`"),
+                _ => format!("`var {key}`"),
             })
             .collect();
         let table = common_type(d.entries().map(|e| e.value()))
@@ -228,6 +271,13 @@ mod tests {
     #[test]
     fn marked_lines() {
         assert_marked(&RULE, include_str!("dictionary_as_object.gd"));
+    }
+
+    #[test]
+    fn stays_quiet_when_the_list_becomes_json() {
+        let source = "func publish(file: FileAccess) -> void:\n\tvar saved := []\n\tvar kept := []\n\tsaved.append(L)\n\tkept.append(L)\n\tkept.append(L.size())\n\tfile.store_line(JSON.stringify({\"version\": 1, \"saved\": saved, \"count\": kept.size()}))\n";
+        let source = source.replace('L', "{\"a\": 1, \"b\": 2}");
+        assert_eq!(findings(&RULE, &source), [5, 6]);
     }
 
     #[test]
@@ -324,6 +374,41 @@ func all(items) -> void:
         let message = &messages(&RULE, "var a := {\"x\": 1, \"y\": 2}\n")[0];
         let table = "`Dictionary[String, int]`, or `Dictionary[String, float]`";
         assert!(message.contains(table), "{message}");
+    }
+
+    #[test]
+    fn stays_quiet_where_the_file_writes_data() {
+        let source = |returned: &str, call: &str| {
+            format!(
+                "func collect() -> {returned}:\n\tvar d := {{\"at\": {{\"x\": 1, \"y\": 2}}}}\n\treturn d\nfunc write(data):\n\t{call}(data)\n"
+            )
+        };
+        for call in ["JSON.stringify", "file.store_var"] {
+            assert_eq!(findings(&RULE, &source("Dictionary", call)), []);
+            assert_eq!(findings(&RULE, &source("City", call)), [2]);
+        }
+        assert_eq!(findings(&RULE, &source("Dictionary", "send")), [2]);
+        let filled = "func collect() -> Dictionary:\n\tvar d := {}\n\td[\"at\"] = {\"x\": 1, \"y\": 2}\n\tl.append({\"x\": 1, \"y\": 2})\n\treturn d\nfunc write(d):\n\tJSON.stringify(d)\n";
+        assert_eq!(findings(&RULE, filled), [4]);
+    }
+
+    #[test]
+    fn advice_gives_a_type_only_when_every_write_agrees() {
+        for (write, field) in [
+            ("d.x = 3", "`var x: int`"),
+            ("d.y = 0.5", "`var x: int`"),
+            ("e.x = 0.5", "`var x: int`"),
+            ("d.x = 0.5", "`var x`"),
+            ("d[\"x\"] += step", "`var x`"),
+        ] {
+            let source =
+                format!("func f(e, step):\n\tvar d := {{\"x\": 1, \"y\": \"a\"}}\n\t{write}\n");
+            let message = &messages(&RULE, &source)[0];
+            assert!(message.contains(field), "{write}: {message}");
+        }
+        let member = "var d := {\"x\": 1, \"y\": \"a\"}\nfunc f():\n\tself.d.x = 0.5\n";
+        let message = &messages(&RULE, member)[0];
+        assert!(message.contains("`var x`"), "{message}");
     }
 
     #[test]

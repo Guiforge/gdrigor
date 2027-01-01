@@ -91,13 +91,3 @@ class Inner:
 		o.price = {"a": 1, "b": 2} # reported
 		Inner.new({"a": 1, "b": 2})
 		Market.new({"a": 1, "b": 2}) # reported
-
-
-# The list becomes JSON.
-func publish(file: FileAccess) -> void:
-	var saved := []
-	var kept := []
-	saved.append({"a": 1, "b": 2})
-	kept.append({"a": 1, "b": 2}) # reported
-	kept.append({"a": 1, "b": 2}.size()) # reported
-	file.store_line(JSON.stringify({"version": 1, "saved": saved, "count": kept.size()}))
