@@ -993,7 +993,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`. A computed path, like `load(queue.pop_front())`, is skipped: it may change each time.
 
 ```gdscript
 # Bad
