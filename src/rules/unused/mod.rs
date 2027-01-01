@@ -51,6 +51,11 @@ fn is_count(member: &str) -> bool {
         || member.ends_with("_COUNT")
 }
 
+/// The written type is this enum: `Place` or `Map.Place`.
+fn is_enum_type(written: &str, name: &str) -> bool {
+    written.rsplit(['.', ' ']).next() == Some(name)
+}
+
 /// The `class_name` of this script, not an inner class.
 fn is_script_class(cx: &Context, d: &Declaration) -> bool {
     // Asked for every declaration, and finding `class_name` reads every member of the file.

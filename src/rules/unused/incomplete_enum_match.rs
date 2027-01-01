@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use gdsyntax::ast::{AstNode, Expr, MatchStmt, Param, ReturnStmt, Stmt, Type, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
-use super::is_count;
+use super::{is_count, is_enum_type};
 use crate::context::{Context, called_name, code, enclosing_function, start, strip_parens};
 use crate::project::{Kind, Script};
 use crate::rules::{Finding, Rule};
@@ -69,8 +69,7 @@ fn has_type(cx: &Context, subject: Expr, enumeration: &str) -> bool {
     };
     let Some(subject) = subject else { return false };
     let is_subject = |name: Option<SyntaxToken>| name.is_some_and(|n| n.text() == subject);
-    // `Place` or `Map.Place`.
-    let is_enum = |t: &str| t.rsplit(['.', ' ']).next() == Some(enumeration);
+    let is_enum = |written: &str| is_enum_type(written, enumeration);
     let declares = |t: Option<Type>| t.is_some_and(|t| is_enum(&code(t.syntax())));
     let infers = |v: &Var| match v.initializer() {
         Some(Expr::Attribute(value)) if v.is_inferred() => {

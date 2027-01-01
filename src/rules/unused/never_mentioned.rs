@@ -5,7 +5,7 @@ use std::cell::LazyCell;
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Annotation, AstNode, Signal};
 
-use super::{is_script_class, unused_by_game, unused_script};
+use super::{is_enum_type, is_script_class, unused_by_game, unused_script};
 use crate::context::{Context, code, start};
 use crate::project::{Declaration, Kind};
 use crate::rules::{Finding, Rule};
@@ -90,10 +90,7 @@ fn is_a_number(cx: &Context, d: &Declaration) -> bool {
                 o.parent == d.parent && (mentions.by_game() || mentions.by_tests())
             })
     };
-    let is_enum = |t: &Option<String>| {
-        t.as_deref()
-            .is_some_and(|t| t.rsplit(['.', ' ']).next() == Some(name))
-    };
+    let is_enum = |t: &Option<String>| t.as_ref().is_some_and(|t| is_enum_type(t, name));
     let mut functions = cx.project.scripts.iter().flat_map(|s| &s.declarations);
     holds_a_place() || functions.any(|f| f.parameters.iter().any(is_enum))
 }
