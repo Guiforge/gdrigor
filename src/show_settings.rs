@@ -9,7 +9,7 @@ use crate::settings::{FILE_NAME, LIMITS, Settings, covers};
 use crate::{explain, project};
 
 /// The rules that report nothing below a Godot 4 minor version, see `Project::is_before_4`.
-const OLDEST_GODOT: [(&str, u32); 2] = [("missing-uid", 4), ("untyped-dictionary", 4)];
+pub const OLDEST_GODOT: [(&str, u32); 2] = [("missing-uid", 4), ("untyped-dictionary", 4)];
 
 pub fn show(folder: &Path, settings: &Settings, files: &[String]) -> String {
     let file = folder.join(FILE_NAME);
