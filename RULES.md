@@ -919,7 +919,7 @@ func f(path):
 
 `kill()` never emits `finished`, and never reaches a later `tween_callback` either. If it is called while `await tween.finished` waits, the rest of the function never runs. Run what follows where you kill the tween too, or await something else, such as a signal of your own.
 
-A `kill()` followed by a new tween in the same function is fine: it stops the old one.
+A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too.
 
 ```gdscript
 # Bad
