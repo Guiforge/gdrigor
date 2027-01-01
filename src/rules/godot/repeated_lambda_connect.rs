@@ -1,9 +1,8 @@
 //! Each lambda is a new `Callable`: connecting again stacks one more call, without any error.
 
-use gdsyntax::SyntaxNode;
-use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, Func, ParamList, Var};
+use gdsyntax::ast::{AstNode, Expr, Func, ParamList};
 
-use super::descendants_of;
+use super::sources;
 use crate::context::{
     Context, called_name, code, enclosing_named_function, receiver, strip_parens,
 };
@@ -27,6 +26,9 @@ const RERUN_VERBS: &[&str] = &[
     "gui_input",
     "notification",
 ];
+
+/// Names that start with one of these verbs and yet run once.
+const RUN_ONCE: &[&str] = &["set_up", "on_ready"];
 
 // The same verbs for code written in French.
 const FRENCH_RERUN_VERBS: &[&str] = &[
@@ -63,11 +65,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let reruns = f.name().is_some_and(|n| {
             let name = n.text().trim_start_matches('_');
-            RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS).any(|verb| {
-                // Whole words only: `showcase` is not `show`.
-                name.strip_prefix(verb)
+            // Whole words only: `showcase` is not `show`.
+            let starts_with = |verb: &&str| {
+                name.strip_prefix(*verb)
                     .is_some_and(|tail| tail.is_empty() || tail.starts_with('_'))
-            })
+            };
+            let mut verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
+            verbs.any(starts_with) && !RUN_ONCE.iter().any(starts_with)
         });
         // The `x` of `x.signal.connect`; a bare `signal.connect` is a signal of `self`.
         let emitter = match receiver(&call) {
@@ -118,20 +122,6 @@ fn is_new(f: &Func, e: &Expr, depth: u8) -> bool {
         Expr::Name(_) => sources(f.syntax(), &code(e.syntax())).iter().any(from),
         _ => false,
     }
-}
-
-/// Everything the function puts in `name`: declaration, assignment or loop.
-fn sources(f: &SyntaxNode, name: &str) -> Vec<Expr> {
-    let declarations = descendants_of::<Var>(f)
-        .filter(|v| v.name().is_some_and(|n| n.text() == name))
-        .filter_map(|v| v.initializer());
-    let assignments = descendants_of::<Assignment>(f)
-        .filter(|a| a.target().is_some_and(|t| code(t.syntax()) == name))
-        .filter_map(|a| a.value());
-    let loops = descendants_of::<ForStmt>(f)
-        .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
-        .filter_map(|for_loop| for_loop.iterable());
-    declarations.chain(assignments).chain(loops).collect()
 }
 
 #[cfg(test)]
@@ -187,6 +177,8 @@ mod tests {
             "showcase",
             "opener",
             "setup",
+            "set_up_signals",
+            "_on_ready",
             "_init",
             "_enter_tree",
             "installer",

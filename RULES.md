@@ -1225,7 +1225,7 @@ func f(node: Node):
 
 *Not in tests.* Every lambda is a new `Callable`. Connecting one in a function that runs several times adds a connection on each call, without an error, and the code then runs twice, three times, and so on.
 
-A function is assumed to run several times from its name: `refresh`, `update_panel`, `show`, `open`, `set_...`, `_on_...`, `_process`, `_input` and the like. Connect in `_ready`, when you create the emitter, or with `CONNECT_ONE_SHOT`. An emitter created in the function is fine, and so is one received as a parameter of `_on_...`.
+A function is assumed to run several times from its name: `refresh`, `update_panel`, `show`, `open`, `set_...`, `_on_...`, `_process`, `_input` and the like. Connect in `_ready`, when you create the emitter, or with `CONNECT_ONE_SHOT`. An emitter created in the function is fine, and so is one received as a parameter of `_on_...`. `set_up_...` and `_on_ready` are taken to run once.
 
 ```gdscript
 # Bad
