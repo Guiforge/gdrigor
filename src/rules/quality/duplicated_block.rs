@@ -56,6 +56,14 @@ pub fn windows(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings
         .flatten();
     let mut found = Vec::new();
     for function in nodes::<Func>(index, SyntaxKind::FUNC) {
+        // Most functions are too short to hold a window: not worth reading their tokens.
+        let range = function.syntax().text_range();
+        let text = tree
+            .source()
+            .get(usize::from(range.start())..usize::from(range.end()));
+        if text.is_none_or(|t| t.lines().nth(MIN_LINES - 1).is_none()) {
+            continue;
+        }
         // A lambda is read with the function around it.
         let tokens: Vec<Token> = ast::code_tokens(function.syntax())
             .map(|t| {
