@@ -1,5 +1,5 @@
 //! `map` returns an untyped array: assigning it to an `Array[T]` fails at run time. So does the
-//! `[...]` of a ternary, or of the default of `get`.
+//! `[...]` of a ternary.
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, Expr, Func, LambdaExpr, ReturnStmt, Type, Var};
@@ -71,29 +71,11 @@ fn untyped_value(cx: &Context, value: &Expr) -> Option<&'static str> {
     match value {
         Expr::Call(call) => {
             receiver(call)?;
-            let mut arguments = call.arguments();
-            let (first, second) = (arguments.next(), arguments.next());
-            if arguments.next().is_some() {
-                return None;
-            }
-            // A project's own `map` or `get` may return a typed array.
-            if is_call_to(call, &["map"])
-                && second.is_none()
-                && !cx.project.declares_function("map")
-            {
-                first?;
-                Some("`map` returns an untyped `Array`: write `target.assign(source.map(f))`")
-            } else if is_call_to(call, &["get"])
-                && matches!(second.map(strip_parens), Some(Expr::Array(_)))
-                && !cx.project.declares_function("get")
-            {
-                Some(
-                    "when the key is missing, `get` returns this untyped `[]` and the game stops: \
-                     test the key with `in`, then read it",
-                )
-            } else {
-                None
-            }
+            // A project's own `map` may return a typed array.
+            (is_call_to(call, &["map"])
+                && call.arguments().count() == 1
+                && !cx.project.declares_function("map"))
+            .then_some("`map` returns an untyped `Array`: write `target.assign(source.map(f))`")
         }
         Expr::Ternary(ternary) => {
             let literal = |side: Option<Expr>| {
@@ -170,7 +152,6 @@ func f():
                 "var a: Array[int]\nfunc f(x, b):\n\ta = (b if x else [])\n",
                 3,
             ),
-            ("func f(d, k):\n\tvar a: Array[int] = d.get(k, [])\n", 2),
         ] {
             assert_eq!(findings(&RULE, source), [line], "{source}");
         }
@@ -218,8 +199,7 @@ func f():
 "#,
             "func f(x) -> Array[int]:\n\treturn [1] if x else []\n",
             "func f(x, b, c):\n\tvar a: Array[int] = b if x else c\n\tvar d: Array = [1] if x else []\n",
-            "func f(d, k, b):\n\tvar a: Array[int] = d.get(k, b)\n\tvar c: Array[int] = d.get(k)\n",
-            "func f(d, k):\n\tvar a: Array = d.get(k, [])\n\tvar b: Array[int] = d.get(k, [] as Array[int])\n",
+            "func f(d, k, b):\n\tvar a: Array[int] = d.get(k, b)\n\tvar c: Array[int] = d.get(k, [])\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }

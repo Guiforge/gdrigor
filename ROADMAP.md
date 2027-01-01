@@ -45,6 +45,7 @@ Only with a real bug to show for it.
 | A number alone written several times | Two things that are both `0.8` are mostly a coincidence |
 | `input-in-process` | Polling `Input` in `_process` is correct Godot. 71 lines, no bug in the 16 read |
 | `property-after-add-child` | Usually harmless, sometimes required. 53 lines, no bug in the 16 read |
+| `d.get(key, [])` into a typed array, for `typed-array-from-map` | It crashes when the key is missing. All 8 alerts on 15 projects, in one block of code, had keys that are always there: 0 real crash |
 | `process-get-node` | 157 lines, all in the demos, and cheap. `load-in-process` covers the costly searches |
 | `process-connect` | No case found. `repeated-lambda-connect` covers the usual mistake |
 | `server-read-in-process` | A performance guess that only a profiler can settle |

@@ -1130,7 +1130,7 @@ func _process(_delta):
 
 ### typed-array-from-map
 
-`map` returns an untyped `Array`, and storing it in an `Array[T]` fails at runtime. Use `target.assign(source.map(f))`. The same goes for the `[...]` of a ternary, and for `d.get(key, [])`, which fails when the key is missing. The rule stays silent if your project declares its own `map` or `get` function.
+`map` returns an untyped `Array`, and storing it in an `Array[T]` fails at runtime. Use `target.assign(source.map(f))`. The same goes for the `[...]` of a ternary. The rule stays silent if your project declares its own `map` function.
 
 ```gdscript
 # Bad
