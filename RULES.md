@@ -902,7 +902,7 @@ func f():
 
 ### unchecked-file-open
 
-*Not in tests.* `FileAccess.open` returns `null` when it fails, and using that result crashes. Test it first, with `== null`, `if file:` or `get_open_error()`.
+*Not in tests.* `FileAccess.open` returns `null` when it fails, and using that result crashes. Test it first, with `== null`, `if file:` or `get_open_error()`. Reading a fixed `res://` path is fine: the file ships with the game, provided the export includes it. Godot only exports resources and what `include_filter` names, so `"res://notes.txt"` needs `*.txt` there.
 
 ```gdscript
 # Bad

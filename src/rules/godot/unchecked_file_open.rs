@@ -8,7 +8,8 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
-    Context, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
+    Context, code, constant_string, enclosing_function, is_call_to, receiver_code, start,
+    strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -25,7 +26,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         "open_encrypted",
         "open_encrypted_with_pass",
     ]) {
-        if receiver_code(&call).as_deref() == Some("FileAccess") && is_unchecked(call.syntax()) {
+        if receiver_code(&call).as_deref() == Some("FileAccess")
+            && !reads_game_file(cx, &call)
+            && is_unchecked(call.syntax())
+        {
             report(
                 findings,
                 call.syntax(),
@@ -34,6 +38,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// A fixed `res://` path: the file ships with the game.
+fn reads_game_file(cx: &Context, call: &CallExpr) -> bool {
+    let mut arguments = call.arguments();
+    let path = arguments.next().and_then(|p| constant_string(cx, p));
+    path.is_some_and(|p| p.starts_with("res://"))
+        && arguments
+            .next()
+            .is_some_and(|mode| code(mode.syntax()) == "FileAccess . READ")
 }
 
 fn is_unchecked(call: &SyntaxNode) -> bool {
@@ -154,6 +168,12 @@ mod tests {
 	if h.eof_reached():
 		return
 "#,
+            r#"func f():
+	FileAccess.open("res://a", FileAccess.WRITE).store_string(s)
+"#,
+            r#"func f():
+	FileAccess.open("user://a", FileAccess.READ).get_as_text()
+"#,
         ] {
             assert_eq!(findings(&RULE, source), [2], "{source}");
         }
@@ -231,6 +251,15 @@ mod tests {
 	match h:
 		null:
 			return
+	h.close()
+"#,
+            // Shipped with the game.
+            r#"func f():
+	FileAccess.open("res://a", FileAccess.READ).get_as_text()
+"#,
+            r#"const A := "res://a"
+func f():
+	var h := FileAccess.open(A, FileAccess.READ)
 	h.close()
 "#,
         ] {
