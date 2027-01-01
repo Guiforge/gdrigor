@@ -62,7 +62,7 @@ fn fix(cx: &Context, c: Expr, yes: Option<bool>, no: Option<bool>) -> Option<&'s
     Some(if yes {
         "the condition alone"
     } else {
-        "`not` and the condition"
+        "`not (...)` around the condition"
     })
 }
 
@@ -112,7 +112,7 @@ fn returned_bool(body: &Suite) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -120,6 +120,16 @@ mod tests {
                       \tvar _b = false if l.is_empty() else true\n\
                       \tif not a:\n\t\treturn true\n\telse:\n\t\treturn false\n";
         assert_eq!(findings(&RULE, source), [2, 3, 4]);
+    }
+
+    /// `not a and b` is `(not a) and b`.
+    #[test]
+    fn advice_negates_the_whole_condition() {
+        let source = "func f(a, b):\n\tvar _a = false if a and b else true\n\
+                      \tif a or b:\n\t\treturn false\n\telse:\n\t\treturn true\n";
+        for message in messages(&RULE, source) {
+            assert!(message.contains("`not (...)` around"), "{message}");
+        }
     }
 
     #[test]

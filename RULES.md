@@ -595,7 +595,7 @@ func f(a, b):
 
 ### needless-bool
 
-`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not` and the condition. No alert when the condition may not be a boolean.
+`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not (...)` around it: without the parentheses, `not a and b` means `(not a) and b`. No alert when the condition may not be a boolean.
 
 ```gdscript
 # Bad
