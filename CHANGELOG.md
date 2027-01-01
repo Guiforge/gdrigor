@@ -11,6 +11,7 @@
 - `--format=json`, `--disable=x` and `--add-ignores=x` are accepted, and `--explain` without a name says it needs one.
 - The `.gdrigor-tmp` file an interrupted `--fix` or `--add-ignores` may leave is named, with what to do.
 - An output that cannot be written, such as on a full disk, ends with an error and exit code 2, not 0.
+- `--help` and `--version` are accepted after the folder.
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.

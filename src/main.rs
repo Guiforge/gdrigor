@@ -170,12 +170,7 @@ fn main() -> ExitCode {
 
 fn lint() -> ExitCode {
     let started = Instant::now();
-    let answer = match env::args_os().nth(1).as_deref().and_then(OsStr::to_str) {
-        Some("--version" | "-V") => concat!("gdrigor ", env!("CARGO_PKG_VERSION")),
-        Some("--help" | "-h") => HELP,
-        _ => "",
-    };
-    if !answer.is_empty() {
+    if let Some(answer) = about(env::args_os().skip(1)) {
         return printed(&format!("{answer}\n"));
     }
     if env::args_os().len() <= 3 && env::args_os().nth(1).is_some_and(|a| a == "--explain") {
@@ -289,6 +284,15 @@ fn summary(report: &Report, millis: u128) -> String {
             to start clean on an old project\n";
     }
     text
+}
+
+/// `--help` or `--version`, wherever it is on the line.
+fn about(mut args: impl Iterator<Item = OsString>) -> Option<&'static str> {
+    args.find_map(|arg| match arg.to_str() {
+        Some("--version" | "-V") => Some(concat!("gdrigor ", env!("CARGO_PKG_VERSION"))),
+        Some("--help" | "-h") => Some(HELP),
+        _ => None,
+    })
 }
 
 fn explain_rule(name: Option<&OsStr>) -> ExitCode {
@@ -955,6 +959,14 @@ mod tests {
             assert!(found, "{option}");
         }
         assert!(HELP.lines().all(|l| l.len() < 80));
+    }
+
+    #[test]
+    fn help_after_the_folder() {
+        let about = |args: &[&str]| about(args.iter().map(OsString::from));
+        assert_eq!(about(&["game", "--help"]), Some(HELP));
+        assert!(about(&["game", "-V"]).is_some_and(|v| v.starts_with("gdrigor ")));
+        assert_eq!(about(&["game", "--strict"]), None);
     }
 
     #[test]
