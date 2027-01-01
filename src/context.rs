@@ -7,6 +7,35 @@ use gdsyntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 use crate::index::Index;
 use crate::project::{Declaration, Project};
 
+/// The methods of `Object` that a project is likely to name.
+pub const OBJECT_METHODS: &[&str] = &[
+    "add_user_signal",
+    "call",
+    "call_deferred",
+    "callv",
+    "connect",
+    "disconnect",
+    "emit_signal",
+    "free",
+    "get",
+    "get_class",
+    "get_meta",
+    "get_script",
+    "has_meta",
+    "has_method",
+    "has_signal",
+    "is_class",
+    "is_connected",
+    "notification",
+    "remove_meta",
+    "set",
+    "set_deferred",
+    "set_meta",
+    "set_script",
+    "to_string",
+    "tr",
+];
+
 pub struct Context<'a> {
     pub tree: &'a SyntaxTree,
     /// Relative to the project folder, with `/` on every system.

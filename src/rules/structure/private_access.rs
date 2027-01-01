@@ -6,7 +6,7 @@ use gdsyntax::ast::{
 };
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, same_code, strip_parens};
+use crate::context::{Context, OBJECT_METHODS, same_code, strip_parens};
 use crate::project::Kind;
 use crate::rules::unused::VIRTUAL_METHODS;
 use crate::rules::{Finding, Rule};
@@ -63,33 +63,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// `U._connect(a, b)`: the `_` only avoids the name of `Object.connect`, it hides nothing.
 fn hides_a_method_of_object(access: &AttributeExpr) -> bool {
-    const METHODS: &[&str] = &[
-        "add_user_signal",
-        "call",
-        "call_deferred",
-        "callv",
-        "connect",
-        "disconnect",
-        "emit_signal",
-        "free",
-        "get",
-        "get_class",
-        "get_meta",
-        "get_script",
-        "has_meta",
-        "has_method",
-        "has_signal",
-        "is_class",
-        "is_connected",
-        "notification",
-        "remove_meta",
-        "set",
-        "set_deferred",
-        "set_meta",
-        "set_script",
-        "to_string",
-        "tr",
-    ];
     let node = access.syntax();
     let is_called = node
         .parent()
@@ -101,7 +74,7 @@ fn hides_a_method_of_object(access: &AttributeExpr) -> bool {
             && !VIRTUAL_METHODS.lines().any(|v| v == n.text())
             && n.text()
                 .strip_prefix('_')
-                .is_some_and(|name| METHODS.contains(&name))
+                .is_some_and(|name| OBJECT_METHODS.contains(&name))
     })
 }
 
