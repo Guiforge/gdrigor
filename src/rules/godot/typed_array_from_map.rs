@@ -1,11 +1,9 @@
 //! `map` returns an untyped array: assigning it to an `Array[T]` fails at run time.
 
-use gdsyntax::ast::{
-    AssignOp, Assignment, AstNode, Expr, Func, LambdaExpr, Param, ReturnStmt, Type, Var,
-};
-use gdsyntax::{SyntaxKind, SyntaxNode};
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, Expr, Func, LambdaExpr, ReturnStmt, Type, Var};
 
-use super::descendants_of;
+use super::{member_type, variable_type};
 use crate::context::{Context, enclosing_function, is_call_to, receiver, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
@@ -74,30 +72,6 @@ fn is_typed_array(t: &Type) -> bool {
         && t.arguments()
             .next()
             .is_some_and(|a| a.text().trim() != "Variant")
-}
-
-/// The written type of a variable: the local one first, else the member.
-fn variable_type(cx: &Context, node: &SyntaxNode, name: &str) -> Option<Type> {
-    let named = |v: &Var| v.name().is_some_and(|n| n.text() == name);
-    if let Some(f) = enclosing_function(node) {
-        if let Some(v) = descendants_of::<Var>(&f).find(named) {
-            return v.declared_type();
-        }
-        if let Some(p) =
-            descendants_of::<Param>(&f).find(|p| p.name().is_some_and(|n| n.text() == name))
-        {
-            return p.declared_type();
-        }
-    }
-    member_type(cx, name)
-}
-
-fn member_type(cx: &Context, name: &str) -> Option<Type> {
-    cx.nodes::<Var>(SyntaxKind::VAR)
-        .find(|v| {
-            enclosing_function(v.syntax()).is_none() && v.name().is_some_and(|n| n.text() == name)
-        })?
-        .declared_type()
 }
 
 #[cfg(test)]

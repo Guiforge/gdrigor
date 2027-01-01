@@ -1,6 +1,8 @@
 //! Rules about Godot practices.
 
-use gdsyntax::ast::{Assignment, AstNode, CallExpr, Func, IfStmt};
+use gdsyntax::ast::{
+    Assignment, AstNode, CallExpr, ElifClause, Expr, ForStmt, Func, IfStmt, Param, Type, Var,
+};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
@@ -104,6 +106,44 @@ fn under_null_guard(node: &SyntaxNode) -> bool {
             i.body()
                 .is_some_and(|b| b.syntax().text_range().contains_range(node.text_range()))
         })
-        .filter_map(|i| i.condition())
-        .any(|c| c.syntax().descendants().any(tests_absence))
+        .filter_map(|(condition, _)| condition)
+        .any(|c| c.syntax().descendants().any(runs_once))
+}
+
+/// The written type of a variable: the local one first, else the member.
+fn variable_type(cx: &Context, node: &SyntaxNode, name: &str) -> Option<Type> {
+    let named = |v: &Var| v.name().is_some_and(|n| n.text() == name);
+    if let Some(f) = enclosing_function(node) {
+        if let Some(v) = descendants_of::<Var>(&f).find(named) {
+            return v.declared_type();
+        }
+        if let Some(p) =
+            descendants_of::<Param>(&f).find(|p| p.name().is_some_and(|n| n.text() == name))
+        {
+            return p.declared_type();
+        }
+    }
+    member_type(cx, name)
+}
+
+fn member_type(cx: &Context, name: &str) -> Option<Type> {
+    cx.nodes::<Var>(SyntaxKind::VAR)
+        .find(|v| {
+            enclosing_function(v.syntax()).is_none() && v.name().is_some_and(|n| n.text() == name)
+        })?
+        .declared_type()
+}
+
+/// Everything the function puts in `name`: declaration, assignment or loop.
+fn sources(f: &SyntaxNode, name: &str) -> Vec<Expr> {
+    let declarations = descendants_of::<Var>(f)
+        .filter(|v| v.name().is_some_and(|n| n.text() == name))
+        .filter_map(|v| v.initializer());
+    let assignments = descendants_of::<Assignment>(f)
+        .filter(|a| a.target().is_some_and(|t| code(t.syntax()) == name))
+        .filter_map(|a| a.value());
+    let loops = descendants_of::<ForStmt>(f)
+        .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
+        .filter_map(|for_loop| for_loop.iterable());
+    declarations.chain(assignments).chain(loops).collect()
 }

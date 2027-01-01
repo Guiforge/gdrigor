@@ -1,11 +1,12 @@
 //! `duplicate()` shares the second level with the original.
 
-use gdsyntax::ast::{Assignment, AstNode, Expr, Var};
+use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::descendants_of;
+use super::{descendants_of, variable_type};
 use crate::context::{
-    Context, bool_value, code, enclosing_function, is_call_to, receiver, start, strip_parens,
+    Context, bool_value, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
+    strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -18,17 +19,17 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for v in cx.nodes::<Var>(SyntaxKind::VAR) {
         if let Some(name) = v.name()
-            && v.initializer().is_some_and(is_shallow_copy)
+            && let Some(original) = v.initializer().and_then(copied)
         {
-            check_writes(v.syntax(), name.text(), findings);
+            check_writes(cx, v.syntax(), name.text(), &original, findings);
         }
     }
     for a in cx.nodes::<Assignment>(SyntaxKind::ASSIGNMENT) {
         if let Some(Expr::Name(n)) = a.target()
             && let Some(name) = n.name()
-            && a.value().is_some_and(is_shallow_copy)
+            && let Some(original) = a.value().and_then(copied)
         {
-            check_writes(a.syntax(), name.text(), findings);
+            check_writes(cx, a.syntax(), name.text(), &original, findings);
         }
     }
 }
@@ -47,17 +48,33 @@ fn unwrapped(mut e: Expr) -> Expr {
     }
 }
 
-/// `x.duplicate()` or `x.duplicate(false)`.
-fn is_shallow_copy(e: Expr) -> bool {
-    matches!(unwrapped(e), Expr::Call(call) if is_call_to(&call, &["duplicate"])
-        && receiver(&call).is_some()
-        && call.arguments().all(|x| bool_value(x) == Some(false)))
+/// The `x` of `x.duplicate()` or `x.duplicate(false)`.
+fn copied(e: Expr) -> Option<String> {
+    let Expr::Call(call) = unwrapped(e) else {
+        return None;
+    };
+    let shallow =
+        is_call_to(&call, &["duplicate"]) && call.arguments().all(|x| bool_value(x) == Some(false));
+    receiver_code(&call).filter(|_| shallow)
 }
 
-fn check_writes(origin: &SyntaxNode, copy: &str, findings: &mut Vec<Finding>) {
+fn check_writes(
+    cx: &Context,
+    origin: &SyntaxNode,
+    copy: &str,
+    original: &str,
+    findings: &mut Vec<Finding>,
+) {
     let Some(f) = enclosing_function(origin) else {
         return;
     };
+    // A packed array holds plain values: it has no second level to share.
+    let is_packed = |name: &str| {
+        variable_type(cx, origin, name).is_some_and(|t| t.text().trim().starts_with("Packed"))
+    };
+    if is_packed(copy) || is_packed(strip_self(original)) {
+        return;
+    }
     // First level keys already replaced, which the original no longer shares.
     let mut replaced = Vec::new();
     for a in descendants_of::<Assignment>(&f).filter(|a| start(a.syntax()) > start(origin)) {
@@ -94,6 +111,11 @@ fn check_writes(origin: &SyntaxNode, copy: &str, findings: &mut Vec<Finding>) {
             return;
         };
         if keys.len() == 1 {
+            // `for k in d: copy[k] = d[k].duplicate()` replaces them all.
+            let mut loops = a.syntax().ancestors().filter_map(ForStmt::cast);
+            if loops.any(|l| l.variable().is_some_and(|v| v.text() == first)) {
+                return;
+            }
             replaced.push(first.clone());
         } else if !through_attribute && !replaced.contains(first) {
             report(
@@ -153,8 +175,23 @@ mod tests {
     fn stays_quiet() {
         for source in [
             r#"func f():
+	var c := d.duplicate()
+	for k in d:
+		c[k] = d[k].duplicate()
+	c["a"]["b"] = 1
+"#,
+            r#"var points: PackedVector2Array
+func f():
+	var c := points.duplicate()
+	c[0][1] = 1
+"#,
+            r#"func f():
+	var c: PackedVector2Array = d.duplicate()
+	c[0][1] = 1
+"#,
+            r#"func f():
 	var c := d.duplicate(true)
-	c.a.k = 1
+	c["a"]["k"] = 1
 "#,
             r#"func f():
 	var c := d.duplicate()
@@ -173,16 +210,16 @@ mod tests {
             r#"func f():
 	var c := d.duplicate()
 	c = {}
-	c.a.k = 1
+	c["a"]["k"] = 1
 "#,
             r#"func f():
 	var c := d.duplicate()
-	d.a.k = 1
+	d["a"]["k"] = 1
 "#,
             r#"func f():
 	var c := d.duplicate()
 func g(c):
-	c.a.k = 1
+	c["a"]["k"] = 1
 "#,
             r#"func f():
 	var n := self.duplicate()
