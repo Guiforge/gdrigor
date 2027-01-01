@@ -74,6 +74,7 @@ pub const OPT_IN: &[&str] = &[
     "find-child-unowned",
     "repeated-string",
     "variant-dictionary-value",
+    "two-bool-parameters",
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Rule> {

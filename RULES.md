@@ -684,7 +684,7 @@ bug = "problem"
 
 | Key | Meaning | Rule |
 | --- | --- | --- |
-| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value) |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned), [repeated-string](#repeated-string), [variant-dictionary-value](#variant-dictionary-value), [two-bool-parameters](#two-bool-parameters) |
 | `check-function` | the function your tests call to check a result | [the rules about tests](#tests) |
 | `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
 | `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
@@ -1452,7 +1452,7 @@ enum Terrain {SEA, PLAIN, FOREST}
 
 ### two-bool-parameters
 
-With two boolean parameters, `f(true, false)` says nothing to the reader, and swapping them gives no error. Use an enum, or one function per case.
+*Off by default.* With two boolean parameters, `f(true, false)` says nothing to the reader, and swapping them gives no error. Use an enum, or one function per case.
 
 ```gdscript
 # Bad
