@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Annotation, AstNode, Signal};
 
-use super::unused_by_game;
+use super::{is_script_class, unused_by_game};
 use crate::context::{Context, code, start};
 use crate::project::Kind;
 use crate::rules::{Finding, Rule};
@@ -53,7 +53,9 @@ pub const ENUM_MEMBER: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
+        // `unused-script` already reports a dead script, whatever its `class_name`.
         let silent = match kind {
+            Kind::Class => is_script_class(cx, d),
             Kind::Signal => is_warning_ignored(cx, d.offset),
             _ => false,
         };
@@ -103,7 +105,7 @@ mod tests {
             (&CONSTANT, vec![3]),
             (&SIGNAL, vec![2]),
             (&MEMBER, vec![4]),
-            (&CLASS, vec![1, 11]),
+            (&CLASS, vec![11]),
             (&ENUM_MEMBER, vec![5]),
         ] {
             assert_eq!(findings(rule, source), lines, "{}", rule.name);

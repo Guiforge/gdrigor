@@ -44,6 +44,12 @@ fn called_by_test_framework(function: &str) -> bool {
     function.starts_with("test_") || HOOKS.contains(&function)
 }
 
+/// The `class_name` of this script, not an inner class.
+fn is_script_class(cx: &Context, d: &Declaration) -> bool {
+    let name = cx.tree.file().class_name().and_then(|c| c.name());
+    name.is_some_and(|n| usize::from(n.text_range().start()) == d.offset)
+}
+
 /// The declarations of this file that the game does not use, with their mentions: not in its code,
 /// strings or scenes, and not by Godot or the editor.
 /// `wanted` picks the kinds before any costly work.
@@ -69,8 +75,7 @@ fn unused_by_game<'a>(
             // A script loaded by its path is used, even if nobody writes its `class_name`.
             // GUT finds the inner classes of a test by their `Test` prefix.
             Kind::Class => {
-                let script = cx.tree.file().class_name().and_then(|c| c.name());
-                if script.is_some_and(|name| name.text() == d.name) {
+                if is_script_class(cx, d) {
                     unused_script::is_referenced(cx)
                 } else {
                     cx.is_test() && d.name.starts_with("Test")

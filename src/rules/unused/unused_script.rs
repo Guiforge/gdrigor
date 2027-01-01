@@ -4,8 +4,8 @@ use std::collections::HashSet;
 use std::fs;
 use std::path::Path;
 
+use super::is_script_class;
 use crate::context::Context;
-use crate::project::Kind;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -25,7 +25,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     });
     let class_mentioned = cx.declarations().iter().any(|d| {
         let m = project.mentions(&d.name);
-        d.kind == Kind::Class && d.parent.is_none() && (m.by_game() || m.by_tests())
+        is_script_class(cx, d) && (m.by_game() || m.by_tests())
     });
     // GUT and `GdUnit4` find their tests by file name.
     let test_suite = cx.is_test()
@@ -33,7 +33,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .declarations()
             .iter()
             .any(|d| d.name.starts_with("test_"));
-    if run_by_hand || class_mentioned || test_suite {
+    // The editor copies these to start new scripts.
+    let template = cx.file.starts_with("script_templates/");
+    if run_by_hand || class_mentioned || test_suite || template {
         return;
     }
     if is_referenced(cx) {
@@ -80,7 +82,7 @@ pub fn referenced(text: &str) -> HashSet<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::project_findings;
+    use crate::testing::{project_findings, run};
 
     const DEAD: (&str, &str) = ("view/dead.gd", "class_name Dead\n# dead.gd\nvar v: Dead\n");
 
@@ -93,12 +95,25 @@ mod tests {
     fn reports() {
         // A script mentioning itself does not count.
         assert_eq!(reported(&[DEAD]), [DEAD.0]);
+        // Nor does a mention of one of its inner classes, which may be a namesake.
+        let inner = ("a.gd", "class Inner:\n\tpass\n");
+        let user = ("b.gd", "extends SceneTree\nvar x: Inner\n");
+        assert_eq!(reported(&[inner, user]), [inner.0]);
+        // A test file that holds no test.
+        assert_eq!(
+            reported(&[("test_a.gd", "func a():\n\tpass\n")]),
+            ["test_a.gd"]
+        );
     }
 
     #[test]
     fn stays_quiet() {
         let tool = ("o.gd", "@tool\nextends SceneTree\n");
         assert!(reported(&[tool]).is_empty());
+        let suite = ("test_a.gd", "extends GutTest\nfunc test_a():\n\tpass\n");
+        assert!(reported(&[suite]).is_empty());
+        let template = ("script_templates/Node/a.gd", "extends Node\n");
+        assert!(reported(&[template]).is_empty());
         for (path, text) in [
             ("b.gd", "var x: Dead\n"),
             ("b.gd", "var x := preload(\"res://view/dead.gd\")\n"),
@@ -110,6 +125,19 @@ mod tests {
             let found = reported(&[DEAD, (path, text)]);
             assert!(!found.contains(&DEAD.0.to_string()), "{path} {text}");
         }
+    }
+
+    #[test]
+    fn uid_next_to_the_script() {
+        let root = std::env::temp_dir().join(format!("gdrigor-script-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.gd.uid"), "uid://abc\n").unwrap();
+        for (uid, count) in [("uid://abc", 0), ("uid://other", 1)] {
+            let scene = format!("[ext_resource type=\"Script\" uid=\"{uid}\"]\n");
+            let files = [("a.gd", "extends Node\n"), ("b.tscn", scene.as_str())];
+            assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{uid}");
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 
     #[test]

@@ -1710,7 +1710,7 @@ func _process(_delta):
 
 ### unused-class
 
-Nothing mentions this `class_name` or inner class. Delete it. A script loaded by its path, from a scene or a string, counts as used.
+Nothing mentions this inner class. Delete it. For the `class_name` of a whole script, see [unused-script](#unused-script).
 
 ```gdscript
 # Bad
@@ -1798,7 +1798,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any script, scene, resource, `.cfg` file or `project.godot`. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, and the `script_templates` folder. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd
