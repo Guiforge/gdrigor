@@ -1,20 +1,18 @@
 //! Written types that let anything through. One reading of each type serves five rules.
 
 use gdsyntax::ast::{
-    AstNode, BinaryExpr, BinaryOp, CallExpr, Const, DictExpr, Expr, Func, Param, Signal, Type,
+    AstNode, BinaryExpr, BinaryOp, CallExpr, Const, DictExpr, Expr, Func, Param, Type,
     TypeTestExpr, Var,
 };
 use gdsyntax::literal::LiteralValue;
-use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::dictionary_as_object::EXPORTS;
 use super::expected_type::name_and_type;
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
 use super::{
-    common_type, enclosing_loose_virtual, infer, is_container, is_foreign_callback,
-    is_loose_virtual, is_object, or_fractions, returns, returns_any, type_name,
+    common_type, enclosing_loose_virtual, infer, is_container, is_loose_virtual, is_object,
+    or_fractions, returns, returns_any, type_name,
 };
 use crate::context::{
     Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
@@ -51,19 +49,6 @@ const ENGINE_METHODS: &[&str] = &[
     "intersect_ray",
     "intersect_shape",
     "surface_get_arrays",
-];
-
-/// Engine methods that take the name of something, then a value of any type.
-const GENERIC_SETTERS: &[&str] = &[
-    "set",
-    "set_deferred",
-    "set_indexed",
-    "set_meta",
-    "set_metadata",
-    "set_setting",
-    "set_shader_parameter",
-    "set_value",
-    "tween_property",
 ];
 
 macro_rules! rule {
@@ -214,33 +199,14 @@ fn is_mesh_array(cx: &Context, holder: &SyntaxNode) -> bool {
 /// The code tests the type of this `Variant`, whether it is null, or whether it is still alive:
 /// its type really varies, or it is a node that may be freed, and a `Node` type would crash.
 fn is_narrowed(holder: &SyntaxNode) -> bool {
-    let is_variable = matches!(holder.kind(), SyntaxKind::VAR | SyntaxKind::FOR_STMT);
-    let scope = match holder.kind() {
-        SyntaxKind::RETURN_TYPE => holder.parent(),
-        SyntaxKind::PARAM => holder.parent().and_then(|l| l.parent()),
-        // A member can be tested anywhere in the file.
-        _ if is_variable => enclosing_function(holder).or_else(|| holder.ancestors().last()),
-        _ => None,
+    // A member can be tested anywhere in the file.
+    let scope = enclosing_function(holder).or_else(|| holder.ancestors().last());
+    let (Some(scope), Some((name, _))) = (scope, name_and_type(holder)) else {
+        return false;
     };
-    let Some(scope) = scope else { return false };
-    let names: Vec<String> = if is_variable {
-        vec![name_and_type(holder)]
-    } else {
-        // Testing one parameter also explains the returned `Variant`.
-        let params = scope.children().flat_map(|l| l.children());
-        params
-            .filter(|p| p.kind() == SyntaxKind::PARAM)
-            .map(|p| name_and_type(&p))
-            .filter(|p| matches!(p, Some((_, Some(t))) if type_name(t) == "Variant"))
-            .collect()
-    }
-    .into_iter()
-    .flatten()
-    .map(|(name, _)| name.text().to_string())
-    .collect();
     let is_named = |e: Option<Expr>| {
         matches!(e.map(strip_parens), Some(Expr::Name(n))
-            if n.name().is_some_and(|token| names.iter().any(|name| name == token.text())))
+            if n.name().is_some_and(|token| token.text() == name.text()))
     };
     scope.descendants().any(|n| match n.kind() {
         SyntaxKind::TYPE_TEST => TypeTestExpr::cast(n).is_some_and(|t| is_named(t.operand())),
@@ -260,13 +226,23 @@ fn is_null(e: Expr) -> bool {
     matches!(e, Expr::Literal(l) if l.value() == Some(LiteralValue::Null))
 }
 
-/// A value or nothing: `GDScript` has no other way to write an `int` that may be missing.
-fn is_nullable(holder: &SyntaxNode) -> bool {
+/// `Variant` is the right type: the value varies, or nothing proves that it does not.
+fn is_fair_variant(cx: &Context, holder: &SyntaxNode) -> bool {
     match holder.kind() {
-        SyntaxKind::VAR | SyntaxKind::PARAM => {
-            holder.children().find_map(Expr::cast).is_some_and(is_null)
+        // Only the callers know what a parameter receives.
+        SyntaxKind::PARAM => true,
+        // Another function of this name may be an override that returns something else.
+        SyntaxKind::RETURN_TYPE => holder.parent().is_none_or(|f| {
+            let name = Func::cast(f.clone()).and_then(|f| f.name());
+            name.is_some_and(|n| cx.project.declarations_of(n.text()).count() > 1)
+                || returns::returned_type(cx, &f).is_none()
+        }),
+        SyntaxKind::VAR => {
+            let value = holder.children().find_map(Expr::cast);
+            // A value or nothing: `GDScript` has no other way to write an `int` that may be missing.
+            is_narrowed(holder) || value.is_some_and(|v| is_null(v.clone()) || gives_variant(cx, v))
         }
-        SyntaxKind::RETURN_TYPE => holder.parent().is_some_and(|f| returns_any(&f, is_null)),
+        SyntaxKind::FOR_STMT => is_narrowed(holder),
         _ => false,
     }
 }
@@ -288,39 +264,6 @@ fn gives_variant(cx: &Context, value: Expr) -> bool {
     })
 }
 
-/// The engine chooses the value of this parameter, or takes any value.
-fn is_imposed_parameter(cx: &Context, p: &Param) -> bool {
-    let (Some(name), Some(owner)) = (p.name(), p.syntax().parent().and_then(|l| l.parent())) else {
-        return false;
-    };
-    let is_name = |e: Expr| code(e.syntax()) == name.text();
-    if let Some(signal) = Signal::cast(owner.clone()).and_then(|s| s.name()) {
-        // `received.emit(bytes_to_var(packet))`
-        let position = p.syntax().siblings(Direction::Prev).skip(1);
-        let position = position.filter_map(Param::cast).count();
-        return cx.calls(&["emit"]).any(|call| {
-            receiver_code(&call).is_some_and(|r| strip_self(&r) == signal.text())
-                && call
-                    .arguments()
-                    .nth(position)
-                    .is_some_and(|v| gives_variant(cx, v))
-        });
-    }
-    let is_connected_in_scene = Func::cast(owner.clone())
-        .and_then(|f| f.name())
-        .is_some_and(|f| cx.project.mentions(f.text()).scenes > 0);
-    is_connected_in_scene
-        || is_foreign_callback(cx, &owner)
-        || cx
-            .calls(GENERIC_SETTERS)
-            .map(|call| (call, 1))
-            .chain(cx.calls(EXPORTS).map(|call| (call, 0)))
-            .any(|(call, before_value)| {
-                enclosing_function(call.syntax()).as_ref() == Some(&owner)
-                    && call.arguments().skip(before_value).any(is_name)
-            })
-}
-
 /// The type is accounted for: imposed by the engine, or reported by a more precise rule.
 fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool {
     let is_array = type_name(t) == "Array";
@@ -328,16 +271,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
     if may_be_data && is_loaded_data(cx, holder) {
         return true;
     }
-    if fault == Fault::Variant
-        && (is_narrowed(holder)
-            || is_nullable(holder)
-            || holder.kind() == SyntaxKind::VAR
-                && holder
-                    .children()
-                    .find_map(Expr::cast)
-                    .is_some_and(|v| gives_variant(cx, v))
-            || Param::cast(holder.clone()).is_some_and(|p| is_imposed_parameter(cx, &p)))
-    {
+    if fault == Fault::Variant && is_fair_variant(cx, holder) {
         return true;
     }
     match holder.kind() {
@@ -516,11 +450,15 @@ mod tests {
     }
 
     #[test]
-    fn variant_received_from_a_scene() {
-        let scene = "[connection signal=\"meta_clicked\" from=\"L\" to=\".\" method=\"on_meta\"]\n";
-        let source = "func on_meta(m: Variant) -> void:\n\tpass\n";
-        let files = [("a.gd", source), ("a.tscn", scene)];
+    fn variant_returned_by_an_override() {
+        let base = "class_name Base\nfunc f() -> Variant:\n\treturn 1\n";
+        let child = "extends Base\nfunc f() -> Variant:\n\treturn \"a\"\n";
+        let other = "extends Base\n";
+        let files = [("a.gd", base), ("b.gd", child)];
         assert_eq!(project_findings(&EXPLICIT_VARIANT, &files), []);
+        let files = [("a.gd", base), ("b.gd", other)];
+        let found = project_findings(&EXPLICIT_VARIANT, &files);
+        assert_eq!(found, [("a.gd".into(), 2)]);
     }
 
     #[test]

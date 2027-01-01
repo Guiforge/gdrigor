@@ -299,12 +299,15 @@ fn is_object(cx: &Context, d: &DictExpr) -> bool {
 
 /// The function or lambda itself returns such a value; the lambdas inside it do not count.
 fn returns_any(f: &SyntaxNode, test: impl Fn(Expr) -> bool) -> bool {
+    returns_of(f).any(|r| returned_values(&r).into_iter().any(&test))
+}
+
+fn returns_of(f: &SyntaxNode) -> impl Iterator<Item = ReturnStmt> {
     f.descendants()
         .filter(|n| {
             n.kind() == SyntaxKind::RETURN_STMT && enclosing_function(n).as_ref() == Some(f)
         })
         .filter_map(ReturnStmt::cast)
-        .any(|r| returned_values(&r).into_iter().any(&test))
 }
 
 /// What a `return` can give back: one value, or each branch of a ternary.

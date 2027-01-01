@@ -1,13 +1,13 @@
 //! A function that returns several things returns a class, not a bag: a misspelled key or a wrong
 //! index only fails at run time.
 
-use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{ArrayExpr, AstNode, Expr, ReturnStmt};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::serialization::is_saved;
 use super::{
     enclosing_loose_virtual, expected_type, infer, is_container, is_object, or_fractions,
-    returned_values, text_keys,
+    returned_values, returns_of, text_keys,
 };
 use crate::context::{Context, called_name, enclosing_named_function, start};
 use crate::rules::general::has_imposed_signature;
@@ -93,6 +93,19 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
             ),
         });
     }
+}
+
+/// The type that every `return` of this function gives.
+pub fn returned_type(cx: &Context, f: &SyntaxNode) -> Option<String> {
+    let types: Vec<_> = returns_of(f)
+        .flat_map(|r| match returned_values(&r) {
+            values if values.is_empty() => vec![None],
+            values => values.into_iter().map(|v| element_type(cx, v)).collect(),
+        })
+        .collect();
+    shared_type(&types)
+        .filter(|t| *t != "Variant")
+        .map(str::to_string)
 }
 
 /// The type the value shows, or the one returned by the project function it calls.

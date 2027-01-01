@@ -1,11 +1,11 @@
 var member: Variant # reported
 var tested_elsewhere: Variant
 var nothing_yet: Variant = null
-signal hit(v: Variant) # reported
+signal hit(v: Variant)
 signal got(id: int, message: Variant)
 
 
-func passed_on(b: Variant) -> Variant: # reported # reported
+func passed_on(b: Variant) -> Variant:
 	return b
 
 
@@ -83,65 +83,39 @@ func returns_int() -> int:
 	return 1
 
 
-# The engine chooses the value.
-func _ready() -> void:
-	meta_clicked.connect(on_meta)
-	label.connect("meta_clicked", on_label_meta.bind(1))
-	label.meta_clicked.connect(func(m: Variant): print(m))
-	DisplayServer.accessibility_update_add_action(e, a, on_action.bind(1))
-	got.emit(1, bytes_to_var(p))
-	# The project chooses it.
-	hit.connect(on_hit)
-	hit.emit(3)
-	list.map(each)
-	City.all.map(each)
-	City.visit(each)
-
-
-func on_meta(m: Variant) -> void:
-	pass
-
-
-func on_label_meta(m: Variant, i: int) -> void:
-	pass
-
-
-func on_action(d: Variant, i: int) -> void:
-	pass
-
-
-func on_hit(v: Variant) -> void: # reported
-	pass
-
-
-func each(v: Variant) -> void: # reported
-	pass
-
-
-func visit(f: Callable) -> void:
-	pass
-
-
-# The engine takes any value, but not any name.
-func save_setting(key: String, value: Variant) -> void:
-	config.set_value("s", key, value)
-
-
-func save_data(value: Variant) -> void:
-	file.store_var(value)
-
-
-func save_name(v: Variant) -> void: # reported
-	set_meta(v, 1)
-
-
-func show(v: Variant) -> void: # reported
+# Only the callers know what a parameter receives.
+func show(v: Variant) -> void:
 	print(v)
 
 
-func same_name(other: Variant) -> void: # reported
-	pass
+# Every `return` gives the same type.
+func same_type(c) -> Variant: # reported
+	if c:
+		return 1
+	return returns_int() if c > 1 else 3
 
 
-func save_other(other: int) -> void:
-	set_meta(&"a", other)
+func two_types(c) -> Variant:
+	if c:
+		return 1
+	return "a"
+
+
+func unknown_type(c) -> Variant:
+	if c:
+		return 1
+	return c
+
+
+func sometimes_nothing(c) -> Variant:
+	if c:
+		return
+	return 1
+
+
+func returns_what_varies() -> Variant:
+	return returns_variant()
+
+
+func has_no_return() -> Variant:
+	assert(false)
