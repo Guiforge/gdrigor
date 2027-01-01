@@ -491,9 +491,6 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
         let Some(value) = holder.children().find_map(Expr::cast) else {
             continue;
         };
-        if is_exported(cx, &holder) {
-            continue;
-        }
         let (container, general) = match (wanted, strip_parens(value.clone())) {
             (Fault::Array, Expr::Array(_)) if !is_mesh_array(cx, &holder) => {
                 ("Array", "write `: Array[T] =`")
@@ -504,6 +501,9 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
             ),
             _ => continue,
         };
+        if is_exported(cx, &holder) {
+            continue;
+        }
         let offset = start(value.syntax());
         let advice = match inferred_type(cx, Some(value)) {
             None => general.to_string(),
