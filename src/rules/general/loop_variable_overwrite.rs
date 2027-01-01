@@ -22,10 +22,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let name = variable.text();
         let body = body.syntax();
-        let fix = if is_count(&iterable) {
-            "use a `while` to choose the next number"
-        } else {
-            "write into the list (`list[i] = ...`)"
+        let fix = match &iterable {
+            Expr::Name(_) => {
+                "write into the list (`list[i] = ...`), or use a `while` if it counts to a number"
+            }
+            _ if is_count(&iterable) => "use a `while` to choose the next number",
+            _ => "write into the list (`list[i] = ...`)",
         };
         for assignment in body.descendants().filter_map(Assignment::cast) {
             let node = assignment.syntax();
@@ -111,12 +113,13 @@ mod tests {
 
     #[test]
     fn a_counter_has_no_list_to_write_into() {
-        for iterable in ["5", "n.size()", "range(5)", "range(0, n)", "l"] {
+        for iterable in ["5", "n.size()", "range(5)", "range(0, n)", "n", "o.l"] {
             let source = format!("func f():\n\tfor i in {iterable}:\n\t\ti += 1\n");
             let message = &messages(&RULE, &source)[0];
-            let is_counter = iterable != "l";
-            assert_eq!(message.contains("`while`"), is_counter, "{message}");
-            assert_eq!(message.contains("list[i]"), !is_counter, "{message}");
+            // `n` may be a number or a list.
+            assert_eq!(message.contains("`while`"), iterable != "o.l", "{message}");
+            let may_be_list = matches!(iterable, "n" | "o.l");
+            assert_eq!(message.contains("list[i]"), may_be_list, "{message}");
         }
     }
 
