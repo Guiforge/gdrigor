@@ -99,10 +99,10 @@ fn is_unmistakable(root: &SyntaxNode, wrappers: usize) -> bool {
         || root.descendants().any(|n| match n.kind() {
             // `var comment` may be prose: require a type or a value.
             SyntaxKind::VAR | SyntaxKind::SIGNAL => n.children().next().is_some(),
-            // `world = capital`, `x = 1` or `f(x) = 3 * x` may be notes.
+            // `world = capital`, `x = 1` or `cost = 3 * level` may be notes.
             SyntaxKind::ASSIGNMENT => Assignment::cast(n).is_some_and(|a| {
                 a.op() != Some(AssignOp::Assign)
-                    || !matches!(a.target(), Some(Expr::Name(_) | Expr::Call(_)))
+                    || !matches!(a.target(), Some(Expr::Name(_)))
                     || a.value().is_some_and(|v| {
                         v.syntax().descendants().any(|d| {
                             matches!(
@@ -121,17 +121,9 @@ fn is_unmistakable(root: &SyntaxNode, wrappers: usize) -> bool {
             | SyntaxKind::FOR_STMT
             | SyntaxKind::WHILE_STMT
             | SyntaxKind::MATCH_STMT => true,
-            SyntaxKind::CALL => has_tight_paren(&n) && !is_assigned(&n) && !is_constructor(n),
+            SyntaxKind::CALL => has_tight_paren(&n) && !is_constructor(n),
             _ => false,
         })
-}
-
-/// `f(x) = 3 * x` is a formula: Godot refuses to assign to a call.
-fn is_assigned(call: &SyntaxNode) -> bool {
-    call.parent()
-        .and_then(Assignment::cast)
-        .and_then(|a| a.target())
-        .is_some_and(|target| target.syntax() == call)
 }
 
 /// `Vector2(x, y)` alone does nothing, so it is a note.
