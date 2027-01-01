@@ -208,10 +208,10 @@ mod tests {
     use super::*;
     use crate::testing::findings;
 
-    /// Each faulty source gives one finding, each clean one none.
-    fn check_cases(rule: &Rule, faulty: &[&str], clean: &[&str]) {
-        for source in faulty {
-            assert_eq!(findings(rule, source).len(), 1, "should report: {source}");
+    /// Each faulty source gives one finding, on the line written before it; each clean one none.
+    fn check_cases(rule: &Rule, faulty: &[(usize, &str)], clean: &[&str]) {
+        for (line, source) in faulty {
+            assert_eq!(findings(rule, source), [*line], "should report: {source}");
         }
         for source in clean {
             assert_eq!(
@@ -227,10 +227,10 @@ mod tests {
         check_cases(
             &FUNCTION,
             &[
-                "func DoIt():\n\tpass\n",
-                "func _on_Button_pressed():\n\tpass\n",
-                "class A:\n\tstatic func doA():\n\t\tpass\n",
-                "func évaluate():\n\tpass\n",
+                (1, "func DoIt():\n\tpass\n"),
+                (1, "func _on_Button_pressed():\n\tpass\n"),
+                (2, "class A:\n\tstatic func doA():\n\t\tpass\n"),
+                (1, "func évaluate():\n\tpass\n"),
             ],
             &[
                 "func do_it2():\n\tpass\n",
@@ -245,7 +245,7 @@ mod tests {
     fn classes() {
         check_cases(
             &CLASS,
-            &["class_name my_city\n", "class_name My_City\n"],
+            &[(1, "class_name my_city\n"), (1, "class_name My_City\n")],
             &["class_name MyCity2\n", "class inner:\n\tpass\n"],
         );
     }
@@ -254,7 +254,7 @@ mod tests {
     fn signals() {
         check_cases(
             &SIGNAL,
-            &["signal Done\n"],
+            &[(1, "signal Done\n")],
             &["signal done(A)\n", "signal _done\n"],
         );
     }
@@ -264,15 +264,15 @@ mod tests {
         check_cases(
             &VARIABLE,
             &[
-                "var myVar = 1\n",
-                "@export var Speed := 1\n",
-                "@onready var Child = $A\n",
-                "static var A := 1\n",
-                "func f():\n\tvar Local := 1\n",
-                "var MY_SCENE = load(\"a\")\n",
-                "var Scene = load(\"a\").instantiate()\n",
-                "var Scene = x.load(\"a\")\n",
-                "var _Scene = preload(\"a\")\n",
+                (1, "var myVar = 1\n"),
+                (1, "@export var Speed := 1\n"),
+                (1, "@onready var Child = $A\n"),
+                (1, "static var A := 1\n"),
+                (2, "func f():\n\tvar Local := 1\n"),
+                (1, "var MY_SCENE = load(\"a\")\n"),
+                (1, "var Scene = load(\"a\").instantiate()\n"),
+                (1, "var Scene = x.load(\"a\")\n"),
+                (1, "var _Scene = preload(\"a\")\n"),
             ],
             &[
                 "var my_var = 1\n",
@@ -289,9 +289,9 @@ mod tests {
         check_cases(
             &ARGUMENT,
             &[
-                "func f(City):\n\tpass\n",
-                "func f(a, B: int):\n\tpass\n",
-                "func f(myCity := 1):\n\tpass\n",
+                (1, "func f(City):\n\tpass\n"),
+                (1, "func f(a, B: int):\n\tpass\n"),
+                (1, "func f(myCity := 1):\n\tpass\n"),
             ],
             &[
                 "func f(city, _v: int, w = 1):\n\tpass\n",
@@ -309,9 +309,9 @@ mod tests {
         check_cases(
             &LOOP_VARIABLE,
             &[
-                "func f(l):\n\tfor V in l:\n\t\tpass\n",
-                "func f(l):\n\tfor myV: int in l:\n\t\tpass\n",
-                "func f(l):\n\tfor __ in l:\n\t\tpass\n",
+                (2, "func f(l):\n\tfor V in l:\n\t\tpass\n"),
+                (2, "func f(l):\n\tfor myV: int in l:\n\t\tpass\n"),
+                (2, "func f(l):\n\tfor __ in l:\n\t\tpass\n"),
             ],
             &[
                 "func f(l):\n\tfor v: int in l:\n\t\tpass\n",
@@ -324,7 +324,7 @@ mod tests {
     fn enums() {
         check_cases(
             &ENUM,
-            &["enum state { A }\n", "enum STATE_X { A }\n"],
+            &[(1, "enum state { A }\n"), (1, "enum STATE_X { A }\n")],
             &["enum State { a }\n", "enum { a }\n"],
         );
     }
@@ -333,7 +333,11 @@ mod tests {
     fn enum_members() {
         check_cases(
             &ENUM_MEMBER,
-            &["enum E { a }\n", "enum { A, _B }\n", "enum { Ab = 2 }\n"],
+            &[
+                (1, "enum E { a }\n"),
+                (1, "enum { A, _B }\n"),
+                (1, "enum { Ab = 2 }\n"),
+            ],
             &["enum e { A, B_2 = 3 }\n", "enum E {}\n"],
         );
     }
@@ -343,12 +347,12 @@ mod tests {
         check_cases(
             &CONSTANT,
             &[
-                "const limit = 1\n",
-                "const Limit = 1\n",
-                "const Scene = load(\"a\")\n",
-                "const scene = preload(\"a\")\n",
-                "const Scene = preload(\"a\").CONSTANT\n",
-                "func f():\n\tconst local = 1\n",
+                (1, "const limit = 1\n"),
+                (1, "const Limit = 1\n"),
+                (1, "const Scene = load(\"a\")\n"),
+                (1, "const scene = preload(\"a\")\n"),
+                (1, "const Scene = preload(\"a\").CONSTANT\n"),
+                (2, "func f():\n\tconst local = 1\n"),
             ],
             &[
                 "const LIMIT = 1\n",
