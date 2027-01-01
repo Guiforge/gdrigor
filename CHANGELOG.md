@@ -8,6 +8,7 @@
 - `--add-ignores` and `--fix` say which files they changed, and how many alerts each.
 - For an alert no comment can silence, such as one in `project.godot`, `--add-ignores` gives the `[ignore-in]` line to write.
 - Run in a folder without `project.godot`, gdrigor names the project just above or below it.
+- `--format=json`, `--disable=x` and `--add-ignores=x` are accepted, and `--explain` without a name says it needs one.
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.

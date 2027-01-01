@@ -300,24 +300,33 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut show_settings = false;
     let mut format = Format::default();
     while let Some(arg) = args.next() {
-        if arg == "--disable" {
-            let list = args.next().ok_or("`--disable` needs rule names")?;
+        // `--disable=x` reads as `--disable x`.
+        let (name, mut value) = match arg.to_str().and_then(|a| a.split_once('=')) {
+            Some((name, value)) if name.starts_with("--") => (name.into(), Some(value.into())),
+            _ => (arg.clone(), None::<OsString>),
+        };
+        if name == "--disable" {
+            let list = value.take().or_else(|| args.next());
+            let list = list.ok_or("`--disable` needs rule names")?;
             disabled.extend(rule_names(&list, settings::is_known)?);
-        } else if arg == "--strict" {
+        } else if name == "--strict" {
             strict = true;
-        } else if arg == "--format" {
-            let name = args.next().and_then(|name| name.into_string().ok());
+        } else if name == "--format" {
+            let name = value.take().or_else(|| args.next());
+            let name = name.and_then(|name| name.into_string().ok());
             format = name
                 .and_then(|name| Format::parse(&name))
                 .ok_or("`--format` takes `text`, `github` or `json`")?;
-        } else if arg == "--show-settings" {
+        } else if name == "--show-settings" {
             show_settings = true;
-        } else if arg == "--fix" {
+        } else if name == "--fix" {
             fix = true;
-        } else if arg == "--add-ignores" {
+        } else if name == "--add-ignores" {
             // Its list is optional: an option or the folder may come next instead.
-            let list = args.next_if(|a| {
-                !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
+            let list = value.take().or_else(|| {
+                args.next_if(|a| {
+                    !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
+                })
             });
             let is_rule = |name: &str| rules::names().any(|n| n == name);
             add_ignores = Some(list.map(|l| rule_names(&l, is_rule)).transpose()?);
@@ -325,6 +334,9 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
             return Err(format!("unexpected argument: {}", arg.to_string_lossy()));
         } else {
             folder = Some(PathBuf::from(arg));
+        }
+        if value.is_some() {
+            return Err(format!("`{}` takes no value", name.to_string_lossy()));
         }
     }
     if fix && add_ignores.is_some() {
@@ -941,6 +953,12 @@ mod tests {
         let off = |n: &str| matches!(rules::family(n), Some("general" | "godot"));
         assert!(!cli.active.iter().any(|r| off(r.name)));
         assert!(parse_arguments(&[root, "--add-ignores", "general"]).is_err());
+        let cli = parse_arguments(&["--format=json", "--disable=general,godot", root]).unwrap();
+        assert!(matches!(cli.format, Format::Json));
+        assert!(!cli.active.iter().any(|r| off(r.name)));
+        let cli = parse_arguments(&[root, "--strict", "--add-ignores=size-zero"]).unwrap();
+        assert!(cli.add_ignores && cli.active.len() == 1);
+        assert!(parse_arguments(&[root, "--fix=yes"]).is_err());
         let default = rules::names().count() - rules::OPT_IN.len() - rules::STRICT.len();
         let strict = parse_arguments(&[root, "--strict"]).unwrap();
         assert_eq!(strict.active.len(), default + rules::STRICT.len());
