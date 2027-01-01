@@ -4,7 +4,7 @@ use gdsyntax::ast::{AstNode, AwaitExpr, CallExpr, Expr, ExprStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
-use crate::context::{Context, called_name, code, receiver_code, strip_parens, strip_self};
+use crate::context::{Context, code, is_call_to, receiver_code, strip_parens, strip_self};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -46,7 +46,7 @@ fn emitted_before(wait: &SyntaxNode, signal: &str) -> bool {
         let earlier = std::iter::successors(statement.prev_sibling(), SyntaxNode::prev_sibling);
         for previous in earlier {
             if let Some(Expr::Call(call)) = ExprStmt::cast(previous.clone()).and_then(|s| s.expr())
-                && called_name(&call).as_deref() == Some("emit")
+                && is_call_to(&call, &["emit"])
                 && receiver_code(&call).is_some_and(|r| strip_self(&r) == signal)
             {
                 return true;

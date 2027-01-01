@@ -2,10 +2,10 @@
 //! and a `search` that finds nothing returns `null` too.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, CallExpr, Expr};
+use gdsyntax::ast::{AstNode, CallExpr};
 
 use super::function;
-use crate::context::{Context, called_name, receiver_code, string_value};
+use crate::context::{Context, is_call_to, receiver, receiver_code, string_value};
 use crate::rules::{Finding, Rule, report};
 
 pub const IN_LOOP: Rule = Rule {
@@ -30,10 +30,10 @@ pub const INVALID: Rule = Rule {
 fn compiled_patterns<'a>(cx: &'a Context) -> impl Iterator<Item = (CallExpr, String)> + 'a {
     cx.calls(&["create_from_string", "compile"])
         .filter_map(|call| {
-            let compiles = match called_name(&call)?.as_str() {
-                "create_from_string" => receiver_code(&call).as_deref() == Some("RegEx"),
-                "compile" => matches!(call.callee(), Some(Expr::Attribute(_))),
-                _ => false,
+            let compiles = if is_call_to(&call, &["compile"]) {
+                receiver(&call).is_some()
+            } else {
+                receiver_code(&call).as_deref() == Some("RegEx")
             };
             let pattern = string_value(call.arguments().next()?)?;
             compiles.then_some((call, pattern))

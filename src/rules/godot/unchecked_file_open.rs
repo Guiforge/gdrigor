@@ -8,7 +8,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver_code, start, strip_parens,
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -69,8 +69,7 @@ fn is_unchecked(call: &SyntaxNode) -> bool {
     let tested_first = later()
         .take_while(|n| start(n) < start(&first_use))
         .any(|n| {
-            CallExpr::cast(n.clone())
-                .is_some_and(|c| called_name(&c).as_deref() == Some("get_open_error"))
+            CallExpr::cast(n.clone()).is_some_and(|c| is_call_to(&c, &["get_open_error"]))
                 || is_test_of(&n, &name)
         });
     // `match f:` with a `null:` branch.
@@ -109,7 +108,7 @@ fn is_test_of(n: &SyntaxNode, name: &str) -> bool {
         return bare(t.operand());
     }
     if let Some(c) = CallExpr::cast(n.clone()) {
-        return called_name(&c).as_deref() == Some("is_instance_valid")
+        return is_call_to(&c, &["is_instance_valid"])
             && descendants_of::<gdsyntax::ast::NameRef>(c.syntax())
                 .any(|r| code(r.syntax()) == name);
     }

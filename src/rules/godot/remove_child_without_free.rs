@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Var, WhileStmt};
 
 use super::{descendants_of, function};
-use crate::context::{Context, called_name, code, receiver_code, start};
+use crate::context::{Context, code, is_call_to, receiver_code, start};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -15,7 +15,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
-        if called_name(&call).as_deref() != Some("remove_child") {
+        if !is_call_to(&call, &["remove_child"]) {
             continue;
         }
         let removed = match call.arguments().next() {
@@ -39,9 +39,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let iterated = descendants_of::<ForStmt>(f.syntax())
             .filter(|b| b.variable().is_some_and(|n| n.text() == name))
             .filter_map(|b| b.iterable())
-            .any(
-                |i| matches!(&i, Expr::Call(c) if called_name(c).as_deref() == Some("get_children")),
-            );
+            .any(|i| matches!(&i, Expr::Call(c) if is_call_to(c, &["get_children"])));
         let owned = descendants_of::<Var>(f.syntax())
             .filter(|v| v.name().is_some_and(|n| n.text() == name))
             .filter_map(|v| v.initializer())
@@ -55,22 +53,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         });
         // Stored before the removal is still held.
         let kept = descendants_of::<CallExpr>(f.syntax())
-            .filter(|c| {
-                !matches!(
-                    called_name(c).as_deref(),
-                    Some("add_child" | "remove_child")
-                )
-            })
+            .filter(|c| !is_call_to(c, &["add_child", "remove_child"]))
             .any(|c| c.arguments().any(|a| holds(&a, &name)))
             || descendants_of::<Assignment>(f.syntax())
                 .any(|a| a.value().is_some_and(|v| holds(&v, &name)))
             || descendants_of::<Var>(f.syntax())
                 .any(|v| v.initializer().is_some_and(|i| holds(&i, &name)));
         // `queue_free()` before the removal works just as well.
-        let freed = descendants_of::<CallExpr>(f.syntax()).any(|c| {
-            called_name(&c).as_deref() == Some("queue_free")
-                && receiver_code(&c).as_ref() == Some(&name)
-        });
+        let freed = descendants_of::<CallExpr>(f.syntax())
+            .any(|c| is_call_to(&c, &["queue_free"]) && receiver_code(&c).as_ref() == Some(&name));
         if !used_later && !kept && !freed {
             report(
                 findings,
@@ -102,7 +93,7 @@ fn drains_children(call: &CallExpr, removed: &Expr) -> bool {
         return false;
     };
     let parent = receiver_code(call);
-    if called_name(child).as_deref() != Some("get_child") || receiver_code(child) != parent {
+    if !is_call_to(child, &["get_child"]) || receiver_code(child) != parent {
         return false;
     }
     let count = parent.map_or_else(
@@ -121,16 +112,21 @@ fn drains_children(call: &CallExpr, removed: &Expr) -> bool {
                 let t = code(t.syntax());
                 t.match_indices(&count)
                     .any(|(i, _)| !t.get(..i).is_some_and(|a| a.ends_with(". ")))
-            }) && !descendants_of::<CallExpr>(&a)
-                .any(|c| called_name(&c).as_deref() == Some("queue_free"))
+            }) && !descendants_of::<CallExpr>(&a).any(|c| is_call_to(&c, &["queue_free"]))
         })
 }
 
 fn taken_or_created(e: &Expr) -> bool {
     match e {
-        Expr::Call(c) => matches!(
-            called_name(c).as_deref(),
-            Some("new" | "instantiate" | "get_child" | "get_node" | "get_node_or_null")
+        Expr::Call(c) => is_call_to(
+            c,
+            &[
+                "new",
+                "instantiate",
+                "get_child",
+                "get_node",
+                "get_node_or_null",
+            ],
         ),
         Expr::Cast(c) => c.operand().is_some_and(|o| taken_or_created(&o)),
         Expr::GetNode(_) => true,

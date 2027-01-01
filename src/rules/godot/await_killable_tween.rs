@@ -5,7 +5,7 @@ use gdsyntax::ast::{AstNode, AwaitExpr, CallExpr, Expr};
 
 use super::{descendants_of, function};
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_local, receiver_code, start, strip_parens,
+    Context, code, enclosing_function, is_call_to, is_local, receiver_code, start, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -27,8 +27,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         let kills = |c: CallExpr| {
-            called_name(&c).as_deref() == Some("kill")
-                && receiver_code(&c).is_some_and(|r| r == tween)
+            is_call_to(&c, &["kill"]) && receiver_code(&c).is_some_and(|r| r == tween)
         };
         // Only its own function can kill a local, anyone can kill a member.
         let killed = match function(wait.syntax()) {

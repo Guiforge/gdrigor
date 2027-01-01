@@ -9,7 +9,8 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver_code, string_value, strip_parens,
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, string_value,
+    strip_parens,
 };
 
 mod annotations;
@@ -248,8 +249,7 @@ fn is_stringified(node: &SyntaxNode) -> bool {
     node.parent()
         .and_then(|p| p.parent())
         .and_then(CallExpr::cast)
-        .and_then(|call| called_name(&call))
-        .is_some_and(|n| n == "stringify" || n == "query_string_from_dict")
+        .is_some_and(|call| is_call_to(&call, &["stringify", "query_string_from_dict"]))
 }
 
 /// The function or lambda itself returns such a value; the lambdas inside it do not count.

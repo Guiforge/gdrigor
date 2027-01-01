@@ -2,7 +2,7 @@
 
 use gdsyntax::ast::AstNode;
 
-use crate::context::{Context, called_name};
+use crate::context::{Context, is_call_to};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -14,10 +14,10 @@ pub const RULE: Rule = Rule {
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["find_child", "find_children"]) {
         // `owned` is the last parameter.
-        let (arity, fix) = match called_name(&call).as_deref() {
-            Some("find_child") => (3, "find_child(name, true, false)"),
-            Some("find_children") => (4, "find_children(name, type, true, false)"),
-            _ => continue,
+        let (arity, fix) = if is_call_to(&call, &["find_child"]) {
+            (3, "find_child(name, true, false)")
+        } else {
+            (4, "find_children(name, type, true, false)")
         };
         if (1..arity).contains(&call.arguments().count()) {
             report(

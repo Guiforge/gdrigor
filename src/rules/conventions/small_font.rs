@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AstNode, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, called_name, start};
+use crate::context::{Context, is_call_to, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -22,7 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         "draw_string_outline",
     ]) {
         // Where each of these methods takes the font size.
-        let index = if called_name(&call).as_deref() == Some("add_theme_font_size_override") {
+        let index = if is_call_to(&call, &["add_theme_font_size_override"]) {
             1
         } else {
             5

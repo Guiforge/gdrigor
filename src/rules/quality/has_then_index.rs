@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, TernaryExpr, UnaryOp};
 
-use crate::context::{Context, called_name, code, receiver, start, strip_parens};
+use crate::context::{Context, code, is_call_to, receiver, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -38,7 +38,7 @@ fn looks_up_twice(ternary: &TernaryExpr) -> Option<bool> {
     let Expr::Call(call) = condition else {
         return None;
     };
-    if called_name(&call).as_deref() != Some("has") {
+    if !is_call_to(&call, &["has"]) {
         return None;
     }
     let (dict, key) = (receiver(&call)?, call.arguments().next()?);

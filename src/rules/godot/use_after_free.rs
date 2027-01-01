@@ -6,7 +6,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_local, receiver, receiver_code,
+    Context, code, enclosing_function, is_call_to, is_local, receiver, receiver_code,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -21,7 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(Expr::Call(call)) = statement.expr() else {
             continue;
         };
-        if called_name(&call).as_deref() != Some("free") || call.arguments().next().is_some() {
+        if !is_call_to(&call, &["free"]) || call.arguments().next().is_some() {
             continue;
         }
         if !receiver(&call).is_some_and(|r| matches!(r, Expr::Name(_) | Expr::Attribute(_))) {
@@ -74,7 +74,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 fn is_emit(call: &CallExpr) -> bool {
-    matches!(called_name(call).as_deref(), Some("emit" | "emit_signal"))
+    is_call_to(call, &["emit", "emit_signal"])
 }
 
 /// `x.y`, `x[0]` or `add_child(x)`. `is_instance_valid(x)` and `x == null` stay allowed.
@@ -86,10 +86,8 @@ fn reads(node: &SyntaxNode, path: &str) -> bool {
         Expr::Attribute(a) => a.base().is_some_and(|b| code(b.syntax()) == path),
         Expr::Subscript(s) => s.base().is_some_and(|b| code(b.syntax()) == path),
         Expr::Call(c) => {
-            matches!(
-                called_name(&c).as_deref(),
-                Some("add_child" | "add_sibling" | "remove_child")
-            ) && c.arguments().any(|a| code(a.syntax()) == path)
+            is_call_to(&c, &["add_child", "add_sibling", "remove_child"])
+                && c.arguments().any(|a| code(a.syntax()) == path)
         }
         _ => false,
     }

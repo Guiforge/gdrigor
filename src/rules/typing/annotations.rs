@@ -14,7 +14,7 @@ use super::{
     common_type, enclosing_virtual, is_container, is_object, is_virtual, returns, returns_any,
     type_name,
 };
-use crate::context::{Context, called_name, enclosing_function, start, strip_parens};
+use crate::context::{Context, called_name, enclosing_function, is_call_to, start, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 #[derive(Clone, Copy, PartialEq)]
@@ -207,8 +207,7 @@ fn is_narrowed(holder: &SyntaxNode) -> bool {
     scope.descendants().any(|n| match n.kind() {
         SyntaxKind::TYPE_TEST => TypeTestExpr::cast(n).is_some_and(|t| is_named(t.operand())),
         SyntaxKind::CALL => CallExpr::cast(n).is_some_and(|call| {
-            called_name(&call).is_some_and(|f| f == "typeof" || f == "is_instance_valid")
-                && is_named(call.arguments().next())
+            is_call_to(&call, &["typeof", "is_instance_valid"]) && is_named(call.arguments().next())
         }),
         SyntaxKind::BINARY_EXPR => BinaryExpr::cast(n).is_some_and(|b| {
             matches!(b.op(), Some(BinaryOp::Equal | BinaryOp::NotEqual))

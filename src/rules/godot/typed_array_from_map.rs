@@ -6,7 +6,7 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
-use crate::context::{Context, called_name, enclosing_function, receiver, strip_parens};
+use crate::context::{Context, enclosing_function, is_call_to, receiver, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -23,7 +23,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(Expr::Call(call)) = value.map(strip_parens) else {
             return;
         };
-        if called_name(&call).as_deref() == Some("map")
+        if is_call_to(&call, &["map"])
             && receiver(&call).is_some()
             // A project's own `map` may return a typed array.
             && !cx.project.declares_function("map")

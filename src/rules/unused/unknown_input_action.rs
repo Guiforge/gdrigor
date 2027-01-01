@@ -5,7 +5,7 @@ use std::fs;
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::CallExpr;
 
-use crate::context::{Context, called_name, nodes, receiver_code, start, string_value};
+use crate::context::{Context, is_call_to, nodes, receiver_code, start, string_value};
 use crate::index::Index;
 use crate::rules::{Finding, Rule};
 
@@ -31,9 +31,7 @@ const METHODS: [(&str, usize, bool); 9] = [
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let mut declared: Option<Vec<String>> = None;
     for call in cx.calls(&METHODS.map(|m| m.0)) {
-        let Some(&(method, count, input_only)) = METHODS
-            .iter()
-            .find(|m| called_name(&call).as_deref() == Some(m.0))
+        let Some(&(method, count, input_only)) = METHODS.iter().find(|m| is_call_to(&call, &[m.0]))
         else {
             continue;
         };
@@ -90,7 +88,7 @@ pub fn added_actions(index: &Index) -> Vec<String> {
         return Vec::new();
     }
     nodes::<CallExpr>(index, SyntaxKind::CALL)
-        .filter(|c| called_name(c).as_deref() == Some("add_action"))
+        .filter(|c| is_call_to(c, &["add_action"]))
         .map(|c| {
             c.arguments()
                 .next()

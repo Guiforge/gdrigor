@@ -52,7 +52,7 @@ impl<'a> Context<'a> {
             .then(|| self.nodes::<CallExpr>(SyntaxKind::CALL))
             .into_iter()
             .flatten()
-            .filter(|call| called_token(call).is_some_and(|t| names.contains(&t.text())))
+            .filter(|call| is_call_to(call, names))
     }
 
     /// What this file declares, in source order.
@@ -139,6 +139,11 @@ pub fn called_name(call: &CallExpr) -> Option<String> {
     called_token(call).map(|t| t.text().to_string())
 }
 
+/// The call is `name(...)` or `x.name(...)`, with one of these names.
+pub fn is_call_to(call: &CallExpr, names: &[&str]) -> bool {
+    called_token(call).is_some_and(|t| names.contains(&t.text()))
+}
+
 fn called_token(call: &CallExpr) -> Option<SyntaxToken> {
     match call.callee()? {
         Expr::Name(n) => n.name(),
@@ -209,7 +214,7 @@ pub fn is_compared(literal: &SyntaxNode) -> bool {
             }
             SyntaxKind::ARG_LIST => {
                 let call = parent.parent().and_then(CallExpr::cast);
-                return call.and_then(|c| called_name(&c)).as_deref() == Some("has");
+                return call.is_some_and(|c| is_call_to(&c, &["has"]));
             }
             _ => return false,
         }
@@ -246,6 +251,7 @@ mod tests {
         let project = crate::testing::project(&[]);
         let cx = Context::new(&tree, &index, "a.gd", &project);
         let call: CallExpr = cx.nodes(SyntaxKind::CALL).next().unwrap();
+        assert!(is_call_to(&call, &["z", "b"]) && !is_call_to(&call, &["a"]));
         assert_eq!(called_name(&call).as_deref(), Some("b"));
         assert_eq!(code(call.syntax()), "a . b ( 1 , 2 )");
         assert!(same_code(call.syntax(), call.syntax()));

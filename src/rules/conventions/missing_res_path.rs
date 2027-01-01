@@ -6,7 +6,7 @@ use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Literal};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, called_name, receiver_code, start};
+use crate::context::{Context, is_call_to, receiver_code, start};
 use crate::rules::conventions::call_with_argument;
 use crate::rules::{Finding, Rule};
 
@@ -51,10 +51,9 @@ pub(super) fn full_path(literal: &Literal) -> Option<(String, String)> {
 }
 
 fn checks_existence(node: &SyntaxNode) -> bool {
-    call_with_argument(node).is_some_and(|c| match called_name(&c).as_deref() {
-        Some("file_exists" | "dir_exists" | "dir_exists_absolute") => true,
-        Some("exists") => receiver_code(&c).as_deref() == Some("ResourceLoader"),
-        _ => false,
+    call_with_argument(node).is_some_and(|c| {
+        is_call_to(&c, &["file_exists", "dir_exists", "dir_exists_absolute"])
+            || is_call_to(&c, &["exists"]) && receiver_code(&c).as_deref() == Some("ResourceLoader")
     })
 }
 

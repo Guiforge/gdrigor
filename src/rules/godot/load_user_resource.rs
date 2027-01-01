@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
 use crate::context::{
-    Context, called_name, receiver_code, string_content, string_value, strip_parens,
+    Context, is_call_to, receiver_code, string_content, string_value, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -15,7 +15,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["load", "load_threaded_request"]) {
-        let loads = called_name(&call).as_deref() != Some("load")
+        let loads = !is_call_to(&call, &["load"])
             || matches!(call.callee(), Some(Expr::Name(_)))
             || receiver_code(&call).as_deref() == Some("ResourceLoader");
         if loads && call.arguments().next().is_some_and(|a| is_user_path(cx, a)) {

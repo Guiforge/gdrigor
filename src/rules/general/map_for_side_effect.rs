@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, ExprStmt};
 
-use crate::context::{Context, called_name, start};
+use crate::context::{Context, is_call_to, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -18,7 +18,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         if matches!(call.callee(), Some(Expr::Attribute(_)))
-            && called_name(&call).as_deref() == Some("map")
+            && is_call_to(&call, &["map"])
             && call.arguments().count() == 1
             && !cx.project.declares_function("map")
         {

@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
 use super::descendants_of;
-use crate::context::{Context, called_name, code, enclosing_function, receiver, receiver_code};
+use crate::context::{Context, code, enclosing_function, is_call_to, receiver, receiver_code};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -15,7 +15,8 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["create_tween"]) {
-        let from_tree = matches!(receiver(&call), Some(Expr::Call(a)) if called_name(&a).as_deref() == Some("get_tree"));
+        let from_tree =
+            matches!(receiver(&call), Some(Expr::Call(a)) if is_call_to(&a, &["get_tree"]));
         if from_tree && !is_bound(&call) {
             report(
                 findings,
@@ -33,9 +34,7 @@ fn is_bound(call: &CallExpr) -> bool {
         .filter(|p| matches!(p.kind(), SyntaxKind::ATTRIBUTE | SyntaxKind::CALL))
     {
         chain = p;
-        if CallExpr::cast(chain.clone())
-            .is_some_and(|c| called_name(&c).as_deref() == Some("bind_node"))
-        {
+        if CallExpr::cast(chain.clone()).is_some_and(|c| is_call_to(&c, &["bind_node"])) {
             return true;
         }
     }
@@ -47,10 +46,8 @@ fn is_bound(call: &CallExpr) -> bool {
         return false;
     };
     enclosing_function(&chain).is_some_and(|f| {
-        descendants_of::<CallExpr>(&f).any(|c| {
-            called_name(&c).as_deref() == Some("bind_node")
-                && receiver_code(&c).is_some_and(|r| r == name)
-        })
+        descendants_of::<CallExpr>(&f)
+            .any(|c| is_call_to(&c, &["bind_node"]) && receiver_code(&c).is_some_and(|r| r == name))
     })
 }
 

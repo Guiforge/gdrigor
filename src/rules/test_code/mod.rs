@@ -6,7 +6,7 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, Var};
 
 use super::Rule;
 use super::unused::VIRTUAL_METHODS;
-use crate::context::{Context, called_name, receiver};
+use crate::context::{Context, is_call_to, receiver};
 use call_graph::Reachability;
 
 mod always_true_check;
@@ -64,7 +64,7 @@ fn checks(cx: &Context) -> Vec<CallExpr> {
         .collect();
     cx.calls(&[check_function, "call"])
         .filter(|call| {
-            called_name(call).as_ref() == Some(check_function)
+            is_call_to(call, &[check_function])
                 || receiver(call)
                     .and_then(name)
                     .is_some_and(|token| aliases.iter().any(|a| a == token.text()))

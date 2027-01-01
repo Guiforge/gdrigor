@@ -5,8 +5,7 @@ use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
 use super::descendants_of;
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver_code, start, string_value,
-    strip_parens,
+    Context, code, enclosing_function, is_call_to, receiver_code, start, string_value, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -29,8 +28,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         }
         // Writing to a script or scene that gets instantiated is not editing a resource.
         let instantiated = descendants_of::<CallExpr>(&f).any(|c| {
-            matches!(called_name(&c).as_deref(), Some("new" | "instantiate"))
-                && receiver_code(&c).is_some_and(|r| r == name)
+            is_call_to(&c, &["new", "instantiate"]) && receiver_code(&c).is_some_and(|r| r == name)
         });
         if instantiated {
             continue;
@@ -86,7 +84,7 @@ fn is_loaded_resource(value: Expr) -> bool {
     let path = match &e {
         Expr::Preload(p) => p.path().and_then(string_value),
         Expr::Call(a)
-            if called_name(a).as_deref() == Some("load")
+            if is_call_to(a, &["load"])
                 && (matches!(a.callee(), Some(Expr::Name(_)))
                     || receiver_code(a).as_deref() == Some("ResourceLoader")) =>
         {

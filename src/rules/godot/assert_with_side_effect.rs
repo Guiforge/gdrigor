@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssertStmt, AstNode, CallExpr, Expr};
 
-use crate::context::{Context, called_name, receiver};
+use crate::context::{Context, called_name, is_call_to, receiver};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -76,7 +76,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 fn is_on_temporary(call: &CallExpr) -> bool {
     match receiver(call) {
         Some(Expr::Literal(_)) => true,
-        Some(Expr::Call(c)) => called_name(&c).as_deref() == Some("duplicate"),
+        Some(Expr::Call(c)) => is_call_to(&c, &["duplicate"]),
         _ => false,
     }
 }

@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Func, Stmt};
 
-use crate::context::{Context, called_name, enclosing_function, start};
+use crate::context::{Context, enclosing_function, is_call_to, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -23,7 +23,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         for statement in body.statements() {
             if let Stmt::Expr(e) = &statement
                 && let Some(Expr::Call(call)) = e.expr()
-                && called_name(&call).as_deref() == Some("queue_redraw")
+                && is_call_to(&call, &["queue_redraw"])
             {
                 findings.push(Finding {
                     offset: start(call.syntax()),

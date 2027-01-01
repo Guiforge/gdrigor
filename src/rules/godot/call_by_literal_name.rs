@@ -3,7 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
-use crate::context::{Context, called_name, code, receiver, string_value, strip_parens};
+use crate::context::{
+    Context, called_name, code, is_call_to, receiver, string_value, strip_parens,
+};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -78,7 +80,7 @@ fn may_be_callable(cx: &Context, r: &Expr) -> bool {
         Expr::Attribute(a) => a.name().map(|n| n.text().to_string()).unwrap_or_default(),
         // `actions[i]` or a lambda: often a `Callable`.
         Expr::Subscript(_) | Expr::Lambda(_) => return true,
-        Expr::Call(c) => return matches!(called_name(c).as_deref(), Some("Callable" | "bind")),
+        Expr::Call(c) => return is_call_to(c, &["Callable", "bind"]),
         _ => return false,
     };
     let holds_callable = |declared: Option<Type>, value: Option<Expr>| {

@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
 use super::{direct_children, under_null_guard};
-use crate::context::{Context, called_name, receiver_code};
+use crate::context::{Context, is_call_to, receiver_code};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -21,7 +21,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         for call in direct_children::<CallExpr>(f.syntax()) {
-            if called_name(&call).as_deref() != Some("new") {
+            if !is_call_to(&call, &["new"]) {
                 continue;
             }
             let Some(kind) = receiver_code(&call).filter(|k| is_ui_resource(k)) else {
