@@ -247,7 +247,7 @@ func f(city):
 
 ### loop-variable-name
 
-The variable of a `for` is written in `snake_case`.
+The variable of a `for` is written in `snake_case`. A name made only of `_`, like `__`, is fine here and in every naming rule.
 
 ```gdscript
 # Bad

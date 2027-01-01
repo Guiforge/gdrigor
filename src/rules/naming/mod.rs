@@ -126,7 +126,6 @@ fn argument(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn loop_variable(cx: &Context, findings: &mut Vec<Finding>) {
     for for_stmt in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {
-        // A lone `_` needs no exception: Godot refuses `for _ in`.
         judge(cx, findings, for_stmt.variable(), snake, |name| {
             format!("loop variable `{name}`: name it in snake_case")
         });
@@ -176,7 +175,9 @@ fn judge(
     is_valid: impl Fn(&str) -> bool,
     message: impl Fn(&str) -> String,
 ) {
+    // `__` says that the value is not used.
     if let Some(token) = token
+        && token.text().contains(|c| c != '_')
         && !is_valid(token.text())
     {
         let offset = token.text_range().start().into();
@@ -228,7 +229,7 @@ fn holds_class(value: Option<Expr>) -> bool {
 
 /// `snake_case`, with or without leading `_`. Godot accepts accents and any alphabet.
 fn snake(name: &str) -> bool {
-    name.chars().any(|c| c != '_') && !name.contains(char::is_uppercase)
+    !name.contains(char::is_uppercase)
 }
 
 /// `CONSTANT_CASE`, without leading `_`.
@@ -390,6 +391,7 @@ mod tests {
             ],
             &[
                 "func f(city, _v: int, w = 1):\n\tpass\n",
+                "func f(__):\n\tpass\n",
                 "func _init(A):\n\tpass\n",
                 "func f(...Rest):\n\tpass\n",
                 "signal s(A)\n",
@@ -406,11 +408,11 @@ mod tests {
             &[
                 (2, "func f(l):\n\tfor V in l:\n\t\tpass\n"),
                 (2, "func f(l):\n\tfor myV: int in l:\n\t\tpass\n"),
-                (2, "func f(l):\n\tfor __ in l:\n\t\tpass\n"),
             ],
             &[
                 "func f(l):\n\tfor v: int in l:\n\t\tpass\n",
                 "func f(l):\n\tfor _v in l:\n\t\tpass\n",
+                "func f(l):\n\tfor __ in l:\n\t\tpass\n",
             ],
         );
     }
