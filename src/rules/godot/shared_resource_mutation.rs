@@ -100,7 +100,11 @@ fn is_loaded_resource(cx: &Context, value: Expr) -> bool {
         _ => None,
     };
     path.and_then(|p| constant_string(cx, p)).is_some_and(|p| {
-        !p.starts_with("user://")
+        // The theme of the project: changing it for everyone is the point.
+        !cx.project
+            .godot_file
+            .contains(&format!("theme/custom=\"{p}\""))
+            && !p.starts_with("user://")
             && ![".gd", ".tscn", ".scn"]
                 .iter()
                 .any(|suffix| p.ends_with(suffix))
@@ -110,7 +114,7 @@ fn is_loaded_resource(cx: &Context, value: Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     #[test]
     fn reports() {
@@ -146,6 +150,17 @@ mod tests {
             "func f():\n\tvar s = cfg.load(\"res://p.tres\")\n\ts.a = 1\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_on_the_theme_of_the_project() {
+        let source =
+            "func f():\n\tvar t = load(\"res://ui/main.tres\")\n\tt.default_font_size = 20\n";
+        let project = |theme: &str| format!("[gui]\ntheme/custom=\"{theme}\"\n");
+        for (theme, lines) in [("res://ui/main.tres", 0), ("res://ui/other.tres", 1)] {
+            let files = [("a.gd", source), ("project.godot", &project(theme))];
+            assert_eq!(project_findings(&RULE, &files).len(), lines, "{theme}");
         }
     }
 }

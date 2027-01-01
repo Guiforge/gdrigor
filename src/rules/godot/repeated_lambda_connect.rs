@@ -1,6 +1,7 @@
 //! Each lambda is a new `Callable`: connecting again stacks one more call, without any error.
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr, Func, ParamList};
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AstNode, BinaryOp, CallExpr, Expr, Func, IfStmt, ParamList};
 
 use super::sources;
 use crate::context::{
@@ -72,7 +73,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                         .is_some_and(|n| code(e.syntax()).split(' ').next() == Some(n.text()))
                 })
             });
-        if !reruns || received || emitter.is_some_and(|e| is_new(&f, &e, 0)) {
+        let returns_on_same = emitter
+            .as_ref()
+            .is_some_and(|e| returns_on_same(&f, &call, &code(e.syntax())));
+        if !reruns || received || returns_on_same || emitter.is_some_and(|e| is_new(&f, &e, 0)) {
             continue;
         }
         if disconnects_first(cx, &f, &call) {
@@ -109,6 +113,26 @@ fn is_new(f: &Func, e: &Expr, depth: u8) -> bool {
         Expr::Name(_) => sources(f.syntax(), &code(e.syntax())).iter().any(from),
         _ => false,
     }
+}
+
+/// `if model == m: return` before `model.changed.connect`: a second call with the same emitter
+/// stops there.
+fn returns_on_same(f: &Func, call: &CallExpr, emitter: &str) -> bool {
+    let ifs = f.syntax().descendants().filter_map(IfStmt::cast);
+    ifs.filter(|i| i.syntax().text_range().end() < call.syntax().text_range().start())
+        .filter(|i| {
+            i.body().is_some_and(|b| {
+                let mut parts = b.syntax().children();
+                parts.any(|s| s.kind() == SyntaxKind::RETURN_STMT)
+            })
+        })
+        .any(|i| {
+            let Some(Expr::Binary(b)) = i.condition() else {
+                return false;
+            };
+            let is_emitter = |e: Option<Expr>| e.is_some_and(|e| code(e.syntax()) == emitter);
+            b.op() == Some(BinaryOp::Equal) && (is_emitter(b.lhs()) || is_emitter(b.rhs()))
+        })
 }
 
 /// `x.s.disconnect(c)` before `x.s.connect`, in the same function.
@@ -196,5 +220,13 @@ mod tests {
         let source =
             "func refresh(b):\n\tb.toggled.disconnect(g)\n\tb.pressed.connect(func(): pass)\n";
         assert_eq!(findings(&RULE, source), [3]);
+    }
+
+    #[test]
+    fn stays_quiet_after_returning_on_the_same_emitter() {
+        let source = "func set_model(m):\n\tif model == m:\n\t\treturn\n\tmodel = m\n\tmodel.changed.connect(func(): pass)\n";
+        assert_eq!(findings(&RULE, source), []);
+        let other = "func set_model(m):\n\tif title == m:\n\t\treturn\n\tmodel = m\n\tmodel.changed.connect(func(): pass)\n";
+        assert_eq!(findings(&RULE, other), [5]);
     }
 }

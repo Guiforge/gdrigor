@@ -30,6 +30,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 && !waits_for_next_frame(&wait)
                 && !under_just_pressed(wait.syntax())
                 && !is_behind_flag(cx, &f, &wait)
+                && !returns_without_press(&f, offset)
             {
                 report(
                     findings,
@@ -40,6 +41,21 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
         }
     }
+}
+
+/// `if not Input.is_action_just_pressed("a"): return` before the wait.
+fn returns_without_press(f: &Func, wait: usize) -> bool {
+    descendants_of::<IfStmt>(f.syntax())
+        .filter(|i| usize::from(i.syntax().text_range().end()) <= wait)
+        .filter(|i| {
+            i.body().is_some_and(|b| {
+                let mut parts = b.syntax().children();
+                parts.any(|s| s.kind() == SyntaxKind::RETURN_STMT)
+            })
+        })
+        .filter_map(|i| i.condition())
+        .map(|c| code(c.syntax()))
+        .any(|c| c.starts_with("not ") && c.contains("action_just_"))
 }
 
 /// Over before the next call: these waits do not pile up.
@@ -155,6 +171,17 @@ mod tests {
             "func _physics_process():\n\tset_physics_process(false)\n\tawait x.done\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_after_returning_without_a_press() {
+        let source =
+            |test: &str| format!("func _process(_d):\n\tif {test}:\n\t\treturn\n\tawait fade()\n");
+        let press = "not Input.is_action_just_pressed(\"a\")";
+        assert_eq!(findings(&RULE, &source(press)), []);
+        for test in ["not visible", "Input.is_action_just_pressed(\"a\")"] {
+            assert_eq!(findings(&RULE, &source(test)), [4], "{test}");
         }
     }
 }

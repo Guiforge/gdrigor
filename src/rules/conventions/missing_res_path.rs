@@ -47,9 +47,29 @@ fn problem(project: &Project, text: &str, path: &str) -> Option<String> {
              `res://{}`",
             found.first()?
         )),
-        None if project.root.join(path).exists() || is_ignored_addon(project, path) => None,
+        None if project.root.join(path).exists()
+            || is_ignored_addon(project, path)
+            || is_ignored(project, path) =>
+        {
+            None
+        }
         None => Some(format!("`{text}` does not exist: fix the path")),
     }
+}
+
+/// `.gitignore` names this very file or a folder around it, from the project folder: each player
+/// or build has its own. Add-ons are for `is_ignored_addon`.
+fn is_ignored(project: &Project, path: &str) -> bool {
+    let names = |line: &str| {
+        let line = line.trim();
+        let pattern = line.strip_prefix('/').unwrap_or(line);
+        let pattern = pattern.trim_end_matches('*').trim_end_matches('/');
+        path.strip_prefix(pattern)
+            .is_some_and(|rest| !pattern.is_empty() && (rest.is_empty() || rest.starts_with('/')))
+    };
+    !path.starts_with("addons/")
+        && fs::read_to_string(project.root.join(".gitignore"))
+            .is_ok_and(|text| text.lines().any(names))
 }
 
 /// An add-on that is not there while `.gitignore` leaves add-ons out: it is installed apart.
@@ -337,5 +357,25 @@ mod tests {
             findings(&RULE, "func f(c):\n\tc.load(\"res://gone.cfg\")\n"),
             [2]
         );
+    }
+
+    #[test]
+    fn stays_quiet_on_what_gitignore_names() {
+        let root = std::env::temp_dir().join(format!("gdrigor-named-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        let files = [("a.gd", "var a = load(\"res://local/keys.tres\")\n")];
+        for (ignored, count) in [
+            ("local/keys.tres", 0),
+            ("/local/keys.tres", 0),
+            ("local/", 0),
+            ("/local/*", 0),
+            ("keys.tres.bak", 1),
+            ("local/*.png", 1),
+            ("!local/", 1),
+        ] {
+            fs::write(root.join(".gitignore"), ignored).unwrap();
+            assert_eq!(run(&[&RULE], &files, &root).0.len(), count, "{ignored}");
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 }

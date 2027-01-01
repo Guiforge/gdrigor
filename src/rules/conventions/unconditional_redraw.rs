@@ -2,9 +2,10 @@
 //! nothing most of the time.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, CallExpr, Expr, Func, Stmt};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Func, Stmt};
 
-use crate::context::{Context, enclosing_function, is_call_to, receiver_code};
+use crate::context::{Context, code, enclosing_function, is_call_to, receiver_code, strip_self};
+use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -37,6 +38,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                               remove it, or put it under an `if` that detects the change",
                 );
             }
+            // `t += delta` first: something changes on every frame.
+            let mut parts =
+                std::iter::once(statement.syntax().clone()).chain(statement.syntax().children());
+            if parts.any(|n| Assignment::cast(n).is_some_and(|a| writes_member(cx, &a))) {
+                break;
+            }
             // An early return guards everything after it.
             if statement.syntax().descendants().any(|n| {
                 n.kind() == SyntaxKind::RETURN_STMT
@@ -46,6 +53,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
         }
     }
+}
+
+/// `t += delta` or `self.t = x`, where `t` is a variable of the script.
+fn writes_member(cx: &Context, a: &Assignment) -> bool {
+    a.target().is_some_and(|target| {
+        let name = strip_self(&code(target.syntax())).to_string();
+        let mut all = cx.declarations().iter();
+        all.any(|d| d.kind == Kind::Variable && d.name == name)
+    })
 }
 
 /// The object drawn again, `None` for this one.
@@ -82,6 +98,21 @@ mod tests {
         ] {
             let source = format!("{source}\nfunc g():\n\tqueue_redraw()\n");
             assert_eq!(findings(&RULE, &source), [0; 0], "{source}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet_when_process_moves_a_member() {
+        let source = |line: &str| {
+            format!(
+                "var t := 0.0\nfunc _process(delta):\n\t{line}\n\tqueue_redraw()\n\nfunc hit():\n\tqueue_redraw()\n"
+            )
+        };
+        for line in ["t += delta", "self.t = t + delta"] {
+            assert_eq!(findings(&RULE, &source(line)), [], "{line}");
+        }
+        for line in ["var u := delta", "position.x += delta"] {
+            assert_eq!(findings(&RULE, &source(line)), [4], "{line}");
         }
     }
 }
