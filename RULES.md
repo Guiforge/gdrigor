@@ -412,7 +412,7 @@ func f(items):
 
 ### self-assignment
 
-`x = x` does nothing. Another name was probably meant, often `self.x = x`. Targets that contain a call are not reported.
+`x = x` does nothing. Another name was probably meant, often `self.x = x`. Only variables of the same script without a setter are reported: `value = value` is the usual way to run a setter again.
 
 ```gdscript
 # Bad
