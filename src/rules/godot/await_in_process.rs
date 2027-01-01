@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
 
 use super::{descendants_of, direct_children, report};
-use crate::context::{Context, code, start};
+use crate::context::{Context, code, start, strip_self};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -27,9 +27,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         for wait in direct_children::<AwaitExpr>(f.syntax()) {
             let offset = start(wait.syntax());
-            let stopped = descendants_of::<CallExpr>(f.syntax()).any(|c| {
-                start(c.syntax()) < offset && without_self(&code(c.syntax())) == switch_off
-            });
+            let stopped = descendants_of::<CallExpr>(f.syntax())
+                .any(|c| start(c.syntax()) < offset && strip_self(&code(c.syntax())) == switch_off);
             if !stopped && !is_behind_flag(&f, offset) {
                 report(
                     findings,
@@ -48,21 +47,17 @@ fn is_behind_flag(f: &Func, wait: usize) -> bool {
     descendants_of::<Assignment>(f.syntax())
         .filter(|a| before(a.syntax()) && a.op() == Some(AssignOp::Assign))
         .filter_map(|a| {
-            (code(a.value()?.syntax()) == "true")
-                .then(|| a.target().map(|t| without_self(&code(t.syntax()))))?
+            (code(a.value()?.syntax()) == "true").then(|| a.target().map(|t| code(t.syntax())))?
         })
         .any(|flag| {
             descendants_of::<IfStmt>(f.syntax())
                 .filter_map(|i| i.condition())
+                .filter(|c| before(c.syntax()))
                 .any(|c| {
-                    let condition = format!(" {} ", without_self(&code(c.syntax())));
-                    before(c.syntax()) && condition.contains(&format!(" {flag} "))
+                    let mut nodes = c.syntax().descendants();
+                    nodes.any(|n| strip_self(&code(&n)) == strip_self(&flag))
                 })
         })
-}
-
-fn without_self(text: &str) -> String {
-    text.replace("self . ", "")
 }
 
 #[cfg(test)]
@@ -76,6 +71,8 @@ mod tests {
             "func _process():\n\tawait x.done\n",
             "func _physics_process():\n\tif a:\n\t\tawait x.done\n",
             "func _process():\n\tif a:\n\t\treturn\n\tb = true\n\tawait x.done\n",
+            // Another variable whose name ends like the flag.
+            "func _process():\n\tif myself.busy:\n\t\treturn\n\tmybusy = true\n\tawait x.done\n",
             // Switches off the other callback: `_process` keeps running.
             "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
         ] {

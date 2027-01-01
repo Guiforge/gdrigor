@@ -4,7 +4,7 @@ use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Literal, Var};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, code, enclosing_function, is_local};
+use crate::context::{Context, code, enclosing_function, is_local, strip_self};
 use crate::project::{Kind, Script};
 use crate::rules::Rule;
 
@@ -50,11 +50,6 @@ fn call_with_argument(node: &SyntaxNode) -> Option<CallExpr> {
     let list = node.parent()?;
     (list.kind() == SyntaxKind::ARG_LIST).then_some(())?;
     CallExpr::cast(list.parent()?)
-}
-
-/// `self.x` and `x` are the same member.
-fn strip_self(name: &str) -> &str {
-    name.strip_prefix("self . ").unwrap_or(name)
 }
 
 /// The `member` of `object.member`.

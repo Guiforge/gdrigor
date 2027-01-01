@@ -135,6 +135,11 @@ pub fn receiver_code(call: &CallExpr) -> Option<String> {
     receiver(call).map(|r| code(r.syntax()))
 }
 
+/// The `code` of a member, where `self.x` and `x` are the same.
+pub fn strip_self(code: &str) -> &str {
+    code.strip_prefix("self . ").unwrap_or(code)
+}
+
 /// The closest function or lambda, `None` for a class member.
 pub fn enclosing_function(node: &SyntaxNode) -> Option<SyntaxNode> {
     node.ancestors()

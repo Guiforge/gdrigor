@@ -4,7 +4,7 @@ use gdsyntax::ast::{AstNode, AwaitExpr, CallExpr, Expr, ExprStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{descendants_of, report};
-use crate::context::{Context, called_name, code, receiver_code, strip_parens};
+use crate::context::{Context, called_name, code, receiver_code, strip_parens, strip_self};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -21,8 +21,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !matches!(signal, Expr::Name(_) | Expr::Attribute(_)) {
             continue;
         }
-        let signal = without_self(code(signal.syntax()));
-        if emitted_before(wait.syntax(), &signal) {
+        let signal = code(signal.syntax());
+        let signal = strip_self(&signal);
+        if emitted_before(wait.syntax(), signal) {
             report(
                 findings,
                 wait.syntax(),
@@ -36,13 +37,6 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// `self.done` and `done` are the same signal.
-fn without_self(code: String) -> String {
-    code.strip_prefix("self . ")
-        .map(String::from)
-        .unwrap_or(code)
-}
-
 /// Walks back through the statements that surely run before the wait, so never into a branch.
 fn emitted_before(wait: &SyntaxNode, signal: &str) -> bool {
     let statements = wait
@@ -53,7 +47,7 @@ fn emitted_before(wait: &SyntaxNode, signal: &str) -> bool {
         for previous in earlier {
             if let Some(Expr::Call(call)) = ExprStmt::cast(previous.clone()).and_then(|s| s.expr())
                 && called_name(&call).as_deref() == Some("emit")
-                && receiver_code(&call).map(without_self).as_deref() == Some(signal)
+                && receiver_code(&call).is_some_and(|r| strip_self(&r) == signal)
             {
                 return true;
             }

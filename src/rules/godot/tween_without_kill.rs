@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var};
 
 use super::{descendants_of, function, report};
-use crate::context::{Context, called_name, is_local, receiver_code, start};
+use crate::context::{Context, called_name, is_local, receiver_code, start, strip_self};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -56,14 +56,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .any(|c| called_name(&c).as_deref() == Some("create_tween"));
         // shortcut: a `kill` done by a function called earlier is not seen; follow calls if that
         // shows up.
-        let with_self = format!("self . {name}");
         let guarded = descendants_of::<CallExpr>(f.syntax()).any(|c| {
             start(c.syntax()) < start(assignment.syntax())
                 && matches!(
                     called_name(&c).as_deref(),
                     Some("kill" | "is_running" | "is_valid")
                 )
-                && receiver_code(&c).is_some_and(|r| r == name || r == with_self)
+                && receiver_code(&c).is_some_and(|r| strip_self(&r) == name)
         });
         if creates && !guarded {
             report(
