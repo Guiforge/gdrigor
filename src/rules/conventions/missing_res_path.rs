@@ -8,7 +8,8 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, call_with_argument, called_name, code, nodes, receiver_code};
 use crate::index::Index;
-use crate::rules::{Finding, Rule, report};
+use crate::project::Project;
+use crate::rules::{Diagnostic, Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "missing-res-path",
@@ -17,20 +18,72 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let root = &cx.project.root;
     for literal in cx.nodes::<Literal>(SyntaxKind::LITERAL) {
         let Some((text, path)) = full_path(&literal) else {
             continue;
         };
-        if root.join(&path).exists() || is_handled(cx, &literal) {
+        let Some(message) = problem(cx.project, &text, &path) else {
+            continue;
+        };
+        if !is_handled(cx, &literal) {
+            report(findings, literal.syntax(), message);
+        }
+    }
+}
+
+/// What is wrong with `path`, written `text`. A seen file is compared with its exact case: Windows
+/// and macOS would say that it exists, and the exported game would not find it.
+// shortcut: for a file that is not walked, in a `.gdignore` folder or a `.md`, the system answers.
+fn problem(project: &Project, text: &str, path: &str) -> Option<String> {
+    match project.file_paths().get(&path.to_lowercase()) {
+        Some(found) if found.iter().any(|f| f == path) => None,
+        Some(found) => Some(format!(
+            "`{text}` has the wrong case, and the exported game will not find it: write \
+             `res://{}`",
+            found.first()?
+        )),
+        None if project.root.join(path).exists() => None,
+        None => Some(format!("`{text}` does not exist: fix the path")),
+    }
+}
+
+/// The autoloads, main scene, icon and splash image of `project.godot`. Other settings may name
+/// files that are written later, or never needed.
+pub fn in_project_file(project: &Project) -> Vec<Diagnostic> {
+    let mut found = Vec::new();
+    let mut section = "";
+    for (number, line) in (1..).zip(project.godot_file.lines()) {
+        if line.starts_with('[') {
+            section = line.trim_end();
             continue;
         }
-        report(
-            findings,
-            literal.syntax(),
-            format!("`{text}` does not exist: fix the path"),
-        );
+        let Some((key, value)) = line.split_once('=') else {
+            continue;
+        };
+        let used = match section {
+            "[autoload]" => true,
+            "[application]" => ["run/main_scene", "config/icon", "boot_splash/image"]
+                .iter()
+                .any(|k| key.starts_with(k)),
+            _ => false,
+        };
+        let text = value.trim().trim_matches('"').trim_start_matches('*');
+        let Some(path) = text.strip_prefix("res://").filter(|_| used) else {
+            continue;
+        };
+        if let Some(message) = problem(project, text, path) {
+            let before = line.split_once("res://").map_or("", |(before, _)| before);
+            found.push(Diagnostic {
+                file: "project.godot".to_string(),
+                line: number,
+                column: before.chars().count() + 1,
+                rule: RULE.name,
+                message,
+                fix: Vec::new(),
+            });
+        }
     }
+    found
 }
 
 /// The string and its path below `res://`, if the path is written in full.
@@ -111,7 +164,7 @@ fn may_be_missing(node: &SyntaxNode) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::{findings, project_findings, run};
 
     #[test]
     fn reports() {
@@ -119,6 +172,30 @@ mod tests {
                       \tvar b = load(\"res://src/absent.png\")\n\tother.exists(\"res://absent.png\")\n\
                       \tFileAccess.open(\"res://absent.txt\", FileAccess.READ)\n";
         assert_eq!(findings(&RULE, source), [1, 4, 5, 6]);
+    }
+
+    #[test]
+    fn wrong_case() {
+        // The same answer on every system: the file is compared with what was walked.
+        let source = "var a = \"res://art/icon.png\"\n";
+        let files = [("a.gd", source), ("Art/Icon.png", "")];
+        let (found, _) = run(&[&RULE], &files, "nowhere".as_ref());
+        let message = &found[0].message;
+        assert!(message.ends_with("write `res://Art/Icon.png`"), "{message}");
+        let right = [("a.gd", "var a = \"res://Art/Icon.png\"\n"), files[1]];
+        assert_eq!(run(&[&RULE], &right, "nowhere".as_ref()).0, []);
+    }
+
+    #[test]
+    fn project_file() {
+        let project = "[application]\n\nrun/main_scene=\"res://Main.tscn\"\nconfig/icon=\"res://gone.svg\"\n\
+                       config/project_settings_override=\"res://override.cfg\"\n\n[autoload]\n\n\
+                       A=\"*res://a.gd\"\nB=\"*res://gone.gd\"\nC=\"*uid://abc\"\n";
+        let files = [("a.gd", ""), ("main.tscn", ""), ("project.godot", project)];
+        let (found, _) = run(&[&RULE], &files, "nowhere".as_ref());
+        let places: Vec<_> = found.iter().map(|d| (d.line, d.column)).collect();
+        assert_eq!(places, [(3, 17), (4, 14), (10, 5)]);
+        assert!(found.iter().all(|d| d.file == "project.godot"));
     }
 
     #[test]

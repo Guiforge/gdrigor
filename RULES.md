@@ -841,7 +841,7 @@ func _process(_delta):
 
 ### missing-res-path
 
-*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path that the project tests or writes elsewhere, as in `if ResourceLoader.exists(path):` or `ResourceSaver.save(options, Paths.OPTIONS)`.
+*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. So does a path with the wrong case: it works on Windows and macOS until the game is exported. The autoloads, main scene, icon and splash image of `project.godot` are checked too, where no comment can silence an alert. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path that the project tests or writes elsewhere, as in `if ResourceLoader.exists(path):` or `ResourceSaver.save(options, Paths.OPTIONS)`.
 
 ```gdscript
 # Bad

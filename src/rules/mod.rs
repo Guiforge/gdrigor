@@ -141,6 +141,9 @@ pub fn names() -> impl Iterator<Item = &'static str> {
 pub fn check_project(project: &Project, active: &[&Rule]) -> Vec<Diagnostic> {
     let is_on = |name| active.iter().any(|r| r.name == name);
     let mut diagnostics = Vec::new();
+    if is_on(conventions::missing_res_path::RULE.name) {
+        diagnostics.extend(conventions::missing_res_path::in_project_file(project));
+    }
     if is_on(godot::missing_signal_method::RULE.name) {
         diagnostics.extend(godot::missing_signal_method::in_scenes(project));
     }

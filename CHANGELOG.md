@@ -3,6 +3,7 @@
 ## 0.3.0
 
 - New rule `missing-signal-method`: a scene connects a signal to an `_on_...` method that the script does not have.
+- `missing-res-path` reports a path with the wrong case on every system, and checks the autoloads, main scene, icon and splash image of `project.godot`.
 
 ## 0.2.0
 

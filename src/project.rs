@@ -410,6 +410,11 @@ pub struct Project {
     pub incomplete: bool,
     /// Script path by uid, from the `.uid` files.
     uids: OnceLock<HashMap<String, String>>,
+    /// The text of `project.godot`.
+    pub godot_file: String,
+    /// The paths of the scripts and of the text files, for `file_paths`.
+    text_paths: Vec<String>,
+    file_paths: OnceLock<HashMap<String, Vec<String>>>,
     pub missing_methods: OnceLock<Vec<missing_signal_method::Missing>>,
 }
 
@@ -484,6 +489,13 @@ impl Project {
             incomplete,
             uids: OnceLock::new(),
             missing_methods: OnceLock::new(),
+            godot_file: files
+                .iter()
+                .find(|(path, _)| path == "project.godot")
+                .map(|(_, text)| text.clone())
+                .unwrap_or_default(),
+            text_paths: files.iter().map(|(path, _)| path.clone()).collect(),
+            file_paths: OnceLock::new(),
             scripts,
             is_before_4_4,
             root,
@@ -505,6 +517,24 @@ impl Project {
             .binary_search_by(|s| s.path.as_str().cmp(path))
             .ok()?;
         self.scripts.get(index)
+    }
+
+    /// The files that were seen, by their path in lowercase: what a system that ignores case
+    /// takes for one file, with the same answer on every system.
+    pub fn file_paths(&self) -> &HashMap<String, Vec<String>> {
+        self.file_paths.get_or_init(|| {
+            let scripts = self.scripts.iter().map(|s| s.path.clone());
+            let others = self.other_files.iter().filter_map(|path| {
+                let path = path.strip_prefix(&self.root).ok()?;
+                let parts: Vec<_> = path.iter().map(|p| p.to_string_lossy()).collect();
+                Some(parts.join("/"))
+            });
+            let mut paths: HashMap<String, Vec<String>> = HashMap::new();
+            for path in scripts.chain(self.text_paths.iter().cloned()).chain(others) {
+                paths.entry(path.to_lowercase()).or_default().push(path);
+            }
+            paths
+        })
     }
 
     /// The script an external file is, by its path or else its uid.
