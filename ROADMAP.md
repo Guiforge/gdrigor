@@ -23,9 +23,14 @@ Version 0.6. Few real cases were found in public projects: these prevent rare bu
 - **`find-as-condition`**: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`.
 - **`negated-operator`**, strict: `not x in y` reads better as `x not in y`, and `--fix` can do it.
 
-## After that, copied code
+## After that, copied code and impossible values
 
 Version 0.7: **`duplicated-block`**, strict, for the same block of code in two scripts. A rough search found 61 pairs of files in 6 of 12 projects.
+
+Two small ones come with it, from a look at 31 public projects:
+
+- **`null-check-on-value`**: `if path == null` is never true when `path` is a `String`, or any other type that cannot be null. Write `path.is_empty()`. All 14 cases read were real mistakes.
+- **`invalid-uid`**: a `uid://` typed by hand, such as `uid://drill_effect`, that Godot can never have made. The link breaks when the file moves.
 
 ## Then, settings
 
