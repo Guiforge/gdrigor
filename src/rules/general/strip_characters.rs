@@ -1,5 +1,7 @@
 //! `lstrip("res://")` removes every leading `r`, `e`, `s`, `:` and `/`, not that prefix.
 
+use std::collections::HashSet;
+
 use gdsyntax::ast::AstNode;
 
 use crate::context::{Context, called_name, constant_string, receiver};
@@ -39,30 +41,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// `res://`, `.png` or `Button`, and not a set of characters such as `0.`, `vV` or `abc`.
+/// Surely a prefix or a suffix, and not a set of characters such as `uUlL` or `aeiou`: a path
+/// with `://`, an extension such as `.png`, or a word with a letter written twice.
 fn reads_as_a_word(text: &str) -> bool {
     let letters: Vec<char> = text.chars().filter(|c| c.is_alphabetic()).collect();
-    let both_cases = letters
-        .iter()
-        .any(|c| c.is_lowercase() && c.to_uppercase().any(|upper| letters.contains(&upper)))
-        && letters.len() < 4;
-    // `abcdefghij` and `xyzXYZ` are alphabets.
-    let is_alphabet = ["abc", "ABC", "xyz", "XYZ"]
-        .iter()
-        .any(|run| text.contains(run));
-    if letters.len() < 2 || both_cases || is_alphabet {
-        return false;
+    if text.contains("://") {
+        return true;
     }
-    let is_word = text.chars().all(char::is_alphabetic);
-    // A set of letters is usually written in order: `abc`, `aeiou`.
-    let sorted = letters.windows(2).all(|pair| pair.first() <= pair.get(1));
-    // `.,;x` is a set; `.png`, `res://` and `_name` are texts.
-    let punctuation = text.chars().filter(|c| !c.is_alphanumeric()).count();
-    if is_word {
-        letters.len() > 2 && !sorted
-    } else {
-        punctuation < letters.len() || text.contains("://")
+    if let Some(extension) = text.strip_prefix('.') {
+        let is_part = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.';
+        return letters.len() > 1 && extension.chars().all(is_part);
     }
+    let mut seen = HashSet::new();
+    letters.len() > 2 && !letters.iter().all(|letter| seen.insert(letter))
 }
 
 #[cfg(test)]
@@ -77,7 +68,6 @@ mod tests {
             "s.rstrip(\".png\")",
             "s.rstrip(\".gd\")",
             "s.lstrip(\"Button\")",
-            "s.rstrip(\"_icon\")",
             "s.lstrip(PREFIX)",
         ] {
             let source = format!("const PREFIX = \"user://\"\nfunc f(s):\n\treturn {call}\n");
@@ -96,6 +86,13 @@ mod tests {
             "abc",
             "aeiou",
             "vV",
+            "uUlL",
+            "fFlL",
+            "aeiouAEIOU",
+            "+-xXbB",
+            "ntr ",
+            ".eE",
+            "_icon",
             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
             "0123456789ABCDEFabcdef_",
             "xX",
