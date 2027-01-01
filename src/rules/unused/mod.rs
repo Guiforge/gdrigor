@@ -1,7 +1,9 @@
 //! Code that nothing calls, which takes every file to know. These rules count names, not types:
 //! a namesake mentioned anywhere is enough to keep them quiet.
 
-use super::Rule;
+use std::cell::LazyCell;
+
+use super::{Rule, engine};
 use crate::context::Context;
 use crate::project::{Declaration, Kind, Mentions};
 
@@ -42,7 +44,8 @@ fn called_by_test_framework(function: &str) -> bool {
         "before_test",
         "after_test",
     ];
-    function.starts_with("test_") || HOOKS.contains(&function)
+    // `xtest_` switches a test off.
+    function.starts_with("test_") || function.starts_with("xtest_") || HOOKS.contains(&function)
 }
 
 /// `enum { A, B, MAX }`: the last one counts the others.
@@ -75,6 +78,9 @@ fn unused_by_game<'a>(
     wanted: impl Fn(Kind) -> bool,
 ) -> impl Iterator<Item = (&'a Declaration, Mentions)> {
     let project = cx.project;
+    let script = project.script(cx.file);
+    let is_test =
+        LazyCell::new(move || cx.is_test() || script.is_some_and(|s| engine::is_suite(project, s)));
     cx.declarations().iter().filter_map(move |d| {
         if !wanted(d.kind) {
             return None;
@@ -87,11 +93,14 @@ fn unused_by_game<'a>(
         let used = match d.kind {
             Kind::Function => {
                 VIRTUAL_METHODS.lines().any(|v| v == d.name)
-                    || cx.is_test() && called_by_test_framework(&d.name)
+                    || *is_test && called_by_test_framework(&d.name)
                     || built_name::may_call(project, &d.name)
             }
             // GUT finds the inner classes of a test by their `Test` prefix.
-            Kind::Class => cx.is_test() && d.name.starts_with("Test") && !is_script_class(cx, d),
+            Kind::Class => {
+                let named = d.name.starts_with("Test") || d.name.starts_with("XTest");
+                *is_test && named && !is_script_class(cx, d)
+            }
             // shortcut: `for k in Place:` is not seen, read bare names if a project relies on it.
             Kind::EnumMember => {
                 is_count(&d.name)

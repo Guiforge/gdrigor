@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::fs;
 use std::io::Read;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Expr, Literal};
@@ -11,7 +11,8 @@ use gdsyntax::ast::{Expr, Literal};
 use super::is_script_class;
 use crate::context::{Context, nodes, string_value};
 use crate::index::Index;
-use crate::rules::{Finding, Rule};
+use crate::project::{Project, Unread};
+use crate::rules::{Finding, Rule, engine};
 
 pub const RULE: Rule = Rule {
     name: "unused-script",
@@ -48,10 +49,14 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .any(|d| d.name.starts_with("test_"));
     // The editor copies these to start new scripts.
     let template = cx.file.starts_with("script_templates/");
-    if run_by_hand || class_mentioned || test_suite || template {
+    let inherited = || {
+        let script = project.script(cx.file);
+        script.is_some_and(|s| engine::is_suite(project, s))
+    };
+    if run_by_hand || class_mentioned || test_suite || template || inherited() {
         return;
     }
-    if is_referenced(cx) || is_linked_sample(cx) {
+    if is_referenced(cx) || is_linked_sample(cx) || may_hide_in_binary(project) {
         return;
     }
     findings.push(Finding {
@@ -61,6 +66,17 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             "nothing refers to this script (path, `class_name`, uid): remove it and its `.uid`"
                 .to_string(),
     });
+}
+
+/// A scene or a resource that cannot be read, a `.scn` or a compressed one, may use any script.
+fn may_hide_in_binary(project: &Project) -> bool {
+    let is_compressed = |path: &PathBuf| {
+        let mut start = [0; 4];
+        path.extension().is_some_and(|e| e == "res")
+            && fs::File::open(path).is_ok_and(|mut f| f.read_exact(&mut start).is_ok())
+            && &start == b"RSCC"
+    };
+    project.unread == Unread::BinaryScene || project.other_files.iter().any(is_compressed)
 }
 
 /// The README links to the folder, as in `[samples](extra/samples)`: these scripts are there to be
@@ -291,5 +307,34 @@ mod tests {
         let mut found: Vec<_> = found.into_iter().collect();
         found.sort();
         assert_eq!(found, ["b.gd", "c.gd", "uid://abc"]);
+    }
+
+    #[test]
+    fn stays_quiet_on_an_inherited_test_suite() {
+        let suite = [
+            ("base.gd", "class_name Base\nextends GdUnitTestSuite\n"),
+            ("checks/a.gd", "extends Base\n"),
+        ];
+        assert_eq!(reported(&suite), Vec::<String>::new());
+        let other = [
+            ("base.gd", "class_name Base\nextends Node\n"),
+            ("a.gd", "extends Base\n"),
+        ];
+        assert_eq!(reported(&other), ["a.gd"]);
+    }
+
+    #[test]
+    fn stays_quiet_when_a_scene_cannot_be_read() {
+        let root = std::env::temp_dir().join(format!("gdrigor-rscc-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        for (file, content, count) in [("a.res", "RSCC\0\0", 0), ("b.res", "RSRC\0\0", 1)] {
+            fs::write(root.join(file), content).unwrap();
+            assert_eq!(
+                run(&[&RULE], &[DEAD, (file, "")], &root).0.len(),
+                count,
+                "{content}"
+            );
+        }
+        fs::remove_dir_all(&root).unwrap();
     }
 }

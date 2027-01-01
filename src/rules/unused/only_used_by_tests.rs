@@ -2,7 +2,8 @@
 
 use super::{is_script_class, unused_by_game, unused_script};
 use crate::context::Context;
-use crate::rules::{Finding, Rule};
+use crate::project::Script;
+use crate::rules::{Finding, Rule, engine};
 
 pub const RULE: Rule = Rule {
     name: "only-used-by-tests",
@@ -16,11 +17,20 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     if folders.any(|f| ["mock", "mocks", "fixtures"].contains(&f)) {
         return;
     }
+    let script = cx.project.script(cx.file);
+    if script.is_some_and(|s| engine::is_suite(cx.project, s)) {
+        return;
+    }
     for (d, mentions) in unused_by_game(cx, |_| true) {
+        // `reset_for_tests` says what it is for.
+        let for_tests = ["_for_test", "_for_tests", "_for_testing"];
+        if for_tests.iter().any(|end| d.name.ends_with(end)) {
+            continue;
+        }
         // A script loaded by its path is used, even if nobody writes its `class_name`. Asked last:
         // it may read every other file of the project.
         let is_loaded = || is_script_class(cx, d) && unused_script::is_referenced(cx);
-        if mentions.test_code > 0 && !is_base_of_tests(cx) && !is_loaded() {
+        if mentions.test_code > 0 && !is_base_of_tests(cx, script) && !is_loaded() {
             findings.push(Finding {
                 fix: Vec::new(),
                 offset: d.offset,
@@ -33,18 +43,30 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// Tests extend this script and the game does not: it is test code, wherever it is.
-fn is_base_of_tests(cx: &Context) -> bool {
-    let class_name = cx.tree.file().class_name().and_then(|c| c.name());
-    let file = cx.file.rsplit('/').next();
-    let extends_this = |parent: &str| {
-        class_name.as_ref().is_some_and(|c| c.text() == parent) || parent.rsplit('/').next() == file
-    };
-    let scripts = cx.project.scripts.iter();
-    let mut children = scripts
-        .filter(|s| s.extends.as_deref().is_some_and(extends_this))
+/// Tests extend this script, directly or not, and the game does not: it is test code, wherever it
+/// is.
+fn is_base_of_tests(cx: &Context, script: Option<&Script>) -> bool {
+    let Some(script) = script else { return false };
+    let mut children = cx
+        .project
+        .scripts
+        .iter()
+        .filter(|s| {
+            let (chain, _) = engine::lineage(cx.project, s);
+            chain.iter().skip(1).any(|base| base.path == script.path)
+        })
         .peekable();
-    children.peek().is_some() && children.all(|s| s.is_test)
+    // A child that has its own children is their base, not a user.
+    let mut children_are_tests = true;
+    let has_child = children.peek().is_some();
+    for child in children {
+        let parent_of_some = cx.project.scripts.iter().any(|s| {
+            let (chain, _) = engine::lineage(cx.project, s);
+            chain.get(1).is_some_and(|base| base.path == child.path)
+        });
+        children_are_tests &= child.is_test || parent_of_some;
+    }
+    has_child && children_are_tests
 }
 
 #[cfg(test)]
@@ -103,5 +125,29 @@ mod tests {
         for path in ["mockery/a.gd", "x/mock.gd"] {
             assert_eq!(lines(path), 1, "{path}");
         }
+    }
+
+    #[test]
+    fn stays_quiet_on_test_benches() {
+        let files = [
+            ("bench.gd", "class_name Bench\nfunc helper():\n\tpass\n"),
+            ("mid.gd", "class_name Mid\nextends Bench\n"),
+            ("test_a.gd", "extends Mid\nfunc test_a():\n\thelper()\n"),
+        ];
+        assert_eq!(project_findings(&RULE, &files), []);
+        let files = [
+            (
+                "game.gd",
+                "func reset_for_tests():\n\tpass\nfunc fill_for_testing():\n\tpass\nfunc reset_all():\n\tpass\n",
+            ),
+            (
+                "test_a.gd",
+                "func test_a(g):\n\tg.reset_for_tests()\n\tg.fill_for_testing()\n\tg.reset_all()\n",
+            ),
+        ];
+        assert_eq!(
+            project_findings(&RULE, &files),
+            [("game.gd".to_string(), 5)]
+        );
     }
 }

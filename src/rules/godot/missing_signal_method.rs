@@ -25,6 +25,12 @@ pub struct Missing {
     message: String,
 }
 
+/// A scene connects this script to a method that it does not have.
+pub fn misses_here(cx: &Context) -> bool {
+    let missing = cx.project.missing_methods.get_or_init(|| find(cx.project));
+    missing.iter().any(|m| m.script.as_deref() == Some(cx.file))
+}
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let missing = cx.project.missing_methods.get_or_init(|| find(cx.project));
     let here = |m: &&Missing| m.script.as_deref() == Some(cx.file);

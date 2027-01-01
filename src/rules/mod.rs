@@ -11,6 +11,7 @@ use crate::suppression;
 pub mod conventions;
 #[cfg(test)]
 mod docs_test;
+pub mod engine;
 pub mod general;
 pub mod godot;
 mod naming;
@@ -117,6 +118,8 @@ pub const FAMILIES: &[&[Rule]] = &[
 
 /// Matters of style or design: off unless `enable` names them.
 pub const OPT_IN: &[&str] = &[
+    // Of six alerts read on real projects, none was useful.
+    "dictionary-return",
     // Whether two calls overlap depends on time, which the code does not show.
     "tween-without-kill",
     // Real data, such as JSON, looks the same as an object.

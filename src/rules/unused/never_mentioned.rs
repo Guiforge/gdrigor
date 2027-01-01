@@ -2,10 +2,14 @@
 
 use std::cell::LazyCell;
 
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Func};
+
 use super::{is_enum_type, is_script_class, unused_by_game, unused_script};
 use crate::context::Context;
 use crate::project::{Declaration, Kind};
-use crate::rules::{Finding, Rule};
+use crate::rules::godot::missing_signal_method;
+use crate::rules::{Finding, Rule, engine};
 
 pub const FUNCTION: Rule = Rule {
     name: "unused-function",
@@ -65,9 +69,26 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             })
             .collect()
     });
+    let script = cx.project.script(cx.file);
+    let unknown_base =
+        LazyCell::new(|| script.is_some_and(|s| engine::has_unknown_base(cx.project, s)));
+    let is_override = |d: &Declaration| {
+        let calls_super = || {
+            let functions = cx.nodes::<Func>(SyntaxKind::FUNC);
+            let ours = functions.filter(|f| {
+                f.name()
+                    .is_some_and(|n| usize::from(n.text_range().start()) == d.offset)
+            });
+            ours.flat_map(|f| f.syntax().descendants())
+                .filter_map(CallExpr::cast)
+                .any(|c| matches!(c.callee(), Some(Expr::Name(n)) if n.name().is_some_and(|n| n.text() == "super")) || c.callee().is_none())
+        };
+        *unknown_base && (d.name.starts_with('_') || calls_super())
+    };
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
         // `unused-script` already reports a dead script, whatever its `class_name`.
         let silent = match kind {
+            Kind::Function if is_override(d) => true,
             Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
             Kind::Signal => cx.is_warning_ignored("unused_signal", d.offset),
@@ -80,10 +101,21 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             } else {
                 ""
             };
+            let renamed = kind == Kind::Function
+                && d.name.starts_with("_on_")
+                && missing_signal_method::misses_here(cx);
+            let advice = if renamed {
+                format!(
+                    "`{}` may be the method that `missing-signal-method` misses",
+                    d.name
+                )
+            } else {
+                format!("remove `{}`{warning}", d.name)
+            };
             findings.push(Finding {
                 fix: Vec::new(),
                 offset: d.offset,
-                message: format!("{problem}: remove `{}`{warning}", d.name),
+                message: format!("{problem}: {advice}"),
             });
         }
     }
@@ -331,5 +363,128 @@ mod tests {
     fn stays_quiet_on_gut_classes() {
         let gut = [("test_a.gd", "class TestMove:\n\textends GutTest\n")];
         assert_eq!(project_findings(&CLASS, &gut), []);
+    }
+
+    #[test]
+    fn stays_quiet_on_what_a_test_tool_calls() {
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends GdUnitTestSuite
+func test_a():
+	pass
+func before_test():
+	pass
+func xtest_b():
+	pass
+"#
+            ),
+            []
+        );
+        assert_eq!(
+            findings(
+                &CLASS,
+                r#"extends GutTest
+class XTestC:
+	pass
+"#
+            ),
+            []
+        );
+        let files = [
+            ("base.gd", "class_name Base\nextends GutTest\n"),
+            ("a.gd", "extends Base\nfunc test_a():\n\tpass\n"),
+        ];
+        assert_eq!(project_findings(&FUNCTION, &files), []);
+    }
+
+    #[test]
+    fn reports_what_a_test_tool_does_not_call() {
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends GdUnitTestSuite
+func lost():
+	pass
+"#
+            ),
+            [2]
+        );
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends Node
+func xtest_b():
+	pass
+"#
+            ),
+            [2]
+        );
+    }
+
+    #[test]
+    fn stays_quiet_on_hooks_of_an_unknown_base() {
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends TerrainThing
+func _helper():
+	pass
+func build():
+	super()
+"#
+            ),
+            []
+        );
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends "res://addons/gone/base.gd"
+func _helper():
+	pass
+"#
+            ),
+            []
+        );
+    }
+
+    #[test]
+    fn reports_the_rest_of_an_unknown_base() {
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends TerrainThing
+func lost():
+	pass
+"#
+            ),
+            [2]
+        );
+        assert_eq!(
+            findings(
+                &FUNCTION,
+                r#"extends Node
+func _helper():
+	pass
+"#
+            ),
+            [2]
+        );
+    }
+
+    #[test]
+    fn does_not_ask_to_remove_a_handler_that_a_scene_misses() {
+        let scene = "[gd_scene format=3]\n[ext_resource type=\"Script\" path=\"res://a.gd\" id=\"1\"]\n[node name=\"A\" type=\"Button\"]\nscript = ExtResource(\"1\")\n[connection signal=\"pressed\" from=\".\" to=\".\" method=\"_on_old_name\"]\n";
+        let files = [
+            ("a.gd", "extends Button\nfunc _on_new_name():\n\tpass\n"),
+            ("a.tscn", scene),
+        ];
+        let (found, _) = run(&[&FUNCTION], &files, std::path::Path::new(""));
+        assert!(
+            found[0].message.contains("missing-signal-method"),
+            "{found:?}"
+        );
+        let (found, _) = run(&[&FUNCTION], &files[..1], std::path::Path::new(""));
+        assert!(found[0].message.contains("remove"), "{found:?}");
     }
 }
