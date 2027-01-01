@@ -57,21 +57,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages};
+    use crate::testing::{assert_marked, messages};
 
     #[test]
-    fn reports() {
-        let source = "const T_SEA := 0\n# meadow\nconst T_MEADOW := 1\nconst T_HILL: int = 2\nclass C:\n\tconst A = 0\n\tconst B = 1\n\tconst C = 2\n";
-        assert_eq!(findings(&RULE, source), [1, 6]);
-    }
-
-    #[test]
-    fn stays_quiet() {
-        // Only two, a gap, a cut, settings, a start at 1.
-        let source = "const A := 0\nconst B := 1\nvar x\nconst C := 2\nconst D := 0\nconst E := 2\nconst F := 3\nconst G := 10\nconst H := 11\nconst I := 12\nvar y\nconst J := 1\nconst K := 2\nconst L := 3\n";
-        assert_eq!(findings(&RULE, source), []);
-        let source = "const A: float = 0\nconst B: float = 1\nconst C: float = 2\n";
-        assert_eq!(findings(&RULE, source), []);
+    fn marked_lines() {
+        assert_marked(&RULE, include_str!("int_constants_as_enum.gd"));
     }
 
     #[test]

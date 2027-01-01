@@ -113,25 +113,15 @@ fn shared_type(types: &[Option<String>]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages};
+    use crate::testing::{assert_marked, findings, messages};
 
     #[test]
-    fn dictionary_reports() {
-        let source = "func f():\n\treturn {\"a\": 1, \"b\": x}\nfunc g() -> Dictionary:\n\treturn ({a = 1, b = 2})\n";
-        assert_eq!(findings(&DICTIONARY_RETURN, source), [2, 4]);
+    fn dictionary_return() {
+        assert_marked(&DICTIONARY_RETURN, include_str!("dictionary_return.gd"));
     }
 
     #[test]
-    fn dictionary_stays_quiet() {
-        // A single key, a typed table, a virtual method, computed keys.
-        let source = "func f():\n\treturn {\"a\": 1}\nfunc g() -> Dictionary[String, int]:\n\treturn {\"a\": 1, \"b\": 2}\nfunc _get_state() -> Dictionary:\n\treturn {\"a\": 1, \"b\": 2}\nfunc h():\n\treturn {R.GOLD: 1, R.WOOD: 2}\n";
-        assert_eq!(findings(&DICTIONARY_RETURN, source), []);
-    }
-
-    #[test]
-    fn tuple_reports() {
-        let source = "func f():\n\treturn [a, 2]\nfunc g() -> Array:\n\treturn [a, b, 3, 4]\n";
-        assert_eq!(findings(&TUPLE_RETURN, source), [2, 4]);
+    fn tuple_advice_gives_the_type() {
         let calls = "func r() -> Choice:\n\treturn null\nfunc f() -> Array:\n\treturn [r(), r()]\n";
         assert_eq!(findings(&TUPLE_RETURN, calls), [4]);
         let message = &messages(&TUPLE_RETURN, "func f():\n\treturn [1, 2]\n")[0];
@@ -142,12 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn tuple_stays_quiet() {
-        // A typed list, one value, a long list, a virtual method, a packed array.
-        let source = "func f() -> Array[Vector2i]:\n\treturn [a, b]\nfunc g():\n\treturn [a]\nfunc h():\n\treturn [1, 2, 3, 4, 5]\nfunc _structured_text_parser(a, t):\n\treturn [a, t]\nfunc i() -> PackedInt32Array:\n\treturn [1, 2]\n";
-        assert_eq!(findings(&TUPLE_RETURN, source), []);
-        // The engine declares `-> PackedStringArray`: no other type compiles.
-        let source = "func _get_configuration_warnings():\n\treturn [\"a\", \"b\"]\n";
-        assert_eq!(findings(&TUPLE_RETURN, source), []);
+    fn tuple_return() {
+        assert_marked(&TUPLE_RETURN, include_str!("tuple_return.gd"));
     }
 }

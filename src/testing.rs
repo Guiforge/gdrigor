@@ -38,6 +38,16 @@ pub fn findings(rule: &Rule, source: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The rule reports exactly the lines that end with `# reported`, as many times as they say it.
+pub fn assert_marked(rule: &Rule, source: &str) {
+    let marks = |line: &str| line.matches("# reported").count();
+    let expected: Vec<usize> = (1..)
+        .zip(source.lines())
+        .flat_map(|(number, line)| std::iter::repeat_n(number, marks(line)))
+        .collect();
+    assert_eq!(findings(rule, source), expected, "{}", rule.name);
+}
+
 /// The messages of the rule on this source, sorted by line.
 pub fn messages(rule: &Rule, source: &str) -> Vec<String> {
     let (found, _) = run(&[rule], &[("source.gd", source)], Path::new(""));

@@ -471,52 +471,22 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
 mod tests {
     use super::*;
     use crate::rules::typing::dictionary_as_object;
-    use crate::testing::{findings, messages, project_findings};
+    use crate::testing::{assert_marked, findings, messages, project_findings};
 
     #[test]
-    fn array_reports() {
-        let source = "var a: Array\nconst B := [1, 2]\nfunc f(c: Array) -> Array:\n\tvar d := []\n\tfor e: Array in c:\n\t\tpass\n\tvar g: Array[Variant] = d as Array\n\treturn c\n";
-        assert_eq!(findings(&UNTYPED_ARRAY, source), [1, 2, 3, 3, 4, 5, 7, 7]);
-        // Godot refuses `...a: Array[int]`, but not `a: Array[int]`.
-        let source = "func f(...a: Array) -> void:\n\tpass\nfunc g(a: Array) -> void:\n\tpass\n";
-        assert_eq!(findings(&UNTYPED_ARRAY, source), [3]);
-        // A project function that shares the name of an engine method.
+    fn untyped_array() {
+        assert_marked(&UNTYPED_ARRAY, include_str!("untyped_array.gd"));
+    }
+
+    #[test]
+    fn project_function_named_like_an_engine_method() {
         let source = "func get_property_list() -> Array[int]:\n\treturn l\nfunc f(o):\n\tvar a: Array = o.get_property_list()\n";
         assert_eq!(findings(&UNTYPED_ARRAY, source), [4]);
     }
 
     #[test]
-    fn array_stays_quiet() {
-        let source = "var a: Array[int] = [1]\nfunc f(v):\n\tif v is Array:\n\t\tpass\nfunc _get_property_list() -> Array:\n\treturn []\nfunc _iter_init(i: Array) -> bool:\n\treturn true\nfunc g() -> Array:\n\treturn [1, 2]\nfunc h(l):\n\tl.map(func(p) -> Array: return [p, 1])\n";
-        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
-    }
-
-    #[test]
-    fn mesh_arrays() {
-        // `add_surface_from_arrays` wants a bare `Array`: each position has its own type.
-        let source = "var m := []\nfunc f():\n\tself.m.resize(ArrayMesh.ARRAY_MAX)\n\
-                      func g(mesh):\n\tvar a := []\n\ta.resize(Mesh.ARRAY_MAX)\n\
-                      \tvar b: Array = []\n\tb.resize(Mesh.ARRAY_MAX)\n\
-                      \tvar c: Array = mesh.surface_get_arrays(0)\n";
-        assert_eq!(findings(&UNTYPED_ARRAY, source), []);
-        // Another size, or the namesake of another function.
-        let source = "func f():\n\tvar a := []\n\ta.resize(3)\n\tvar b := []\n\
-                      func g(b):\n\tb.resize(Mesh.ARRAY_MAX)\n";
-        assert_eq!(findings(&UNTYPED_ARRAY, source), [2, 4]);
-    }
-
-    #[test]
-    fn dictionary_reports() {
-        let source = "var a: Dictionary\nfunc f():\n\tvar b := {}\n\tvar c: Dictionary[Variant, Variant] = {}\n\tvar d: Dictionary[Variant, int] = {}\n";
-        assert_eq!(findings(&UNTYPED_DICTIONARY, source), [1, 3, 4, 5]);
-    }
-
-    #[test]
-    fn dictionary_stays_quiet() {
-        // An object literal, a parameter read by keys, a returned object, the engine, a virtual
-        // method.
-        let source = "var a: Dictionary = {\"x\": 1, \"y\": 2}\nfunc f(p: Dictionary):\n\tprint(p[\"a\"], p[\"b\"])\nfunc g() -> Dictionary:\n\treturn {\"x\": 1, \"y\": 2}\nfunc h(o):\n\tfor p: Dictionary in o.get_property_list():\n\t\tpass\nfunc _validate_property(p: Dictionary):\n\tpass\nvar b: Dictionary[String, int] = {}\nfunc i():\n\tvar c := {\"x\": 1, \"y\": 2}\n";
-        assert_eq!(findings(&UNTYPED_DICTIONARY, source), []);
+    fn untyped_dictionary() {
+        assert_marked(&UNTYPED_DICTIONARY, include_str!("untyped_dictionary.gd"));
     }
 
     #[test]
@@ -541,61 +511,16 @@ mod tests {
     }
 
     #[test]
-    fn variant_reports() {
-        let source = "var a: Variant\nfunc f(b: Variant) -> Variant:\n\treturn b\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, source), [1, 2, 2]);
-        let with_default = "func f(d):\n\tvar a: Variant = d.get(1, 0)\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, with_default), [2]);
-        // Testing another name, or comparing with something else than `null`, says nothing.
-        let source = "func g(l, e) -> void:\n\tvar a: Variant = l[0]\n\tif a == 1 or e is int or is_instance_valid(e):\n\t\tpass\n\tfor b: Variant in l:\n\t\tprint(b)\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, source), [2, 5]);
-        // The type of a copy, of a new object or of a project function can be written.
-        let calls = "func v() -> Variant:\n\treturn null\nfunc f(o):\n\tvar a: Variant = v()\n\tvar b: Variant = o.segment_intersects_segment(1)\n\tvar c: Variant = o.w()\n\tvar d: Variant = o.duplicate()\n\tvar e: Variant = City.new()\nfunc w() -> int:\n\treturn 1\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, calls), [6, 7, 8]);
-        // A handler of a project signal, a callback of a project list, a value emitted by the
-        // project, one it only prints, and the name given to a setter.
-        let source = "signal hit(v: Variant)\nfunc _ready() -> void:\n\thit.connect(on_hit)\n\tCity.all.map(each)\n\tCity.visit(each)\n\thit.emit(3)\n\
-                      func on_hit(v: Variant) -> void:\n\tpass\nfunc each(v: Variant) -> void:\n\tpass\n\
-                      func show(v: Variant) -> void:\n\tprint(v)\n\
-                      func name(v: Variant) -> void:\n\tset_meta(v, 1)\n\
-                      func save(v: Variant) -> void:\n\tpass\nfunc load(v: int) -> void:\n\tset_meta(&\"a\", v)\n\
-                      func visit(f: Callable) -> void:\n\tpass\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, source), [1, 7, 9, 11, 13, 15]);
+    fn explicit_variant() {
+        assert_marked(&EXPLICIT_VARIANT, include_str!("explicit_variant.gd"));
     }
 
-    /// The engine chooses the value, or takes any value.
     #[test]
-    fn variant_stays_quiet_around_the_engine() {
-        for source in [
-            "func f(s, c):\n\tvar a: Variant = JSON.parse_string(s)\n\tvar b: Variant = c.get_value(\"a\", \"b\")\n",
-            "func _ready():\n\tmeta_clicked.connect(on_meta)\nfunc on_meta(m: Variant) -> void:\n\tpass\n",
-            "func _ready():\n\tlabel.connect(\"meta_clicked\", on_meta.bind(1))\nfunc on_meta(m: Variant, i: int) -> void:\n\tpass\n",
-            "func _ready():\n\tlabel.meta_clicked.connect(func(m: Variant): print(m))\n",
-            "func _ready():\n\tDisplayServer.accessibility_update_add_action(e, a, on_action.bind(1))\nfunc on_action(d: Variant, i: int) -> void:\n\tpass\n",
-            "func save(key: String, value: Variant) -> void:\n\tconfig.set_value(\"s\", key, value)\n",
-            "func save(value: Variant) -> void:\n\tfile.store_var(value)\n",
-            "signal got(id: int, message: Variant)\nfunc poll() -> void:\n\tgot.emit(1, bytes_to_var(p))\n",
-        ] {
-            assert_eq!(findings(&EXPLICIT_VARIANT, source), [], "{source}");
-        }
+    fn variant_received_from_a_scene() {
         let scene = "[connection signal=\"meta_clicked\" from=\"L\" to=\".\" method=\"on_meta\"]\n";
         let source = "func on_meta(m: Variant) -> void:\n\tpass\n";
         let files = [("a.gd", source), ("a.tscn", scene)];
         assert_eq!(project_findings(&EXPLICIT_VARIANT, &files), []);
-    }
-
-    #[test]
-    fn variant_stays_quiet() {
-        let imposed = "func _set(p: StringName, v: Variant) -> bool:\n\treturn false\nfunc _get(p: StringName) -> Variant:\n\treturn null\n";
-        let type_tested = "func f(v: Variant) -> Variant:\n\tif v is Array:\n\t\tpass\n\treturn v\nfunc g(v: Variant):\n\tmatch typeof(v):\n\t\t_:\n\t\t\tpass\n";
-        let nullable = "var a: Variant = null\nfunc f(b: Variant = null) -> Variant:\n\tif b:\n\t\treturn null\n\treturn 1\n";
-        let received = "func f(d, c):\n\tvar a: Variant = d.get(1)\n\tvar b: Variant = c.call()\n";
-        // A node that may be freed, a value or nothing, a type test: parameter, `var`, `for`,
-        // member.
-        let varies = "var m: Variant\nfunc f(n: Variant) -> void:\n\tif is_instance_valid(n) or m is int:\n\t\tpass\nfunc g(l) -> void:\n\tvar a: Variant = l[0]\n\tif a != null:\n\t\tpass\n\tfor b: Variant in l:\n\t\tif null == (b):\n\t\t\tpass\n\tfor c: Variant in l:\n\t\tif not is_instance_valid(c):\n\t\t\tpass\n\tvar d: Variant = l[1]\n\tif d is int:\n\t\tpass\n";
-        for source in [imposed, type_tested, nullable, received, varies] {
-            assert_eq!(findings(&EXPLICIT_VARIANT, source), [], "{source}");
-        }
     }
 
     #[test]

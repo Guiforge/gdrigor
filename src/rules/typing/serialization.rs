@@ -112,7 +112,12 @@ mod tests {
     fn loading() {
         let source = |header: &str| {
             format!(
-                "class_name Report\n{header}:\n\tvar r := Report.new()\n\tr.a = d[\"a\"] + d[\"c\"]\n\treturn r\n"
+                r#"class_name Report
+{header}:
+	var r := Report.new()
+	r.a = d["a"] + d["c"]
+	return r
+"#
             )
         };
         let loader = source("static func from_data(d: Dictionary) -> Report");
@@ -128,7 +133,12 @@ mod tests {
             );
         }
         // A working dictionary that does not come from the data.
-        let source = "class_name Report\nstatic func from_data(d: Dictionary, c: String) -> Report:\n\tvar x: Dictionary = d[\"x\"]\n\tvar y: Dictionary = elsewhere(c)\n\treturn null\n";
+        let source = r#"class_name Report
+static func from_data(d: Dictionary, c: String) -> Report:
+	var x: Dictionary = d["x"]
+	var y: Dictionary = elsewhere(c)
+	return null
+"#;
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, source), [4]);
     }
 
@@ -136,7 +146,13 @@ mod tests {
     fn saving() {
         let source = |values: &str| {
             format!(
-                "var a: int\nvar o: Report\nfunc other(o: Report) -> Array[int]:\n\treturn l\nfunc to_data(x: int) -> Dictionary:\n\treturn {{{values}}}\n"
+                r#"var a: int
+var o: Report
+func other(o: Report) -> Array[int]:
+	return l
+func to_data(x: int) -> Dictionary:
+	return {{{values}}}
+"#
             )
         };
         let saved = source("\"a\": a, \"o\": null if a else o");
@@ -159,7 +175,13 @@ mod tests {
         }
         // Nothing written, or a dictionary that goes elsewhere than in a `return`.
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, &source("")), [5]);
-        let source = "var a: int\nvar b: int\nfunc f() -> void:\n\tvar d := {\"a\": a, \"b\": b}\nfunc g() -> Dictionary:\n\treturn {\"z\": l.map(func(d) -> Dictionary: return h(d))}\n";
+        let source = r#"var a: int
+var b: int
+func f() -> void:
+	var d := {"a": a, "b": b}
+func g() -> Dictionary:
+	return {"z": l.map(func(d) -> Dictionary: return h(d))}
+"#;
         assert_eq!(findings(&dictionary_as_object::RULE, source), [4]);
         assert_eq!(findings(&annotations::UNTYPED_DICTIONARY, source), [5, 6]);
     }

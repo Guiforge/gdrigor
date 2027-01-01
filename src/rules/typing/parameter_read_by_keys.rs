@@ -123,19 +123,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{assert_marked, findings};
 
     #[test]
-    fn reports() {
-        let source = "func f(r):\n\tprint(r[\"a\"], r.get(\"b\", 0))\nfunc g(r: Dictionary):\n\tprint(r.a, r[\"b\"])\nfunc h(r: Dictionary):\n\tr[\"a\"] += 1\n\tprint(r[\"b\"])\n";
-        assert_eq!(findings(&RULE, source), [1, 3, 5]);
-    }
-
-    #[test]
-    fn stays_quiet() {
-        // A single key, a typed table, a typed object, `Variant.x`, writes, a virtual method.
-        let source = "func f(r):\n\tprint(r[\"a\"], r[\"a\"], r[i])\nfunc g(r: Dictionary[String, int]):\n\tprint(r[\"a\"], r[\"b\"])\nfunc h(n: Node):\n\tprint(n.get(\"a\"), n.get(\"b\"))\nfunc i(v):\n\tprint(v.x, v.y)\nfunc j(r: Dictionary):\n\tr[\"a\"] = 1\n\tr[\"b\"] = 2\n\tr.c = 1\n\tr.d = 1\n\tr.clear()\n\tr.merge({})\nfunc _validate_property(p: Dictionary):\n\tprint(p.name, p.usage)\n";
-        assert_eq!(findings(&RULE, source), []);
+    fn marked_lines() {
+        assert_marked(&RULE, include_str!("parameter_read_by_keys.gd"));
     }
 
     #[test]

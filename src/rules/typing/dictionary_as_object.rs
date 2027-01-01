@@ -160,12 +160,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 mod tests {
     use super::*;
     use crate::rules::typing::returns;
-    use crate::testing::{findings, messages, project_findings};
+    use crate::testing::{assert_marked, findings, messages, project_findings};
 
     #[test]
-    fn reports() {
-        let source = "func place(p):\n\tpass\nfunc f(v):\n\tv.place({\"from\": 1, \"what\": \"peace\"})\n\tvar a: Dictionary = {x = 1, y = 2}\n\tvar b: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
-        assert_eq!(findings(&RULE, source), [4, 5, 6]);
+    fn marked_lines() {
+        assert_marked(&RULE, include_str!("dictionary_as_object.gd"));
     }
 
     #[test]
@@ -210,31 +209,21 @@ mod tests {
     }
 
     #[test]
-    fn reports_a_list_of_objects_once() {
-        let source = "var l := [\n\t{\"a\": 1, \"b\": 2},\n\t{\"a\": 3, \"b\": 4},\n]\nvar t := {\n\t\"u\": {\"a\": 1, \"b\": 2},\n\t\"v\": {\"a\": 3, \"b\": 4},\n}\n";
-        assert_eq!(findings(&RULE, source), [2, 6]);
-    }
-
-    #[test]
     fn stays_quiet_in_tests() {
         let source = "var a := {\"x\": 1, \"y\": 2}\n";
         assert_eq!(project_findings(&RULE, &[("test_a.gd", source)]), []);
     }
 
     #[test]
-    fn stays_quiet() {
-        // A constant, a typed table (declared, assigned), a single key, a returned value.
-        let source = "func g(d):\n\tpass\nconst R := {\"a\": 1, \"b\": {\"c\": 2, \"d\": 3}}\nvar t: Dictionary[String, int] = {\"a\": 1, \"b\": 2}\nfunc f():\n\tt = {\"a\": 1, \"b\": 2}\n\tg({\"a\": 1})\n\tg({\"2\": 1, \"a b\": 2})\n\treturn {\"a\": 1, \"b\": 2}\n";
-        assert_eq!(findings(&RULE, source), []);
-        // Keys that cannot be fields, a computed key.
-        let source = "func h(d):\n\tpass\nfunc f():\n\th({R.X: 1, \"a\": 2, \"b\": 3})\n\th({\"2\": 1, \"3\": 2})\n\th({\"a b\": 1, \"c d\": 2})\n";
-        assert_eq!(findings(&RULE, source), []);
-    }
-
-    #[test]
     fn stays_quiet_when_the_target_is_typed() {
         // Each line stores the same literal where a precise type is already written.
-        let city = "class_name City\nvar price: Dictionary[String, int]\nfunc _init(p: Dictionary[String, int] = {}) -> void:\n\tpass\nfunc place(n: int, p: Dictionary[String, int]) -> void:\n\tpass\n";
+        let city = r#"class_name City
+var price: Dictionary[String, int]
+func _init(p: Dictionary[String, int] = {}) -> void:
+	pass
+func place(n: int, p: Dictionary[String, int]) -> void:
+	pass
+"#;
         let lines = [
             "self.table = L",
             "table = L",
@@ -256,7 +245,21 @@ mod tests {
         for line in lines {
             let line = line.replace('L', "{\"a\": 1, \"b\": 2}");
             let source = format!(
-                "extends Base\nvar table: Dictionary[String, int]:\n\tget:\n\t\treturn {{\"a\": 1, \"b\": 2}}\nfunc here(p: Dictionary[String, int]) -> void:\n\tpass\nfunc f(v) -> void:\n\t{line}\nclass Inner:\n\tfunc _init(p: Dictionary[String, int]) -> void:\n\t\tpass\nclass Other:\n\tfunc _init(p: Dictionary) -> void:\n\t\tpass\n"
+                r#"extends Base
+var table: Dictionary[String, int]:
+	get:
+		return {{"a": 1, "b": 2}}
+func here(p: Dictionary[String, int]) -> void:
+	pass
+func f(v) -> void:
+	{line}
+class Inner:
+	func _init(p: Dictionary[String, int]) -> void:
+		pass
+class Other:
+	func _init(p: Dictionary) -> void:
+		pass
+"#
             );
             let files = [
                 ("a.gd", source.as_str()),
@@ -271,7 +274,20 @@ mod tests {
 
     #[test]
     fn reports_a_missing_or_ambiguous_type() {
-        let source = "var table: Dictionary[String, int]\nclass C:\n\tvar table: Dictionary\n\tfunc g() -> void:\n\t\tself.table = {\"a\": 1, \"b\": 2}\nfunc f(v, bare: Dictionary) -> void:\n\tvar table: Dictionary = {}\n\ttable = {\"a\": 1, \"b\": 2}\n\tself.table = {\"a\": 1, \"b\": 2}\n\tv.price = {\"a\": 1, \"b\": 2}\n\tbare.merge({\"a\": 1, \"b\": 2})\n\tv.place({\"a\": 1, \"b\": 2})\n\tv.unknown = {\"a\": 1, \"b\": 2}\n";
+        let source = r#"var table: Dictionary[String, int]
+class C:
+	var table: Dictionary
+	func g() -> void:
+		self.table = {"a": 1, "b": 2}
+func f(v, bare: Dictionary) -> void:
+	var table: Dictionary = {}
+	table = {"a": 1, "b": 2}
+	self.table = {"a": 1, "b": 2}
+	v.price = {"a": 1, "b": 2}
+	bare.merge({"a": 1, "b": 2})
+	v.place({"a": 1, "b": 2})
+	v.unknown = {"a": 1, "b": 2}
+"#;
         let precise = "var price: Dictionary[String, int]\nfunc place(p: Dictionary[String, int]) -> void:\n\tpass\n";
         let lines = |other: &str| -> Vec<usize> {
             let files = [("a.gd", source), ("b.gd", precise), ("c.gd", other)];
@@ -292,9 +308,5 @@ mod tests {
             let found = project_findings(&RULE, &[("a.gd", source), ("b.gd", other)]);
             assert_eq!(found.len(), 1, "{other}");
         }
-        // The field, function or constructor of another class says nothing about this one, and
-        // neither does a project function named `assign`.
-        let source = "class_name A\nvar price: Dictionary\nfunc _init(p: Dictionary) -> void:\n\tpass\nfunc place(p: Dictionary) -> void:\n\tpass\nclass C:\n\tvar price: Dictionary[String, int]\n\tfunc _init(p: Dictionary[String, int]) -> void:\n\t\tpass\n\tfunc place(p: Dictionary[String, int]) -> void:\n\t\tpass\n\tfunc assign(p) -> void:\n\t\tpass\n\tfunc g(o) -> void:\n\t\tprice.assign({\"a\": 1, \"b\": 2})\n\t\tplace({\"a\": 1, \"b\": 2})\n\t\to.place({\"a\": 1, \"b\": 2})\n\t\to.price = {\"a\": 1, \"b\": 2}\n\t\tC.new({\"a\": 1, \"b\": 2})\n\t\tA.new({\"a\": 1, \"b\": 2})\n";
-        assert_eq!(findings(&RULE, source), [16, 18, 19, 21]);
     }
 }
