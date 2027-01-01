@@ -1350,7 +1350,7 @@ var city: City
 
 ### untyped-nested-container
 
-In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
+In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are.
 
 ```gdscript
 # Bad

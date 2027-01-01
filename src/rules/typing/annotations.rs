@@ -1,5 +1,7 @@
 //! Written types that let anything through. One reading of each type serves five rules.
 
+use std::collections::HashSet;
+
 use gdsyntax::ast::{
     AstNode, BinaryExpr, BinaryOp, CallExpr, Const, DictExpr, Expr, Func, Param, Type,
     TypeTestExpr, Var,
@@ -317,6 +319,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
+    let mut nested = HashSet::new();
     for t in cx.nodes::<Type>(SyntaxKind::TYPE) {
         if classify(&t) != Some(wanted) {
             continue;
@@ -327,6 +330,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
         // A type argument is judged with its container, and `is Array` is a fair test.
         if matches!(holder.kind(), SyntaxKind::TYPE_ARGS | SyntaxKind::TYPE_TEST)
             || is_covered(cx, &t, &holder, wanted)
+            // The same small class replaces them all.
+            || wanted == Fault::NestedContainer && !nested.insert(code(t.syntax()))
         {
             continue;
         }
@@ -449,6 +454,10 @@ mod tests {
         assert_marked(&EXPLICIT_VARIANT, include_str!("explicit_variant.gd"));
     }
 
+        // One class replaces them all: once per file is enough.
+        let repeated =
+            "func f(a: Array[Array]) -> Array[Array]:\n\treturn a\nvar b: Array[Dictionary]\n";
+        assert_eq!(findings(&NESTED_CONTAINER, repeated), [1, 3]);
     #[test]
     fn variant_returned_by_an_override() {
         let base = "class_name Base\nfunc f() -> Variant:\n\treturn 1\n";
