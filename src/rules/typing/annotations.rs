@@ -419,7 +419,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
         let message = if holder.kind() == SyntaxKind::CAST && wanted != Fault::Variant {
             cast_advice(&t)
         } else {
-            let value = value_of(&holder);
+            // The expression of a `for` is the list, not the value of the variable.
+            let value = (holder.kind() != SyntaxKind::FOR_STMT)
+                .then(|| value_of(&holder))
+                .flatten();
             // Anything but a literal may be untyped, and assigning it would crash.
             let may_be_untyped = value
                 .as_ref()
@@ -633,6 +636,10 @@ mod tests {
             let found = message.contains("type the returned variable too");
             assert_eq!(found, advised, "{message}");
         }
+        // The list is not the value of the loop variable.
+        let source = "func f():\n\tfor x: Variant in [1, 2]:\n\t\tprint(x)\n";
+        let message = messages(&EXPLICIT_VARIANT, source).remove(0);
+        assert!(!message.contains("Array["), "{message}");
         let d = messages(
             &UNTYPED_DICTIONARY,
             "func f(o):\n\tprint(o as Dictionary)\n",
