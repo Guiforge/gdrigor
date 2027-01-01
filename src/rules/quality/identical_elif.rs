@@ -3,7 +3,7 @@
 use gdsyntax::ast::{AstNode, IfStmt, code_range};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, code, start};
+use crate::context::{Context, same_code, start};
 use crate::rules::general::identical_branches::shape;
 use crate::rules::{Finding, Rule};
 use crate::suppression::is_ignore_line;
@@ -23,7 +23,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 (&previous.0, &previous.1, &condition, &body)
                 && shape(a.syntax()) == shape(b.syntax())
                 // Same condition: `duplicate-condition` already reports it.
-                && code(c1.syntax()) != code(c2.syntax())
+                && !same_code(c1.syntax(), c2.syntax())
                 // A comment on either branch says why they stay apart.
                 && !has_comment(cx, c1.syntax(), b.syntax())
             {

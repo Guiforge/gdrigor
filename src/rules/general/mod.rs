@@ -1,11 +1,10 @@
 //! General anti-patterns.
 
-use gdsyntax::ast::{AstNode, CallExpr, Func};
+use gdsyntax::ast::Func;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
 use super::unused::VIRTUAL_METHODS;
-use crate::context::called_name;
 
 mod collapsible_else_if;
 mod duplicate_condition;
@@ -52,14 +51,6 @@ pub(super) fn has_imposed_signature(function: &Func) -> bool {
     function
         .name()
         .is_some_and(|n| n.text() != "_init" && VIRTUAL_METHODS.lines().any(|v| v == n.text()))
-}
-
-/// With randomness, evaluating the same code twice can give two answers.
-fn draws_random(node: &SyntaxNode) -> bool {
-    node.descendants()
-        .filter_map(CallExpr::cast)
-        .filter_map(|call| called_name(&call))
-        .any(|name| name.starts_with("rand") || name == "pick_random")
 }
 
 fn in_lambda(node: &SyntaxNode, limit: &SyntaxNode) -> bool {

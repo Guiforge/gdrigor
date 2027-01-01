@@ -1,6 +1,6 @@
 //! What a rule receives for a file, and the helpers rules share.
 
-use gdsyntax::ast::{self, AstNode, BinaryOp, CallExpr, Expr};
+use gdsyntax::ast::{self, AssignOp, Assignment, AstNode, BinaryOp, CallExpr, Expr};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
@@ -171,6 +171,17 @@ pub fn receiver_code(call: &CallExpr) -> Option<String> {
 /// The `code` of a member, where `self.x` and `x` are the same.
 pub fn strip_self(code: &str) -> &str {
     code.strip_prefix("self . ").unwrap_or(code)
+}
+
+pub fn is_name(e: &Expr, name: &str) -> bool {
+    matches!(e, Expr::Name(n) if n.name().is_some_and(|token| token.text() == name))
+}
+
+/// The target of a plain `=` is written, not read. `x += 1` reads `x`.
+pub fn is_only_written(node: &SyntaxNode) -> bool {
+    node.parent().and_then(Assignment::cast).is_some_and(|a| {
+        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|target| target.syntax() == node)
+    })
 }
 
 /// The closest function or lambda, `None` for a class member.

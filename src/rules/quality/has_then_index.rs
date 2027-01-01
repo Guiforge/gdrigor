@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, TernaryExpr, UnaryOp};
 
-use crate::context::{Context, code, is_call_to, receiver, start, strip_parens};
+use crate::context::{Context, is_call_to, receiver, same_code, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -48,8 +48,8 @@ fn looks_up_twice(ternary: &TernaryExpr) -> Option<bool> {
     // `get` always evaluates the default: a call would cost, or act, every time.
     Some(
         is_literal_or_name(absent)
-            && code(access.base()?.syntax()) == code(dict.syntax())
-            && code(access.index()?.syntax()) == code(key.syntax()),
+            && same_code(access.base()?.syntax(), dict.syntax())
+            && same_code(access.index()?.syntax(), key.syntax()),
     )
 }
 

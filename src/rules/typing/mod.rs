@@ -2,8 +2,7 @@
 //! One mistake gives one finding: the most precise rule reports it, the others stay quiet.
 
 use gdsyntax::ast::{
-    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, NameRef, ReturnStmt, Type, UnaryExpr,
-    UnaryOp,
+    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, NameRef, ReturnStmt, Type, UnaryOp,
 };
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
@@ -207,7 +206,7 @@ fn infer(e: Expr) -> Option<String> {
             LiteralValue::Null => return None,
         },
         Expr::Unary(u) if u.op() == Some(UnaryOp::Not) => "bool",
-        Expr::Unary(u) => return UnaryExpr::operand(&u).and_then(infer),
+        Expr::Unary(u) => return u.operand().and_then(infer),
         Expr::Array(_) => "Array",
         Expr::Dict(_) => "Dictionary",
         Expr::Call(call) => return constructed_type(&call),

@@ -1,10 +1,10 @@
 //! Assigning to a `for` variable does not change the list.
 
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, Expr, ForStmt, NameRef};
+use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, NameRef};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
-use crate::context::{Context, is_call_to, start};
+use crate::context::{Context, is_call_to, is_name, is_only_written, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -56,10 +56,6 @@ fn is_count(iterable: &Expr) -> bool {
     }
 }
 
-fn is_name(e: &Expr, name: &str) -> bool {
-    matches!(e, Expr::Name(n) if n.name().is_some_and(|token| token.text() == name))
-}
-
 /// An inner loop with the same name has its own variable.
 fn is_shadowed(node: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
     node.ancestors()
@@ -82,14 +78,7 @@ fn is_read(assignment: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
         .filter(|n| n.text_range().start() >= from)
         .filter_map(NameRef::cast)
         .filter(|n| n.name().is_some_and(|token| token.text() == name))
-        .any(|n| !is_written(n.syntax()))
-}
-
-/// The target of a plain `=` is not read.
-fn is_written(name: &SyntaxNode) -> bool {
-    name.parent().and_then(Assignment::cast).is_some_and(|a| {
-        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|target| target.syntax() == name)
-    })
+        .any(|n| !is_only_written(n.syntax()))
 }
 
 #[cfg(test)]

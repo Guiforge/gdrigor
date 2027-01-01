@@ -1,14 +1,17 @@
 //! A parameter read by several hard-coded keys is an object in disguise: a misspelled key only
 //! fails at run time.
 
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Param, SubscriptExpr};
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, SubscriptExpr};
 use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{
     enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
 };
-use crate::context::{Context, enclosing_function, is_call_to, receiver, start, string_value};
+use crate::context::{
+    Context, enclosing_function, is_call_to, is_name, is_only_written, receiver, start,
+    string_value,
+};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -19,27 +22,17 @@ pub const RULE: Rule = Rule {
 
 const MINIMUM: usize = 2;
 
-fn is_name(e: Option<Expr>, name: &str) -> bool {
-    matches!(e, Some(Expr::Name(n)) if n.name().is_some_and(|token| token.text() == name))
-}
-
-/// `p["a"] = 1` does not read the key; `p["a"] += 1` does.
-fn is_only_written(n: &SyntaxNode) -> bool {
-    n.parent().and_then(Assignment::cast).is_some_and(|a| {
-        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|target| target.syntax() == n)
-    })
-}
-
 /// The key of `name` that this node reads.
 fn key_read(n: &SyntaxNode, name: &str, is_dictionary: bool) -> Option<String> {
+    let is_ours = |e: Option<Expr>| e.is_some_and(|e| is_name(&e, name));
     match n.kind() {
         SyntaxKind::SUBSCRIPT => {
             let s = SubscriptExpr::cast(n.clone())?;
-            (is_name(s.base(), name) && !is_only_written(n)).then(|| string_value(s.index()?))?
+            (is_ours(s.base()) && !is_only_written(n)).then(|| string_value(s.index()?))?
         }
         SyntaxKind::CALL => {
             let call = CallExpr::cast(n.clone())?;
-            (is_call_to(&call, &["get"]) && is_name(receiver(&call), name))
+            (is_call_to(&call, &["get"]) && is_ours(receiver(&call)))
                 .then(|| string_value(call.arguments().next()?))?
         }
         // `p.x` is a key only on a declared `Dictionary`, and `p.x()` never is.
@@ -51,7 +44,7 @@ fn key_read(n: &SyntaxNode, name: &str, is_dictionary: bool) -> Option<String> {
                 .parent()
                 .and_then(CallExpr::cast)
                 .is_some_and(|call| call.callee().is_some_and(|f| f.syntax() == n));
-            (is_name(a.base(), name) && !is_called && !is_only_written(n))
+            (is_ours(a.base()) && !is_called && !is_only_written(n))
                 .then(|| a.name().map(|token| token.text().to_string()))?
         }
         _ => None,
@@ -117,7 +110,7 @@ fn are_optional(function: &SyntaxNode, name: &str, keys: &[String]) -> bool {
         .filter(|call| {
             let has_default = call.arguments().count() == 2;
             (is_call_to(call, &["has"]) || has_default && is_call_to(call, &["get"]))
-                && is_name(receiver(call), name)
+                && receiver(call).is_some_and(|r| is_name(&r, name))
         })
         .filter_map(|call| string_value(call.arguments().next()?))
         .collect();

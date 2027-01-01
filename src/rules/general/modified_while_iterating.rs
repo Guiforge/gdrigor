@@ -5,6 +5,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
 use crate::context::{Context, code, start};
+use crate::rules::godot::await_in_live_iteration::REMOVALS;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -12,18 +13,6 @@ pub const RULE: Rule = Rule {
     skip_tests: false,
     check,
 };
-
-// `append` and `push_back` stay allowed: growing the list being read is sometimes intended.
-const REMOVALS: &[&str] = &[
-    "erase",
-    "remove_at",
-    "clear",
-    "insert",
-    "push_front",
-    "pop_front",
-    "pop_back",
-    "pop_at",
-];
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for for_loop in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {

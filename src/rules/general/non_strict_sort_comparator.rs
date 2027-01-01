@@ -1,10 +1,12 @@
 //! `sort_custom` asks for "strictly before": `<=`, `>=` or randomness make the sort inconsistent.
 
-use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, ElifClause, Expr, IfStmt, ReturnStmt};
+use gdsyntax::ast::{
+    AstNode, BinaryExpr, BinaryOp, CallExpr, ElifClause, Expr, IfStmt, ReturnStmt,
+};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{draws_random, in_lambda};
-use crate::context::{Context, code, start, strip_parens};
+use super::in_lambda;
+use crate::context::{Context, called_name, code, start, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -42,6 +44,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             });
         }
     }
+}
+
+fn draws_random(node: &SyntaxNode) -> bool {
+    node.descendants()
+        .filter_map(CallExpr::cast)
+        .filter_map(|call| called_name(&call))
+        .any(|name| name.starts_with("rand") || name == "pick_random")
 }
 
 /// Under `if x != y:`, `x <= y` is already strict.

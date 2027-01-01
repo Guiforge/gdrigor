@@ -15,7 +15,8 @@ pub const RULE: Rule = Rule {
     check,
 };
 
-/// Removing an element makes the loop skip the next one. Adding at the end is harmless.
+/// They make a loop over the list skip an element, or read one twice. Adding at the end is
+/// harmless, and sometimes intended.
 pub const REMOVALS: &[&str] = &[
     "clear",
     "erase",

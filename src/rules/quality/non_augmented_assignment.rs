@@ -5,7 +5,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, code, may_change, start};
+use crate::context::{Context, may_change, same_code, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -37,8 +37,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             Some(LiteralValue::Int(_) | LiteralValue::Float(_))
         );
         // A call in the target may pick another element the second time.
-        if is_number && !may_change(target.syntax()) && code(target.syntax()) == code(left.syntax())
-        {
+        if is_number && !may_change(target.syntax()) && same_code(target.syntax(), left.syntax()) {
             findings.push(Finding {
                 offset: start(assignment.syntax()),
                 message: format!("variable repeated on the right: use `{augmented}`"),
