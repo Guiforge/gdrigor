@@ -1276,7 +1276,7 @@ func f():
 
 ### inexact-float-equality
 
-Numbers like `0.1` or `1.1` have no exact binary form, so a computed value is often very slightly different and `==` fails. Use `is_equal_approx`. Exact numbers like `0.0`, `0.5` or `1.75` are fine.
+Numbers like `0.1` or `1.1` have no exact binary form, so a computed value is often very slightly different and `==` fails. Use `is_equal_approx`. Exact numbers like `0.0`, `0.5` or `1.75` are fine, and so are those below `0.00001`, too small for `is_equal_approx`.
 
 ```gdscript
 # Bad

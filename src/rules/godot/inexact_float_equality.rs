@@ -50,6 +50,10 @@ fn inexact(e: Expr) -> Option<String> {
         .trim_start_matches('-')
         .replace('_', "")
         .to_lowercase();
+    // `is_equal_approx` takes any two numbers this small for equal.
+    if digits.parse().is_ok_and(|n: f64| n < 1e-5) {
+        return None;
+    }
     // Only a number starts with a digit or a dot. `0x1e` and `0b1` fail the base 10 parse below.
     if !digits.starts_with(|c: char| c.is_ascii_digit() || c == '.') {
         return None;
@@ -102,6 +106,8 @@ mod tests {
             "x == 1.50",
             "x == 25e-2",
             "x == 1e3",
+            // `is_equal_approx(0.0, 0.000001)` is true.
+            "x == 0.000001",
             "x == 1",
             "x == 0x1e",
             "x == \"1.1\"",
