@@ -303,6 +303,74 @@ pub fn enclosing_function(node: &SyntaxNode) -> Option<SyntaxNode> {
         .find(|a| matches!(a.kind(), SyntaxKind::FUNC | SyntaxKind::LAMBDA))
 }
 
+/// The `VAR`, `CONST`, `PARAM`, `FOR_STMT` or `MATCH_BRANCH` that declares what `name` reads at
+/// `node`. `of_self`: `self.name`. A member of a parent class is not looked up.
+pub fn declaration_of(node: &SyntaxNode, name: &str, of_self: bool) -> Option<SyntaxNode> {
+    let offset = start(node);
+    let is_name = |t: Option<SyntaxToken>| t.is_some_and(|t| t.text() == name);
+    for around in node.ancestors().skip(1) {
+        let kind = around.kind();
+        let is_class = matches!(kind, SyntaxKind::SOURCE_FILE | SyntaxKind::CLASS_BODY);
+        if !is_class && of_self {
+            continue;
+        }
+        match kind {
+            // A local is visible after its declaration, a member everywhere in its class.
+            SyntaxKind::SUITE | SyntaxKind::SOURCE_FILE | SyntaxKind::CLASS_BODY => {
+                for child in around.children() {
+                    if !is_class && start(&child) >= offset {
+                        break;
+                    }
+                    if ast::Var::cast(child.clone()).is_some_and(|v| is_name(v.name()))
+                        || ast::Const::cast(child.clone()).is_some_and(|c| is_name(c.name()))
+                    {
+                        return Some(child);
+                    }
+                }
+                if is_class {
+                    return None;
+                }
+            }
+            SyntaxKind::FOR_STMT => {
+                if ast::ForStmt::cast(around.clone()).is_some_and(|f| is_name(f.variable())) {
+                    return Some(around);
+                }
+            }
+            SyntaxKind::MATCH_BRANCH => {
+                let binds = around
+                    .descendants()
+                    .any(|n| ast::BindPattern::cast(n).is_some_and(|b| is_name(b.name())));
+                if binds {
+                    return Some(around);
+                }
+            }
+            SyntaxKind::FUNC | SyntaxKind::LAMBDA | SyntaxKind::SETTER => {
+                let param = around
+                    .children()
+                    .filter(|c| c.kind() == SyntaxKind::PARAM_LIST)
+                    .flat_map(|list| list.children())
+                    .find(|p| ast::Param::cast(p.clone()).is_some_and(|p| is_name(p.name())));
+                if param.is_some() {
+                    return param;
+                }
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+/// The written type of a `VAR`, a `PARAM` or the variable of a `FOR_STMT`.
+pub fn declared_type(declaration: &SyntaxNode) -> Option<ast::Type> {
+    let node = declaration.clone();
+    match node.kind() {
+        SyntaxKind::VAR => ast::Var::cast(node)?.declared_type(),
+        SyntaxKind::PARAM => ast::Param::cast(node)?.declared_type(),
+        SyntaxKind::FOR_STMT => ast::ForStmt::cast(node)?.declared_type(),
+        _ => None,
+    }
+}
+
 /// The function around the node. Lambdas do not count: they see the locals of that function.
 pub fn enclosing_named_function(node: &SyntaxNode) -> Option<ast::Func> {
     node.ancestors().find_map(ast::Func::cast)

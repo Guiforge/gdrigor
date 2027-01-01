@@ -663,4 +663,18 @@ func f(v, bare: Dictionary) -> void:
         let other = "func f():\n\tvar d := {\"a\": 1, \"b\": \"x\"}\n\tvar w := d.a\n\treturn JSON.stringify(w)\n";
         assert_eq!(findings(&RULE, other), [2]);
     }
+
+    #[test]
+    fn finds_the_callee_from_the_declaration_in_scope() {
+        let walker =
+            "class_name Walker\nfunc take(d: Dictionary):\n\tfor key in d:\n\t\tprint(key)\n";
+        let holder = "class_name Holder\nfunc take(d):\n\tpass\n";
+        let user = "func c(x: Holder):\n\tpass\nfunc a(x: Walker):\n\tx.take({\"a\": 1, \"b\": 2, \"c\": 3})\n";
+        let files = [
+            ("walker.gd", walker),
+            ("holder.gd", holder),
+            ("user.gd", user),
+        ];
+        assert_eq!(project_findings(&RULE, &files), []);
+    }
 }

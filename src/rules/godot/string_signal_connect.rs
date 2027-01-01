@@ -3,7 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Param, Var};
 
-use crate::context::{Context, called_name, code, receiver, string_value};
+use crate::context::{
+    Context, called_name, code, declaration_of, declared_type, receiver, string_value,
+};
 use crate::project::{Declaration, Kind};
 use crate::rules::godot::godot3_connect;
 use crate::rules::{Finding, Rule, engine, report};
@@ -62,35 +64,30 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// On `self`, Godot checks the signal. On another object, only if its type has it.
 fn is_declared(cx: &Context, object: Option<Expr>, signal: &str) -> bool {
-    let name = match object {
+    let (name, at) = match object {
         None | Some(Expr::SelfExpr(_)) => return true,
-        Some(Expr::Name(n)) => n.name(),
+        Some(Expr::Name(n)) => (n.name(), n),
         _ => return false,
     };
     let Some(name) = name else { return false };
-    let typed = cx.tree.root().descendants().find_map(|node| {
-        let (found, written, value) = match node.kind() {
-            SyntaxKind::VAR => {
-                let v = Var::cast(node)?;
-                (v.name(), v.declared_type(), v.initializer())
-            }
-            SyntaxKind::PARAM => {
-                let p = Param::cast(node)?;
-                (p.name(), p.declared_type(), p.default_value())
-            }
-            _ => return None,
-        };
-        if found?.text() != name.text() {
-            return None;
-        }
+    let class = match declaration_of(at.syntax(), name.text(), false) {
         // `var t := Timer.new()`.
-        let made = || {
-            let value = code(value?.syntax());
-            Some(value.strip_suffix(" . new ( )")?.to_string())
-        };
-        written.map(|t| t.text().trim().to_string()).or_else(made)
-    });
-    let class = typed.unwrap_or_else(|| name.text().to_string());
+        Some(found) => {
+            let made = || {
+                let value = match found.kind() {
+                    SyntaxKind::VAR => Var::cast(found.clone())?.initializer()?,
+                    _ => Param::cast(found.clone())?.default_value()?,
+                };
+                Some(code(value.syntax()).strip_suffix(" . new ( )")?.to_string())
+            };
+            let written = declared_type(&found).map(|t| t.text().trim().to_string());
+            let Some(class) = written.or_else(made) else {
+                return false;
+            };
+            class
+        }
+        None => name.text().to_string(),
+    };
     let mut scripts = cx.project.scripts.iter();
     match scripts.find(|s| s.class_name.as_deref() == Some(class.as_str())) {
         Some(script) => {
@@ -193,5 +190,13 @@ mod tests {
         ] {
             assert_eq!(findings(&RULE, source).len(), 1, "{source}");
         }
+    }
+
+    #[test]
+    fn reads_the_declaration_in_scope() {
+        let timer = "func a(t: Timer):\n\tt.connect(\"timeout\", b)\n";
+        let object = "func c(t: Object):\n\tt.connect(\"timeout\", b)\n";
+        assert_eq!(findings(&RULE, &format!("{timer}{object}")), [2]);
+        assert_eq!(findings(&RULE, &format!("{object}{timer}")), [4]);
     }
 }

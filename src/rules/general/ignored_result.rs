@@ -1,9 +1,9 @@
 //! A method that changes nothing, called alone on its line, loses its result.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Expr, ExprStmt, Param, Var};
+use gdsyntax::ast::{AstNode, Expr, ExprStmt};
 
-use crate::context::Context;
+use crate::context::{Context, declaration_of, declared_type};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -76,20 +76,8 @@ fn may_be_javascript(cx: &Context, mut receiver: Option<Expr>) -> bool {
             Expr::Subscript(s) => s.base(),
             Expr::Name(n) => {
                 let Some(name) = n.name() else { return false };
-                let typed = cx.tree.root().descendants().find_map(|node| {
-                    let (found, written) = match node.kind() {
-                        SyntaxKind::VAR => {
-                            Var::cast(node).map(|v| (v.name(), v.declared_type()))?
-                        }
-                        SyntaxKind::PARAM => {
-                            Param::cast(node).map(|p| (p.name(), p.declared_type()))?
-                        }
-                        _ => return None,
-                    };
-                    (found?.text() == name.text()).then_some(written)
-                });
-                return typed
-                    .flatten()
+                return declaration_of(n.syntax(), name.text(), false)
+                    .and_then(|d| declared_type(&d))
                     .is_none_or(|t| t.text().trim() == "JavaScriptObject");
             }
             _ => return false,
@@ -139,5 +127,12 @@ mod tests {
         let source =
             "var j = JavaScriptBridge\nfunc f(name: String):\n\tname.replace(\"a\", \"b\")\n";
         assert_eq!(findings(&RULE, source), [3]);
+    }
+
+    #[test]
+    fn reads_the_declaration_in_scope() {
+        let source = "var j = JavaScriptBridge\nfunc c(s: String):\n\tpass\n\
+                      func a(s: JavaScriptObject):\n\ts.replace(\"a\", \"b\")\n";
+        assert_eq!(findings(&RULE, source), []);
     }
 }

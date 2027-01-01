@@ -10,8 +10,8 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::type_code;
 use crate::context::{
-    Context, call_with_argument, called_name, code, enclosing_function, enclosing_named_function,
-    is_call_to, nodes, receiver,
+    Context, call_with_argument, called_name, code, declaration_of, declared_type,
+    enclosing_function, enclosing_named_function, is_call_to, nodes, receiver,
 };
 use crate::index::Index;
 use crate::project::{Kind, Script};
@@ -147,23 +147,15 @@ fn known_callee<'a>(cx: &Context<'a>, call: &CallExpr) -> Option<&'a Script> {
     let Some(object) = receiver(call) else {
         return cx.project.script(cx.file);
     };
-    let name = match &object {
+    let (name, at) = match &object {
         Expr::SelfExpr(_) => return cx.project.script(cx.file),
-        Expr::Name(n) => n.name()?,
+        Expr::Name(n) => (n.name()?, n),
         _ => return None,
     };
-    let declared = |node: &SyntaxNode| {
-        let (found, t) = match node.kind() {
-            SyntaxKind::VAR => Var::cast(node.clone()).map(|v| (v.name(), v.declared_type()))?,
-            SyntaxKind::PARAM => {
-                Param::cast(node.clone()).map(|p| (p.name(), p.declared_type()))?
-            }
-            _ => return None,
-        };
-        (found?.text() == name.text()).then_some(t?)
+    let class = match declaration_of(at.syntax(), name.text(), false) {
+        Some(found) => type_code(&declared_type(&found)?),
+        None => name.text().to_string(),
     };
-    let typed = cx.tree.root().descendants().find_map(|n| declared(&n));
-    let class = typed.map_or_else(|| name.text().to_string(), |t| type_code(&t));
     let mut scripts = cx.project.scripts.iter();
     scripts.find(|s| s.class_name.as_deref() == Some(class.as_str()))
 }

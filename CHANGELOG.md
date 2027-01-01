@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `string-signal-connect`, `ignored-result` and `dictionary-as-object` read the type of a name from the declaration in scope, not from the first namesake of the file.
+
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.

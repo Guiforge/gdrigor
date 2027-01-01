@@ -1,13 +1,11 @@
 //! A typed value such as a `String` is never null: `path == null` is always false, and the case
 //! it was meant to catch, an empty path, goes through.
 
-use gdsyntax::ast::{
-    AstNode, BinaryExpr, BinaryOp, Const, Expr, ForStmt, Param, Type, UnaryOp, Var,
-};
+use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr, Type, UnaryOp};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, code, literal, start, strip_parens};
+use crate::context::{Context, code, declaration_of, declared_type, literal, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -79,7 +77,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some((name, of_self)) = plain_name(&value) else {
             continue;
         };
-        let Some(written) = declared_type(value.syntax(), &name, of_self) else {
+        let Some(written) = type_read(value.syntax(), &name, of_self) else {
             continue;
         };
         // `Array[int]` is an `Array`.
@@ -134,65 +132,14 @@ fn plain_name(e: &Expr) -> Option<(String, bool)> {
     }
 }
 
-/// The type of the variable, parameter or member that `name` reads at `node`, when the code says
-/// it. A member of a parent class is not looked up.
-fn declared_type(node: &SyntaxNode, name: &str, of_self: bool) -> Option<String> {
-    let offset = start(node);
-    let is_name = |t: Option<gdsyntax::SyntaxToken>| t.is_some_and(|t| t.text() == name);
-    for around in node.ancestors().skip(1) {
-        let kind = around.kind();
-        let is_class = matches!(kind, SyntaxKind::SOURCE_FILE | SyntaxKind::CLASS_BODY);
-        if !is_class && of_self {
-            continue;
-        }
-        match kind {
-            // A local is visible after its declaration, a member everywhere in its class.
-            SyntaxKind::SUITE | SyntaxKind::SOURCE_FILE | SyntaxKind::CLASS_BODY => {
-                for child in around.children() {
-                    if !is_class && start(&child) >= offset {
-                        break;
-                    }
-                    if let Some(v) = Var::cast(child.clone())
-                        && is_name(v.name())
-                    {
-                        return type_of(v.syntax(), v.declared_type());
-                    }
-                    if Const::cast(child).is_some_and(|c| is_name(c.name())) {
-                        return None;
-                    }
-                }
-                if is_class {
-                    return None;
-                }
-            }
-            SyntaxKind::FOR_STMT => {
-                let for_stmt = ForStmt::cast(around)?;
-                if is_name(for_stmt.variable()) {
-                    return for_stmt.declared_type().map(|t| written(&t));
-                }
-            }
-            SyntaxKind::MATCH_BRANCH => {
-                let binds = around.descendants().any(|n| {
-                    gdsyntax::ast::BindPattern::cast(n).is_some_and(|b| is_name(b.name()))
-                });
-                if binds {
-                    return None;
-                }
-            }
-            SyntaxKind::FUNC | SyntaxKind::LAMBDA | SyntaxKind::SETTER => {
-                let param = around
-                    .children()
-                    .filter(|c| c.kind() == SyntaxKind::PARAM_LIST)
-                    .flat_map(|list| list.children().filter_map(Param::cast))
-                    .find(|p| is_name(p.name()));
-                if let Some(param) = param {
-                    return type_of(param.syntax(), param.declared_type());
-                }
-            }
-            _ => {}
-        }
+/// The type of what `name` reads at `node`, when the code says it.
+fn type_read(node: &SyntaxNode, name: &str, of_self: bool) -> Option<String> {
+    let found = declaration_of(node, name, of_self)?;
+    match found.kind() {
+        SyntaxKind::VAR | SyntaxKind::PARAM => type_of(&found, declared_type(&found)),
+        SyntaxKind::FOR_STMT => declared_type(&found).map(|t| written(&t)),
+        _ => None,
     }
-    None
 }
 
 fn written(t: &Type) -> String {
