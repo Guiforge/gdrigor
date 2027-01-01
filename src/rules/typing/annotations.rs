@@ -10,7 +10,7 @@ use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::dictionary_as_object::is_exported;
-use super::expected_type::name_and_type;
+use super::expected_type::{is_typed_source, name_and_type};
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
 use super::{
@@ -297,7 +297,13 @@ fn is_fair_variant(cx: &Context, holder: &SyntaxNode) -> bool {
                     is_null(v.clone()) || is_variant(cx, v.clone()) || gives_variant(cx, v)
                 })
         }
-        SyntaxKind::FOR_STMT => is_narrowed(cx, holder),
+        // `for x: Variant in list` is honest when nothing says what an untyped `list` holds.
+        SyntaxKind::FOR_STMT => {
+            is_narrowed(cx, holder)
+                || !value_of(holder).is_some_and(|list| {
+                    inferred_type(cx, Some(list.clone())).is_some() || is_typed_source(cx, &list)
+                })
+        }
         _ => false,
     }
 }
@@ -305,8 +311,11 @@ fn is_fair_variant(cx: &Context, holder: &SyntaxNode) -> bool {
 /// A call that returns a `Variant`, or an engine method: most return a precise type, but nobody
 /// writes `Variant` for these.
 fn gives_variant(cx: &Context, value: Expr) -> bool {
-    let value = strip_parens(value);
-    let Expr::Call(call) = &value else {
+    let value = match strip_parens(value) {
+        Expr::Await(a) => a.operand(),
+        value => Some(value),
+    };
+    let Some(value @ Expr::Call(call)) = &value else {
         return false;
     };
     called_name(call).is_some_and(|n| match n.as_str() {

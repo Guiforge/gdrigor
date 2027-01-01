@@ -6,7 +6,7 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::{is_closed, is_precise, type_code};
-use crate::context::{Context, called_name, receiver};
+use crate::context::{Context, called_name, is_call_to, receiver};
 use crate::project::{Declaration, Kind};
 
 /// One entry per possible declaration, `None` when it writes no type. Empty: nothing is known.
@@ -29,6 +29,18 @@ pub fn is_typed_table(cx: &Context, node: &SyntaxNode) -> bool {
 /// A possible declaration gives the type of the elements.
 pub fn is_typed_list(cx: &Context, node: &SyntaxNode) -> bool {
     let types = expected_types(cx, node);
+    types.iter().flatten().any(|t| is_precise(t))
+}
+
+/// A possible declaration of this variable gives the type of its elements. In
+/// `for k in table.keys()`, the type of `table` does.
+pub fn is_typed_source(cx: &Context, source: &Expr) -> bool {
+    if let Expr::Call(call) = source
+        && is_call_to(call, &["keys", "values"])
+    {
+        return receiver(call).is_some_and(|table| is_typed_source(cx, &table));
+    }
+    let types = target_types(cx, source);
     types.iter().flatten().any(|t| is_precise(t))
 }
 
