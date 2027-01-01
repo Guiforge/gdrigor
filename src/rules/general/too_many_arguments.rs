@@ -17,16 +17,16 @@ const MAXIMUM: usize = 6;
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
-        // Filling the fields of a class is the whole job of a constructor.
-        let constructor = function.name().is_some_and(|n| n.text() == "_init");
-        if constructor || has_imposed_signature(&function) || follows_another(cx, &function) {
-            continue;
-        }
         // A call may leave out those with a default value.
         let count = function.params().map_or(0, |p| {
             p.params().filter(|p| p.default_value().is_none()).count()
         });
-        if count > MAXIMUM {
+        if count <= MAXIMUM {
+            continue;
+        }
+        // Filling the fields of a class is the whole job of a constructor.
+        let constructor = function.name().is_some_and(|n| n.text() == "_init");
+        if !constructor && !has_imposed_signature(&function) && !follows_another(cx, &function) {
             findings.push(Finding {
                 offset: func_offset(function.syntax()),
                 message: format!(
