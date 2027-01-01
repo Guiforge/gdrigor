@@ -32,29 +32,19 @@ enum Fault {
     Variant,
 }
 
-/// Engine methods that return dictionaries, parsed JSON or the arrays of a mesh: no other type can
-/// be written.
+/// Methods of the classes of Godot 4.8 that return a `Dictionary` or a bare `Array`, one per line.
+const ENGINE_RETURNS: &str = include_str!("engine_returns.txt");
+
+/// The others: typed arrays of dictionaries, and parsed JSON.
 const ENGINE_METHODS: &[&str] = &[
-    "commit_to_arrays",
-    "get_data",
-    "get_date_dict_from_system",
-    "get_datetime_dict_from_system",
-    "get_datetime_dict_from_unix_time",
     "get_global_class_list",
     "get_incoming_connections",
-    "get_memory_info",
-    "get_mesh_arrays",
     "get_method_list",
     "get_property_list",
-    "get_rest_info",
     "get_signal_connection_list",
     "get_signal_list",
-    "get_time_dict_from_system",
-    "get_version_info",
-    "intersect_ray",
     "intersect_shape",
     "parse_string",
-    "surface_get_arrays",
 ];
 
 /// Engine methods whose result is a bare `Array`.
@@ -198,7 +188,8 @@ fn is_from_engine(cx: &Context, value: Expr) -> bool {
             matches!(s.base(), Some(Expr::Call(c)) if is_call_to(&c, &["get_stack"]))
         }
         Expr::Call(call) => called_name(&call).is_some_and(|n| {
-            ENGINE_METHODS.contains(&n.as_str()) && cx.project.return_type(&n).is_none()
+            (ENGINE_METHODS.contains(&n.as_str()) || ENGINE_RETURNS.lines().any(|m| m == n))
+                && cx.project.return_type(&n).is_none()
         }),
         // `json.data`, unless it is the `data` of a project class.
         Expr::Attribute(a) => {
@@ -742,6 +733,21 @@ mod tests {
             for rule in [&UNTYPED_ARRAY, &UNTYPED_DICTIONARY] {
                 assert_eq!(findings(rule, source), [], "{source}");
             }
+        }
+    }
+
+    #[test]
+    fn stays_quiet_on_the_signatures_of_the_engine() {
+        for source in [
+            "func _surface_get_arrays(i) -> Array:\n\treturn []\n",
+            "func _surface_get_lods(i) -> Dictionary:\n\treturn {}\n",
+            "func _set_format(i: int, options: Dictionary) -> bool:\n\treturn true\n",
+            "func f():\n\tvar d: Dictionary = Time.get_date_dict_from_unix_time(0)\n",
+            "func f():\n\tvar d: Dictionary = OS.execute_with_pipe(\"ls\", [])\n",
+            "func f(c: ShapeCast2D):\n\tvar a: Array = c.get_collision_result()\n",
+        ] {
+            assert_eq!(findings(&UNTYPED_ARRAY, source), [], "{source}");
+            assert_eq!(findings(&UNTYPED_DICTIONARY, source), [], "{source}");
         }
     }
 
