@@ -202,5 +202,6 @@ It reads all the scripts first, then runs the rules knowing the whole project. T
 **It learned from**
 - [Ruff](https://github.com/astral-sh/ruff), the model: one fast program, a way to adopt it on old code, and alerts for useless ignores.
 - [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter) by GDQuest, whose linter inspired the first sixteen rules.
+- [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit) by Scony, older and used by many more people, whose rules and issues show what people need.
 - [gdstrict](https://github.com/mrf/gdstrict) and [godot-gdscript-linter](https://github.com/graydwarf/godot-gdscript-linter), two other linters for GDScript, worth a look too.
 - [Biome](https://github.com/biomejs/biome) and [Oxc](https://github.com/oxc-project/oxc), references for fast linters in Rust.
