@@ -94,7 +94,17 @@ impl Settings {
                     }
                     settings.exclude = l;
                 }
-                ("tests", Value::List(l)) => settings.tests = l,
+                ("tests", Value::List(l)) => {
+                    let is_pattern = |p: &str| {
+                        !p.contains(':') && !p.starts_with(['.', '/']) && !p.ends_with('/')
+                    };
+                    if let Some(p) = l.iter().find(|p| !is_pattern(p)) {
+                        return fail(&format!(
+                            "`{p}`: expected a pattern, like `test_*` or `tests/*`"
+                        ));
+                    }
+                    settings.tests = l;
+                }
                 ("names", Value::List(l)) => settings.names = l,
                 ("check-function", Value::Text(t)) => settings.check_function = Some(t),
                 ("palette", Value::Text(t)) => settings.palette = Some(t),
@@ -171,7 +181,12 @@ fn entries(text: &str) -> Result<Vec<(usize, Entry)>, String> {
     let mut tokens = tokens(text)?.into_iter();
     let mut entries = Vec::new();
     while let Some((line, token)) = tokens.next() {
-        let error = || format!("{FILE_NAME}, line {line}: expected `key = value` or `[section]`");
+        let error = || {
+            format!(
+                "{FILE_NAME}, line {line}: expected `key = \"text\"`, `key = 14`, \
+                 `key = [\"a\", \"b\"]` or `[section]`"
+            )
+        };
         let entry = match token {
             Token::Symbol('\n') => continue,
             Token::Symbol('[') => match (tokens.next(), tokens.next()) {
@@ -305,6 +320,8 @@ mod tests {
             ("enable = [\"size-zero\"]", 1),
             ("disable = \"size-zero\"", 1),
             ("exclude = [\"ven*\"]", 1),
+            ("tests = [\"tests/\"]", 1),
+            ("disable = ['size-zero']", 1),
             ("exclude = [\"res://vendor\"]", 1),
             ("min-font-size = 14px", 1),
             ("disable = [\"in-keys\" \"size-zero\"]", 1),

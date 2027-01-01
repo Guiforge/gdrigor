@@ -33,7 +33,8 @@ One rule, one file, named after the rule: `size-zero` lives in `rules/general/si
 - **The message says what is wrong, then what to do**, in one line: `` nested `if`: join the conditions with `and` ``. Backticks around code. No capital, no final dot.
 - **The file starts with a `//!` line** that says why the pattern hurts.
 - **Test both sides**: one test named `reports`, one named `stays_quiet`. Every false alarm you fix becomes a line in `stays_quiet`.
-- **Document it in `RULES.md`** with a `# Bad` and a `# Good` example. A test plays these examples, so they cannot lie.
+- **Register it** in the `mod.rs` of its family: a `mod` line, and a line in `RULES`. Without them, the file is not even compiled.
+- **Document it in `RULES.md`**: a line in the summary, and a section with a `# Bad` and a `# Good` example. A test plays these examples, so they cannot lie. Update the number of rules in `README.md`.
 - **Run it on a real project and read every result.** If fewer than half are useful, tighten the rule or drop it.
 - A matter of taste goes in `OPT_IN`. A rule that needs to know the project reads `Settings`, and stays quiet without it.
 
@@ -44,7 +45,7 @@ One rule, one file, named after the rule: `size-zero` lives in `rules/general/si
 - Private first, then `pub(super)`, then `pub`.
 - Borrow rather than clone. Allocate only when something must outlive the tree.
 - Short functions, plain names, no abbreviation except `cx` for the `Context`.
-- Imports at the top of the file, never inside a function.
+- Imports at the top of the file. Inside a function, only the variants of one enum, for a `match`.
 
 ## Comments
 

@@ -38,15 +38,18 @@ player.gd:25:6: unused-function: function never called: remove `heal`
 
 ## Install
 
-**As a commit hook**, with [prek](https://github.com/j178/prek) or [pre-commit](https://pre-commit.com):
+**As a commit hook**, with [prek](https://github.com/j178/prek) or [pre-commit](https://pre-commit.com). Put this in `.pre-commit-config.yaml`, at the root of your repository:
 
 ```yaml
-- repo: https://github.com/Guiforge/gdrigor
-  rev: v0.1.0
-  hooks:
-    - id: gdrigor
-      args: [game]  # the folder of project.godot, if it is not the root
+repos:
+  - repo: https://github.com/Guiforge/gdrigor
+    rev: v0.1.0
+    hooks:
+      - id: gdrigor
+        args: [game]  # the folder of project.godot, if it is not the root
 ```
+
+Then run `prek install` or `pre-commit install`. The first run compiles gdrigor, which takes a minute or so.
 
 **As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Linux, Windows, macOS), or with [Rust](https://rustup.rs) 1.96 or later:
 
@@ -57,7 +60,7 @@ gdrigor path/to/project
 
 ## Adopt it on an old project
 
-Expect hundreds of alerts. Silence today's, commit, and only new mistakes show up:
+Expect a long list of alerts. Silence today's, commit, and only new mistakes show up:
 
 ```sh
 gdrigor --add-ignores

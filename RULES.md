@@ -684,7 +684,8 @@ bug = "problem"
 
 | Key | Meaning | Rule |
 | --- | --- | --- |
-| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script) |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script), [find-child-unowned](#find-child-unowned) |
+| `check-function` | the function your tests call to check a result | [the rules about tests](#tests) |
 | `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
 | `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
 | `spacings` | the constant of `palette` that lists the allowed spacings | [off-scale-spacing](#off-scale-spacing) |
@@ -1651,7 +1652,7 @@ The rules about unused declarations count how often each name is written in the 
 
 They compare names, not types, and stay silent when in doubt. If two functions share a name and only one is used, nothing is reported. The same goes for a name that appears in a string, since `call("name")` could use it, for functions that Godot calls itself, like `_ready`, for `test_...` functions in test files, and for `@export` variables.
 
-Before you delete something, search for it in files that gdrigor does not read, such as build scripts. Then run gdrigor again: what only served the deleted code now shows up.
+Before you delete something, search for it in what gdrigor does not read, such as build scripts and folders that are symbolic links. Then run gdrigor again: what only served the deleted code now shows up.
 
 ### unused-function
 

@@ -183,6 +183,14 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
+    // A typo would silently turn a rule off.
+    let mut scripts = settings.names.iter().chain(&settings.palette);
+    if let Some(script) = scripts.find(|s| s.starts_with('.') || !folder.join(s).is_file()) {
+        return Err(format!(
+            "{}: no script `{script}`: write its path from project.godot, without `res://`",
+            settings::FILE_NAME
+        ));
+    }
     let wanted = add_ignores.as_ref().and_then(Option::as_ref);
     let is_on = |rule: &str| settings.is_enabled(rule) && !disabled.iter().any(|n| n == rule);
     if let Some(rule) = wanted.into_iter().flatten().find(|r| !is_on(r)) {
@@ -239,7 +247,7 @@ impl Sources {
         sources
     }
 
-    /// Skips what Godot skips: hidden folders, `.gdignore`, other projects. Does not follow links to
+    /// Skips what Godot skips: hidden files and folders, `.gdignore`, other projects. Does not follow links to
     /// folders.
     fn walk(&mut self, root: &Path, folder: &Path) {
         let entries = fs::read_dir(folder).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
@@ -249,9 +257,11 @@ impl Sources {
         };
         for entry in entries {
             let path = entry.path();
+            if entry.file_name().as_encoded_bytes().starts_with(b".") {
+                continue;
+            }
             if entry.file_type().is_ok_and(|t| t.is_dir()) {
-                let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
-                if !hidden && !path.join(".gdignore").exists() && !is_project(&path) {
+                if !path.join(".gdignore").exists() && !is_project(&path) {
                     self.walk(root, &path);
                 }
             } else if path.extension().is_some_and(|e| e == "gd") {
@@ -562,6 +572,7 @@ mod tests {
                 ("cache/.gdignore", b""),
                 ("cache/c.gd", TWO_FINDINGS),
                 (".trash/d.gd", TWO_FINDINGS),
+                ("._a.gd", b"\xff"),
                 ("nested/project.godot", b""),
                 ("nested/e.gd", TWO_FINDINGS),
             ],
@@ -580,6 +591,10 @@ mod tests {
         fs::write(folder.0.join("gdrigor.toml"), "disabel = []").unwrap();
         let message = parse_arguments(&[root]).err().unwrap();
         assert!(message.contains("disabel"), "{message}");
+        fs::write(folder.0.join("gdrigor.toml"), "names = [\"res://a.gd\"]").unwrap();
+        assert!(parse_arguments(&[root]).is_err());
+        fs::write(folder.0.join("gdrigor.toml"), "names = [\"a.gd\"]").unwrap();
+        assert!(parse_arguments(&[root]).is_ok());
     }
 
     #[test]
