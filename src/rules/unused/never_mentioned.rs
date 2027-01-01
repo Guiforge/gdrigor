@@ -256,6 +256,23 @@ mod tests {
             ("view/title.gd", "class_name Title\n"),
             ("a.gd", "const T := preload(\"res://view/title.gd\")\n"),
         ];
+        // A runner lists the methods and keeps those that start with a prefix.
+        let runner = "func _ready():\n\tfor m in o.get_method_list():\n\t\tcheck(m.name, p)\n";
+        for (prefix, lines) in [
+            ("bench_", vec![]),
+            ("benchmark_", vec![1]),
+            ("be_", vec![1]),
+        ] {
+            let prefix = format!("const P = {{\"prefix\": \"{prefix}\"}}\n");
+            let source =
+                "func bench_sort():\n\tpass\nconst USED = 1\nfunc _init():\n\tprint(USED)\n";
+            let files = [("a.gd", source), ("b.gd", runner), ("c.gd", &prefix)];
+            let found = project_findings(&FUNCTION, &files);
+            let found: Vec<_> = found.into_iter().filter(|(f, _)| f == "a.gd").collect();
+            let found: Vec<_> = found.into_iter().map(|(_, line)| line).collect();
+            assert_eq!(found, lines, "{prefix}");
+        }
+
         assert_eq!(project_findings(&CLASS, &loaded_by_path), []);
 
         // The word `camera` is written nowhere else in the code.

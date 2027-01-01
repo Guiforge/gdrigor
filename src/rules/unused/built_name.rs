@@ -59,6 +59,20 @@ pub fn parts(index: &Index) -> Vec<String> {
 }
 
 pub fn may_call(project: &Project, function: &str) -> bool {
+    has_listed_prefix(project, function) || has_joined_part(project, function)
+}
+
+/// A runner lists the methods, and a string such as `"benchmark_"` says which ones it calls.
+fn has_listed_prefix(project: &Project, function: &str) -> bool {
+    let lists = ["get_method_list", "get_script_method_list"].map(|name| project.mentions(name));
+    lists.iter().any(|m| m.code + m.test_code > 0)
+        && function.match_indices('_').any(|(end, _)| {
+            let prefix = function.get(..=end).unwrap_or_default();
+            prefix.trim_matches('_').len() > 3 && project.is_in_data(prefix)
+        })
+}
+
+fn has_joined_part(project: &Project, function: &str) -> bool {
     let mut parts = project.scripts.iter().flat_map(|s| &s.name_parts);
     parts.any(|part| {
         part.ends_with('_') && function.starts_with(part.as_str())

@@ -1679,7 +1679,7 @@ Nothing calls this function, in the game or in its tests. A function that only c
 
 In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
 
-A script may call a name that it builds: `menu.call("create_menu_" + name)` uses every function that starts with `create_menu_`. Short parts like `get_` are not trusted.
+A script may call a name that it builds: `menu.call("create_menu_" + name)` uses every function that starts with `create_menu_`. Short parts like `get_` are not trusted. In a project that calls `get_method_list()` or `get_script_method_list()`, a string such as `"benchmark_"` uses every function that starts with it.
 
 ```gdscript
 # Bad
