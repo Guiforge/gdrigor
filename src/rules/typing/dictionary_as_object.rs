@@ -157,15 +157,15 @@ fn is_key_write(a: &Assignment, name: &str, test: impl Fn(Option<String>) -> boo
 }
 
 /// Every later `d.key = ...` shows this type too. With `var x: int`, `d.x = 0.5` stores 0.
-fn is_type_kept(d: &DictExpr, key: &str, key_type: &str) -> bool {
+fn is_type_kept(cx: &Context, d: &DictExpr, key: &str, key_type: &str) -> bool {
     let variable = d.syntax().parent().and_then(Var::cast);
-    let scope = enclosing_function(d.syntax()).or_else(|| d.syntax().ancestors().last());
-    let (Some(name), Some(scope)) = (variable.and_then(|v| v.name()), scope) else {
+    let Some(name) = variable.and_then(|v| v.name()) else {
         return true;
     };
-    let mut writes = scope
-        .descendants()
-        .filter_map(Assignment::cast)
+    let function = enclosing_function(d.syntax()).map(|f| f.text_range());
+    let mut writes = cx
+        .nodes::<Assignment>(SyntaxKind::ASSIGNMENT)
+        .filter(|a| function.is_none_or(|f| f.contains_range(a.syntax().text_range())))
         .filter(|a| is_key_write(a, name.text(), |k| k.as_deref() == Some(key)));
     writes.all(|a| a.value().and_then(infer).as_deref() == Some(key_type))
 }
@@ -237,7 +237,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let fields: Vec<String> = keys
             .iter()
             .map(|(key, t)| match t {
-                Some(t) if is_type_kept(&d, key, t) => format!("`var {key}: {t}`"),
+                Some(t) if is_type_kept(cx, &d, key, t) => format!("`var {key}: {t}`"),
                 _ => format!("`var {key}`"),
             })
             .collect();
