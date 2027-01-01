@@ -65,6 +65,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [loop-variable-overwrite](#loop-variable-overwrite) | a value written to the `for` variable, then lost |
 | [non-strict-sort-comparator](#non-strict-sort-comparator) | a sort that uses `<=`, `>=` or random numbers |
 | [nan-comparison](#nan-comparison) | `x == NAN` |
+| [null-check-on-value](#null-check-on-value) | `x == null` on a value that is never null |
 | [collapsible-else-if](#collapsible-else-if) | an `else` that only holds an `if` |
 | [needless-bool](#needless-bool) | `true if c else false` |
 | [identical-branches](#identical-branches) | an `if` and an `else` that do the same thing |
@@ -628,6 +629,21 @@ func f(x):
 # Good
 func f(x):
 	var bad = is_nan(x)
+```
+
+### null-check-on-value
+
+A `String`, a number, a vector, an `Array`, a `Dictionary` or any other built-in type is never null: only objects and untyped values can be. `path == null` on a `String` is always false, so the empty path it was meant to catch goes through. Test what "missing" means instead: `is_empty()`, `== Vector2.ZERO`, `is_valid()` for a `Callable`. The rule only knows a type that the code says: written, or taken by `:=` from a literal or a constructor. Enums, classes and members of a parent class are left alone.
+
+```gdscript
+# Bad
+func f(path: String):
+	if path == null:
+		return
+# Good
+func f(path: String):
+	if path.is_empty():
+		return
 ```
 
 ### collapsible-else-if
