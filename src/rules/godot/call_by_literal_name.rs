@@ -1,0 +1,177 @@
+//! Nothing checks a method name written as text: a typo only shows while playing.
+
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
+
+use super::{report, text};
+use crate::context::{Context, called_name, code, receiver, strip_parens};
+use crate::rules::{Finding, Rule};
+
+pub const RULE: Rule = Rule {
+    name: "call-by-literal-name",
+    skip_tests: false,
+    check,
+};
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
+        let Some(method) = called_name(&call) else {
+            continue;
+        };
+        if !matches!(
+            method.as_str(),
+            "call" | "call_deferred" | "callv" | "has_method"
+        ) {
+            continue;
+        }
+        let Some(name) = call.arguments().next().and_then(|a| text(&a)) else {
+            continue;
+        };
+        // Not an identifier: it is an argument of a `Callable`, not a name.
+        if name.is_empty()
+            || !name.chars().all(|c| c.is_alphanumeric() || c == '_')
+            || receiver(&call).is_some_and(|r| may_be_callable(cx, &r))
+            || method == "has_method" && receiver(&call).is_some_and(|r| is_singleton(&r))
+        {
+            continue;
+        }
+        report(findings, call.syntax(), message(&call, &method, &name));
+    }
+}
+
+/// `DisplayServer.has_method(...)` asks what this version of Godot can do: there is no other way.
+fn is_singleton(r: &Expr) -> bool {
+    matches!(r, Expr::Name(_)) && code(r.syntax()).starts_with(|c: char| c.is_ascii_uppercase())
+}
+
+fn message(call: &CallExpr, method: &str, name: &str) -> String {
+    let problem = format!("nothing checks `\"{name}\"`");
+    if method == "has_method" {
+        return format!("{problem}: type the object and test it with `is`");
+    }
+    let object = receiver(call).map(|r| r.syntax().text().to_string().trim().to_string());
+    let other = object
+        .as_deref()
+        .filter(|o| !matches!(*o, "self" | "super"));
+    // Advising `other._name` would set off `private-access`.
+    if name.starts_with('_') && other.is_some() {
+        return format!("{problem}: go through a public method, without `_`");
+    }
+    let prefix = object.as_ref().map(|o| format!("{o}.")).unwrap_or_default();
+    let suffix = if method == "call" {
+        String::new()
+    } else {
+        format!(".{method}")
+    };
+    // The receiver has an unknown type: it may be a `Callable`, whose `call` takes values.
+    let unless = other
+        .filter(|_| matches!(receiver(call), Some(Expr::Name(_) | Expr::Attribute(_))))
+        .map(|o| format!(", unless `{o}` is a `Callable`"))
+        .unwrap_or_default();
+    format!("{problem}: write `{prefix}{name}{suffix}(...)`{unless}")
+}
+
+/// Is the receiver possibly a `Callable`, whose `call` takes values?
+fn may_be_callable(cx: &Context, r: &Expr) -> bool {
+    let r = &strip_parens(r.clone());
+    let name = match r {
+        Expr::Name(_) => code(r.syntax()),
+        Expr::Attribute(a) => a.name().map(|n| n.text().to_string()).unwrap_or_default(),
+        // `actions[i]` or a lambda: often a `Callable`.
+        Expr::Subscript(_) | Expr::Lambda(_) => return true,
+        Expr::Call(c) => return matches!(called_name(c).as_deref(), Some("Callable" | "bind")),
+        _ => return false,
+    };
+    let holds_callable = |declared: Option<Type>, value: Option<Expr>| {
+        declared.is_some_and(|t| t.text().trim() == "Callable")
+            || value.is_some_and(|v| {
+                matches!(v, Expr::Lambda(_)) || code(v.syntax()).starts_with("Callable (")
+            })
+    };
+    // Another class may declare the member.
+    let elsewhere = matches!(r, Expr::Attribute(_))
+        && cx
+            .project
+            .declarations_of(&name)
+            .any(|(_, d)| d.declared_type.as_deref() == Some("Callable"));
+    elsewhere
+        || cx.nodes::<Var>(SyntaxKind::VAR).any(|v| {
+            v.name().is_some_and(|n| n.text() == name)
+                && holds_callable(v.declared_type(), v.initializer())
+        })
+        || cx.nodes::<Param>(SyntaxKind::PARAM).any(|p| {
+            p.name().is_some_and(|n| n.text() == name) && holds_callable(p.declared_type(), None)
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::{findings, project_findings, run};
+
+    #[test]
+    fn reports() {
+        for call in [
+            "call(\"update\")",
+            "call_deferred(&\"update\", 1)",
+            "x.has_method(\"update\")",
+            "x.callv(\"update\", [])",
+            "(x as Object).has_method(\"update\")",
+        ] {
+            let source = format!("func f(x):\n\t{call}\n");
+            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+        }
+    }
+
+    #[test]
+    fn advises() {
+        let message = |call: &str| {
+            let source = format!("func f(x, k):\n\t{call}\n");
+            let (found, _) = run(&[&RULE], &[("a.gd", &source)], std::path::Path::new(""));
+            found[0].message.clone()
+        };
+        let m = message("k.callback.call(\"peace\")");
+        assert!(m.contains("unless `k.callback` is a `Callable`"), "{m}");
+        let m = message("(x as Object).call(\"peace\")");
+        assert!(!m.contains("unless"), "{m}");
+        let m = message("x.call(\"_update\")");
+        assert!(
+            m.contains("public method") && !m.contains("x._update"),
+            "{m}"
+        );
+        for call in ["call(\"_update\")", "self.call_deferred(\"_update\")"] {
+            let m = message(call);
+            assert!(m.contains("_update") && !m.contains("public"), "{m}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet() {
+        for call in [
+            "update.call_deferred()",
+            "set_deferred(\"size\", v)",
+            "callback.call(\"peace\")",
+            "_r.call(\"peace\")",
+            "actions[0].call(\"peace\")",
+            "g.call(\"two words\")",
+            "Callable(x, \"m\").call(\"peace\")",
+            "x.m.bind(1).call(\"peace\")",
+            "r.call(\"peace\")",
+            "x.callback.call(\"peace\")",
+            "x.call(method)",
+            "DisplayServer.has_method(\"window_get_size\")",
+        ] {
+            let source = format!(
+                "var _r: Callable\nvar callback: Callable\nvar r := func(): pass\n\
+                 func f(callback: Callable, x, g):\n\t{call}\n"
+            );
+            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+        }
+        // The member is declared as a `Callable` by another script.
+        let files = [
+            ("a.gd", "func f(k):\n\tk.callback.call(\"peace\")\n"),
+            ("b.gd", "var callback: Callable\n"),
+        ];
+        assert!(project_findings(&RULE, &files).is_empty());
+    }
+}

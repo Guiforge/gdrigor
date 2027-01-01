@@ -1,0 +1,71 @@
+# How we write gdrigor
+
+For humans and AI agents alike. Short on purpose: read all of it once.
+
+## Principles
+
+1. **Right, then simple, then fast.** A false alarm costs more trust than a missed bug. When a rule is in doubt, it stays quiet.
+2. **The least code that works.** No trait with one implementation, no option nobody asked for, no "for later". Two short copies beat a clever generic.
+3. **One dependency.** [`gdsyntax`](https://crates.io/crates/gdsyntax) parses GDScript. Anything else needs a very good reason.
+4. **Everything in English**: names, comments, messages, docs.
+
+## The shape of the program
+
+| File | Job |
+| --- | --- |
+| `main.rs` | command line, reading files, threads, output |
+| `settings.rs` | `gdrigor.toml` |
+| `index.rs` | one walk over a syntax tree, so that no rule has to walk it again |
+| `project.rs` | what every script declares and mentions |
+| `context.rs` | what a rule receives, and helpers shared by rules |
+| `suppression.rs` | `# gdrigor: ignore=` comments |
+| `add_ignores.rs` | `--add-ignores` |
+| `testing.rs` | helpers for the tests of rules |
+| `rules/<family>/` | the rules |
+
+Each thread parses its files and keeps the trees, because a tree cannot change thread. The plain data about each script goes to the main thread and comes back as one shared `Project`. Then each thread runs the rules on its own trees.
+
+## Writing a rule
+
+One rule, one file, named after the rule: `size-zero` lives in `rules/general/size_zero.rs`. Rules that share the same walk share a file, like `quality/functions.rs`.
+
+- **Name it after the problem**, in kebab-case: `unused-signal`, not `check-signals`.
+- **The message says what is wrong, then what to do**, in one line: `` nested `if`: join the conditions with `and` ``. Backticks around code. No capital, no final dot.
+- **The file starts with a `//!` line** that says why the pattern hurts.
+- **Test both sides**: one test named `reports`, one named `stays_quiet`. Every false alarm you fix becomes a line in `stays_quiet`.
+- **Document it in `RULES.md`** with a `# Bad` and a `# Good` example. A test plays these examples, so they cannot lie.
+- **Run it on a real project and read every result.** If fewer than half are useful, tighten the rule or drop it.
+- A matter of taste goes in `OPT_IN`. A rule that needs to know the project reads `Settings`, and stays quiet without it.
+
+## Rust
+
+- No `unwrap`, `expect`, `panic!`, or indexing outside tests. Clippy refuses them. Return early with `let ... else` or `?`.
+- `#[expect(lint, reason = "...")]`, never `#[allow]`. Delete dead code, do not silence it.
+- Private first, then `pub(super)`, then `pub`.
+- Borrow rather than clone. Allocate only when something must outlive the tree.
+- Short functions, plain names, no abbreviation except `cx` for the `Context`.
+- Imports at the top of the file, never inside a function.
+
+## Comments
+
+Say **why**, never what. An invariant, a Godot quirk, a surprising choice: yes. A paraphrase of the next line: no. When a rule skips a case, show the GDScript that explains it: `` // `c.name` does not keep the node alive. ``
+
+A known limit is written `// shortcut: <the limit>, <when to do better>`.
+
+## Speed
+
+- Ask the index first. `cx.calls(&["connect"])` and `cx.writes("RegEx")` cost nothing when the file never uses the word; `cx.nodes::<T>(kind)` visits every node of a kind.
+- Measure before and after, with `--release`, on a big project, several runs. Keep the change only if the numbers say so.
+- Do not trade clear code for a gain nobody can feel.
+
+## Before you push
+
+```sh
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+```
+
+CI runs the same on Linux, Windows and macOS.
+
+Commit titles are short and imperative: `Fix false alarm of size-zero on custom classes`. A change users can see gets a line in `CHANGELOG.md`, written for them.

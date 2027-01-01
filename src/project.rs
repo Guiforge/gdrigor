@@ -1,0 +1,459 @@
+//! What every script declares and mentions: names, not types. A rowan tree cannot change thread,
+//! so only this plain data travels.
+
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
+use std::sync::OnceLock;
+
+use gdsyntax::ast::{AstNode, Literal, Member, ParamList, Type};
+use gdsyntax::rowan::TextRange;
+use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
+
+use crate::context::{code, nodes};
+use crate::index::{Index, words};
+use crate::rules::general::repeated_string;
+use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
+use crate::rules::unused::{unknown_input_action, unused_script};
+use crate::settings::Settings;
+
+/// What a class member declares. Local variables are not listed.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Kind {
+    Function,
+    Constant,
+    Signal,
+    Variable,
+    /// A `class_name` or an inner class.
+    Class,
+    Enum,
+    EnumMember,
+}
+
+#[derive(Debug)]
+pub struct Declaration {
+    pub name: String,
+    pub kind: Kind,
+    /// Where the name is written.
+    pub offset: usize,
+    /// The inner class or named enum around it, `None` at the top level.
+    pub parent: Option<String>,
+    /// The written type: what a function returns, or the type of a variable or constant.
+    pub declared_type: Option<String>,
+    /// The written type of each parameter of a function, empty for anything else.
+    pub parameters: Vec<Option<String>>,
+    /// Has an `@export...` annotation: the editor and the scenes use it.
+    pub exported: bool,
+}
+
+/// How many times a name is mentioned. Its declarations do not count, nor does the inside of the
+/// function or class that bears it: a function only called by itself has zero everywhere.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct Mentions {
+    /// In code the player runs.
+    pub game: usize,
+    /// In the code of tests and tools, see `Settings::is_test`.
+    pub tests: usize,
+    /// As a word of a string in code the player runs.
+    pub game_strings: usize,
+    /// As a word of a string in tests and tools.
+    pub test_strings: usize,
+    /// As a word of a `.tscn`, `.tres`, `.cfg` or `project.godot`.
+    pub scenes: usize,
+}
+
+pub struct Script {
+    pub path: String,
+    /// See `Settings::is_test`.
+    pub is_test: bool,
+    /// Top level constants: name and value, as written by `context::code`.
+    pub constants: Vec<(String, String)>,
+    /// The strings it compares or looks up, without duplicates, for `repeated-string`.
+    pub strings: Vec<String>,
+    /// In source order, inner classes included.
+    pub declarations: Vec<Declaration>,
+    /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`.
+    pub enumerated: Vec<String>,
+    /// Name, count in code, count in strings. Moved into `Project`.
+    mentions: Vec<(String, usize, usize)>,
+    /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
+    pub actions: Vec<String>,
+    /// The scripts its text refers to, see `unused_script::referenced`.
+    pub referenced: HashSet<String>,
+    /// Who names whom, and the test steps it lists, see `test_code::call_graph`.
+    pub links: Vec<Link>,
+    pub steps: Vec<NamedRef>,
+    pub statics: HashSet<String>,
+}
+
+pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings) -> Script {
+    let mut strings: Vec<String> = nodes::<Literal>(index, SyntaxKind::LITERAL)
+        .filter_map(|l| repeated_string::tested_string(&l))
+        .collect();
+    strings.sort();
+    strings.dedup();
+
+    let mut members = Members::default();
+    let file = tree.file();
+    if let Some(name) = file.class_name().and_then(|c| c.name()) {
+        members.add(&name, Kind::Class, None, None, tree.root().text_range());
+    }
+    let mut constants = Vec::new();
+    for member in file.members() {
+        if let Member::Const(c) = &member
+            && let (Some(name), Some(value)) = (c.name(), c.initializer())
+        {
+            constants.push((name.text().to_string(), code(value.syntax())));
+        }
+        members.add_member(member, None);
+    }
+
+    Script {
+        path: path.to_string(),
+        is_test: settings.is_test(path),
+        constants,
+        strings,
+        enumerated: enumerated(tree.source(), index),
+        mentions: mentions(index, &members.own_ranges),
+        declarations: members.declarations,
+        actions: unknown_input_action::added_actions(index),
+        referenced: unused_script::referenced(tree.source()),
+        links: call_graph::links(index),
+        steps: call_graph::steps(index),
+        statics: call_graph::statics(index),
+    }
+}
+
+/// See `Script::mentions`.
+fn mentions(
+    index: &Index,
+    own_ranges: &HashMap<String, Vec<TextRange>>,
+) -> Vec<(String, usize, usize)> {
+    let outside = |name: &str, offsets: &[usize]| {
+        let Some(ranges) = own_ranges.get(name) else {
+            return offsets.len();
+        };
+        let is_outside = |offset: &&usize| !ranges.iter().any(|r| contains(*r, **offset));
+        offsets.iter().filter(is_outside).count()
+    };
+    let in_code = index.names.iter().map(|(name, offsets)| {
+        let in_strings = index.words.get(name).copied().unwrap_or_default();
+        ((*name).to_string(), outside(name, offsets), in_strings)
+    });
+    let only_in_strings = index
+        .words
+        .iter()
+        .filter(|(word, _)| !index.names.contains_key(*word))
+        .map(|(word, count)| ((*word).to_string(), 0, *count));
+    in_code.chain(only_in_strings).collect()
+}
+
+/// See `Script::enumerated`.
+fn enumerated(source: &str, index: &Index) -> Vec<String> {
+    let mut names: Vec<String> = ["keys", "values", "size", "find_key"]
+        .iter()
+        .filter_map(|method| index.names.get(method))
+        .flatten()
+        .filter_map(|offset| source.get(..*offset)?.strip_suffix('.'))
+        .filter_map(|before| {
+            before
+                .rsplit(|c: char| !(c.is_alphanumeric() || c == '_'))
+                .next()
+        })
+        .map(str::to_string)
+        .collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+fn contains(range: TextRange, offset: usize) -> bool {
+    (usize::from(range.start())..usize::from(range.end())).contains(&offset)
+}
+
+#[derive(Default)]
+struct Members {
+    declarations: Vec<Declaration>,
+    /// For each declared name, where writing it is not using it.
+    own_ranges: HashMap<String, Vec<TextRange>>,
+}
+
+impl Members {
+    fn add(
+        &mut self,
+        name: &SyntaxToken,
+        kind: Kind,
+        parent: Option<&str>,
+        declared_type: Option<String>,
+        own_range: TextRange,
+    ) {
+        self.own_ranges
+            .entry(name.text().to_string())
+            .or_default()
+            .push(own_range);
+        self.declarations.push(Declaration {
+            name: name.text().to_string(),
+            kind,
+            offset: name.text_range().start().into(),
+            parent: parent.map(str::to_string),
+            declared_type,
+            parameters: Vec::new(),
+            exported: false,
+        });
+    }
+
+    fn add_member(&mut self, member: Member, parent: Option<&str>) {
+        let written = |t: Type| code(t.syntax()).replace(' ', "");
+        match member {
+            Member::Func(f) => {
+                if let Some(name) = f.name() {
+                    let return_type = f.return_type().map(|t| t.text().trim().to_string());
+                    let own_range = f.syntax().text_range();
+                    self.add(&name, Kind::Function, parent, return_type, own_range);
+                    let params = f.params();
+                    let params = params.iter().flat_map(ParamList::params);
+                    if let Some(added) = self.declarations.last_mut() {
+                        added.parameters = params.map(|p| p.declared_type().map(written)).collect();
+                    }
+                }
+            }
+            Member::Const(c) => {
+                if let Some(name) = c.name() {
+                    let declared_type = c.declared_type().map(written);
+                    let own_range = name.text_range();
+                    self.add(&name, Kind::Constant, parent, declared_type, own_range);
+                }
+            }
+            Member::Signal(s) => {
+                if let Some(name) = s.name() {
+                    self.add(&name, Kind::Signal, parent, None, name.text_range());
+                }
+            }
+            Member::Var(v) => {
+                if let Some(name) = v.name() {
+                    let declared_type = v.declared_type().map(written);
+                    let own_range = name.text_range();
+                    self.add(&name, Kind::Variable, parent, declared_type, own_range);
+                    if let Some(added) = self.declarations.last_mut() {
+                        added.exported = v
+                            .annotations()
+                            .filter_map(|a| a.name())
+                            .any(|name| name.text().trim_start_matches('@').starts_with("export"));
+                    }
+                }
+            }
+            Member::Enum(e) => {
+                let enum_name = e.name();
+                if let Some(name) = &enum_name {
+                    self.add(name, Kind::Enum, parent, None, name.text_range());
+                }
+                let parent = enum_name.as_ref().map_or(parent, |name| Some(name.text()));
+                for name in e.values().filter_map(|v| v.name()) {
+                    self.add(&name, Kind::EnumMember, parent, None, name.text_range());
+                }
+            }
+            Member::Class(c) => {
+                let Some(name) = c.name() else { return };
+                self.add(&name, Kind::Class, parent, None, c.syntax().text_range());
+                let Some(body) = c.body() else { return };
+                for member in body.syntax().children().filter_map(Member::cast) {
+                    self.add_member(member, Some(name.text()));
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+#[derive(Default)]
+struct NameUse {
+    mentions: Mentions,
+    /// Index of the script, then index of the declaration in the script.
+    declarations: Vec<(usize, usize)>,
+}
+
+pub struct Project {
+    /// Sorted by path.
+    pub scripts: Vec<Script>,
+    /// The project folder, where `res://` points.
+    pub root: PathBuf,
+    pub settings: Settings,
+    names: HashMap<String, NameUse>,
+    /// The scripts that scenes, resources and `.cfg` files refer to.
+    pub scene_references: HashSet<String>,
+    /// Computed by the first rule that needs it, once for all files.
+    pub reachability: OnceLock<Reachability>,
+}
+
+impl Project {
+    /// `scenes`: the text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
+    pub fn new(
+        mut scripts: Vec<Script>,
+        scenes: &[String],
+        root: PathBuf,
+        settings: Settings,
+    ) -> Self {
+        scripts.sort_by(|a, b| a.path.cmp(&b.path));
+        let mut names: HashMap<String, NameUse> = HashMap::new();
+        for (script_index, script) in scripts.iter_mut().enumerate() {
+            for (name, in_code, in_strings) in script.mentions.drain(..) {
+                let mentions = &mut names.entry(name).or_default().mentions;
+                if script.is_test {
+                    mentions.tests += in_code;
+                    mentions.test_strings += in_strings;
+                } else {
+                    mentions.game += in_code;
+                    mentions.game_strings += in_strings;
+                }
+            }
+            for (index, declaration) in script.declarations.iter().enumerate() {
+                if let Some(name) = names.get_mut(&declaration.name) {
+                    name.declarations.push((script_index, index));
+                }
+            }
+        }
+        for word in scenes.iter().flat_map(|text| words(text)) {
+            // No rule asks about a word that scripts never write.
+            if let Some(name) = names.get_mut(word) {
+                name.mentions.scenes += 1;
+            }
+        }
+        let scene_references = scenes
+            .iter()
+            .flat_map(|text| unused_script::referenced(text))
+            .collect();
+        Self {
+            scripts,
+            root,
+            settings,
+            names,
+            scene_references,
+            reachability: OnceLock::new(),
+        }
+    }
+
+    /// The script at this path, written like `Context::file`.
+    pub fn script(&self, path: &str) -> Option<&Script> {
+        let index = self
+            .scripts
+            .binary_search_by(|s| s.path.as_str().cmp(path))
+            .ok()?;
+        self.scripts.get(index)
+    }
+
+    /// Zero everywhere for a name that scripts never write.
+    pub fn mentions(&self, name: &str) -> Mentions {
+        self.names.get(name).map(|n| n.mentions).unwrap_or_default()
+    }
+
+    /// Every declaration of this name, with its script.
+    pub fn declarations_of(&self, name: &str) -> impl Iterator<Item = (&Script, &Declaration)> {
+        let places = self.names.get(name).map(|n| n.declarations.as_slice());
+        places.unwrap_or_default().iter().filter_map(|&(s, d)| {
+            let script = self.scripts.get(s)?;
+            Some((script, script.declarations.get(d)?))
+        })
+    }
+
+    /// A function of the project has this name, so a call may not reach the engine method.
+    pub fn declares_function(&self, name: &str) -> bool {
+        self.declarations_of(name)
+            .any(|(_, d)| d.kind == Kind::Function)
+    }
+
+    /// The type that every function of this name returns, `None` when they differ.
+    pub fn return_type(&self, function: &str) -> Option<&str> {
+        let mut types = self
+            .declarations_of(function)
+            .filter(|(_, d)| d.kind == Kind::Function)
+            .map(|(_, d)| d.declared_type.as_deref());
+        let first = types.next()?;
+        types.all(|t| t == first).then_some(first)?
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::project;
+
+    #[test]
+    fn declarations_of_a_file() {
+        let p = project(&[(
+            "a.gd",
+            "class_name A\nextends Node\n\nsignal s\nconst X := \"v\"\nconst Y: Array[int] = [1,2]\n\
+             @export var e: int\nvar v\nenum { ALONE }\nenum Place { HERE }\n\n\
+             func f() -> Array[Unit]:\n\tvar local\n\nclass B:\n\tfunc g():\n\t\tpass\n",
+        )]);
+        let script = p.script("a.gd").unwrap();
+        let constants = [("X", "\"v\""), ("Y", "[ 1 , 2 ]")];
+        assert_eq!(
+            script.constants,
+            constants.map(|(n, v)| (n.to_string(), v.to_string()))
+        );
+        let found: Vec<_> = script
+            .declarations
+            .iter()
+            .map(|d| {
+                let declared_type = d.declared_type.as_deref().unwrap_or("");
+                let parent = d.parent.as_deref().unwrap_or("");
+                (d.name.as_str(), d.kind, parent, declared_type, d.exported)
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("A", Kind::Class, "", "", false),
+                ("s", Kind::Signal, "", "", false),
+                ("X", Kind::Constant, "", "", false),
+                ("Y", Kind::Constant, "", "Array[int]", false),
+                ("e", Kind::Variable, "", "int", true),
+                ("v", Kind::Variable, "", "", false),
+                ("ALONE", Kind::EnumMember, "", "", false),
+                ("Place", Kind::Enum, "", "", false),
+                ("HERE", Kind::EnumMember, "Place", "", false),
+                ("f", Kind::Function, "", "Array[Unit]", false),
+                ("B", Kind::Class, "", "", false),
+                ("g", Kind::Function, "B", "", false),
+            ]
+        );
+        assert_eq!(script.declarations[0].offset, 11);
+        assert!(p.script("b.gd").is_none());
+    }
+
+    #[test]
+    fn return_type_of_functions_with_the_same_name() {
+        let a =
+            "func d() -> Unit:\n\tpass\n\nfunc e() -> Unit:\n\tpass\n\nfunc g() -> Unit:\n\tpass\n";
+        let b =
+            "func d() -> Unit:\n\tpass\n\nfunc e() -> City:\n\tpass\n\nfunc g():\n\tpass\nvar h\n";
+        let p = project(&[("a.gd", a), ("b.gd", b)]);
+        let types = ["d", "e", "g", "h", "unknown"].map(|n| p.return_type(n));
+        assert_eq!(types, [Some("Unit"), None, None, None, None]);
+        assert!(p.declares_function("e") && !p.declares_function("h"));
+        let places: Vec<_> = p
+            .declarations_of("e")
+            .map(|(s, d)| (s.path.as_str(), d.offset))
+            .collect();
+        assert_eq!(places, [("a.gd", 30), ("b.gd", 30)]);
+    }
+
+    #[test]
+    fn mentions_by_origin() {
+        let p = project(&[
+            ("a.gd", "func f():\n\tf()\n\tb.g(\"see f\")\n"),
+            ("b.gd", "func g():\n\ta.f()\n\t# f\n"),
+            ("test_a.gd", "func h():\n\ta.f()\n\ta.f()\n\tx(\"f\")\n"),
+            ("x.tscn", "[connection signal=\"s\" method=\"f\"]\n"),
+        ]);
+        let expected = Mentions {
+            game: 1,
+            tests: 2,
+            game_strings: 1,
+            test_strings: 1,
+            scenes: 1,
+        };
+        assert_eq!(p.mentions("f"), expected);
+        assert_eq!(p.mentions("h"), Mentions::default());
+        assert_eq!(p.mentions("unknown"), Mentions::default());
+    }
+}

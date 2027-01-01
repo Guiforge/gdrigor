@@ -1,0 +1,100 @@
+//! `_process` runs again every frame, so its coroutines overlap.
+
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
+
+use super::{descendants_of, direct_children, report};
+use crate::context::{Context, code, start};
+use crate::rules::{Finding, Rule};
+
+pub const RULE: Rule = Rule {
+    name: "await-in-process",
+    skip_tests: false,
+    check,
+};
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
+        if f.name()
+            .is_none_or(|n| !matches!(n.text(), "_process" | "_physics_process"))
+        {
+            continue;
+        }
+        let switch_off = if f.name().is_some_and(|n| n.text() == "_process") {
+            "set_process ( false )"
+        } else {
+            "set_physics_process ( false )"
+        };
+        for wait in direct_children::<AwaitExpr>(f.syntax()) {
+            let offset = start(wait.syntax());
+            let stopped = descendants_of::<CallExpr>(f.syntax()).any(|c| {
+                start(c.syntax()) < offset && without_self(&code(c.syntax())) == switch_off
+            });
+            if !stopped && !is_behind_flag(&f, offset) {
+                report(
+                    findings,
+                    wait.syntax(),
+                    "`await` in a function called every frame: set a flag first, or start it \
+                     from a signal",
+                );
+            }
+        }
+    }
+}
+
+/// A variable tested by an `if` and set to `true`, both before the wait.
+fn is_behind_flag(f: &Func, wait: usize) -> bool {
+    let before = |n: &gdsyntax::SyntaxNode| start(n) < wait;
+    descendants_of::<Assignment>(f.syntax())
+        .filter(|a| before(a.syntax()) && a.op() == Some(AssignOp::Assign))
+        .filter_map(|a| {
+            (code(a.value()?.syntax()) == "true")
+                .then(|| a.target().map(|t| without_self(&code(t.syntax()))))?
+        })
+        .any(|flag| {
+            descendants_of::<IfStmt>(f.syntax())
+                .filter_map(|i| i.condition())
+                .any(|c| {
+                    let condition = format!(" {} ", without_self(&code(c.syntax())));
+                    before(c.syntax()) && condition.contains(&format!(" {flag} "))
+                })
+        })
+}
+
+fn without_self(text: &str) -> String {
+    text.replace("self . ", "")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    #[test]
+    fn reports() {
+        for source in [
+            "func _process():\n\tawait x.done\n",
+            "func _physics_process():\n\tif a:\n\t\tawait x.done\n",
+            "func _process():\n\tif a:\n\t\treturn\n\tb = true\n\tawait x.done\n",
+            // Switches off the other callback: `_process` keeps running.
+            "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
+        ] {
+            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet() {
+        for source in [
+            "func elsewhere():\n\tawait x.done\n",
+            "func _process():\n\tbutton.pressed.connect(func(): await x.done)\n",
+            "func _process():\n\tif busy:\n\t\treturn\n\tbusy = true\n\tawait x.done\n\tbusy = false\n",
+            "func _process():\n\tif self.busy:\n\t\treturn\n\tself.busy = true\n\tawait x.done\n",
+            "func _process():\n\tif busy:\n\t\treturn\n\tself.busy = true\n\tawait x.done\n",
+            "func _process():\n\tset_process(false)\n\tawait x.done\n\tset_process(true)\n",
+            "func _physics_process():\n\tset_physics_process(false)\n\tawait x.done\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+        }
+    }
+}

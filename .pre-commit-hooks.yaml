@@ -1,0 +1,8 @@
+- id: gdrigor
+  name: gdrigor
+  description: A strict linter for GDScript. Give the folder of project.godot in `args` if it is not the root.
+  language: rust
+  entry: gdrigor
+  # Rules look across files: always read the whole project, even when a file was only deleted.
+  always_run: true
+  pass_filenames: false

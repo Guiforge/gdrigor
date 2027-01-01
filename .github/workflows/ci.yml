@@ -1,0 +1,62 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy,rustfmt && rustup default stable
+      - run: cargo fmt --check
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  # The oldest Rust the README promises.
+  oldest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: rustup toolchain install 1.96 --profile minimal
+      - run: cargo +1.96 check --locked
+
+  # The hook other projects use, installed the way they install it.
+  hook:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - name: Run the hook on a small Godot project
+        # Turns `pipefail` on: the `if` below needs the exit code of the hook, not that of `tee`.
+        shell: bash
+        run: |
+          mkdir /tmp/game && cd /tmp/game && git init -q
+          touch project.godot player.gd.uid
+          printf 'extends Node\n\n\nfunc _ready() -> void:\n\tprint(get_children().size() == 0)\n' > player.gd
+          git add .
+          if pipx run pre-commit try-repo "$GITHUB_WORKSPACE" gdrigor --verbose | tee out.txt; then
+            echo "the hook should have failed" && exit 1
+          fi
+          grep "player.gd:5:8: size-zero" out.txt

@@ -1,0 +1,195 @@
+//! Each lambda is a new `Callable`: connecting again stacks one more call, without any error.
+
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Func, ParamList, Var};
+use gdsyntax::{SyntaxKind, SyntaxNode};
+
+use super::{descendants_of, function, report};
+use crate::context::{Context, called_name, code, receiver, strip_parens};
+use crate::rules::{Finding, Rule};
+
+// Setup functions (`install`, `wire`...) run once per emitter, so only functions whose name says
+// they run again are checked: on a real project, every other hit was a false alarm.
+const RERUN_VERBS: &[&str] = &[
+    "update",
+    "refresh",
+    "show",
+    "open",
+    "rebuild",
+    "set",
+    "on",
+    "process",
+    "physics_process",
+    "draw",
+    "input",
+    "unhandled",
+    "gui_input",
+    "notification",
+];
+
+// The same verbs for code written in French.
+const FRENCH_RERUN_VERBS: &[&str] = &[
+    "maj",
+    "actualiser",
+    "rafraichir",
+    "afficher",
+    "montrer",
+    "ouvrir",
+    "remplir",
+    "redessiner",
+    "refaire",
+    "reconstruire",
+    "changer",
+];
+
+pub const RULE: Rule = Rule {
+    name: "repeated-lambda-connect",
+    skip_tests: true,
+    check,
+};
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
+        if called_name(&call).as_deref() != Some("connect") {
+            continue;
+        }
+        let mut arguments = call.arguments();
+        let lambda = arguments
+            .next()
+            .is_some_and(|a| matches!(strip_parens(a), Expr::Lambda(_)));
+        if !lambda || arguments.any(|a| code(a.syntax()).contains("ONE_SHOT")) {
+            continue;
+        }
+        let Some(f) = function(call.syntax()) else {
+            continue;
+        };
+        let reruns = f.name().is_some_and(|n| {
+            let name = n.text().trim_start_matches('_');
+            RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS).any(|verb| {
+                // Whole words only: `showcase` is not `show`.
+                name.strip_prefix(verb)
+                    .is_some_and(|tail| tail.is_empty() || tail.starts_with('_'))
+            })
+        });
+        // The `x` of `x.signal.connect`; a bare `signal.connect` is a signal of `self`.
+        let emitter = match receiver(&call) {
+            Some(Expr::Attribute(a)) => a.base(),
+            _ => None,
+        };
+        // `_on_child_added(e)`: the signal usually hands over a different `e` each time.
+        let received = f
+            .name()
+            .is_some_and(|n| n.text().trim_start_matches('_').starts_with("on_"))
+            && emitter.as_ref().is_some_and(|e| {
+                f.params().iter().flat_map(ParamList::params).any(|p| {
+                    p.name()
+                        .is_some_and(|n| code(e.syntax()).split(' ').next() == Some(n.text()))
+                })
+            });
+        if !reruns || received || emitter.is_some_and(|e| is_new(&f, &e, 0)) {
+            continue;
+        }
+        report(
+            findings,
+            call.syntax(),
+            "each call stacks one more connection: connect in `_ready`, where the emitter \
+             is created, or with `CONNECT_ONE_SHOT`",
+        );
+    }
+}
+
+/// Whether the function creates the emitter itself; a call that might create it counts as yes.
+fn is_new(f: &Func, e: &Expr, depth: u8) -> bool {
+    // shortcut: `var a := b; var b := a` loops, so give up after 8 steps.
+    if depth > 8 {
+        return false;
+    }
+    let from = |e: &Expr| is_new(f, e, depth + 1);
+    match e {
+        Expr::Call(c) => {
+            let name = called_name(c).unwrap_or_default();
+            // A getter returns an existing object: it is new only if its owner is.
+            if name.starts_with("get") || name.starts_with("find_") {
+                receiver(c).is_some_and(|r| from(&r))
+            } else {
+                true
+            }
+        }
+        Expr::Cast(c) => c.operand().is_some_and(|o| from(&o)),
+        Expr::Attribute(a) => a.base().is_some_and(|b| from(&b)),
+        Expr::Name(_) => sources(f.syntax(), &code(e.syntax())).iter().any(from),
+        _ => false,
+    }
+}
+
+/// Everything the function puts in `name`: declaration, assignment or loop.
+fn sources(f: &SyntaxNode, name: &str) -> Vec<Expr> {
+    let declarations = descendants_of::<Var>(f)
+        .filter(|v| v.name().is_some_and(|n| n.text() == name))
+        .filter_map(|v| v.initializer());
+    let assignments = descendants_of::<Assignment>(f)
+        .filter(|a| a.target().is_some_and(|t| code(t.syntax()) == name))
+        .filter_map(|a| a.value());
+    let loops = descendants_of::<ForStmt>(f)
+        .filter(|b| b.variable().is_some_and(|n| n.text() == name))
+        .filter_map(|b| b.iterable());
+    declarations.chain(assignments).chain(loops).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    #[test]
+    fn reports() {
+        for body in [
+            "s.changed.connect(func(): g())",
+            "changed.connect(func(): g())",
+            "get_tree().process_frame.connect(func(): g())",
+            "var b := get_node(\"B\")\n\tb.pressed.connect(func(): g())",
+            "for c in get_children():\n\t\tc.pressed.connect(func(): g())",
+            "member.pressed.connect((func(): g()).bind(1))",
+        ] {
+            let source = format!("func update(s):\n\t{body}\n");
+            let expected = usize::from(!body.contains(".bind"));
+            assert_eq!(findings(&RULE, &source).len(), expected, "{source}");
+        }
+    }
+
+    #[test]
+    fn stays_quiet() {
+        for body in [
+            "var b := Button.new()\n\tb.pressed.connect(func(): g())",
+            "var b := _button(\"x\")\n\tb.pressed.connect(func(): g())",
+            "var m := MenuButton.new()\n\tm.get_popup().id_pressed.connect(func(i): g())",
+            "_b = Button.new()\n\t_b.pressed.connect(func(): g())",
+            "get_tree().create_timer(1.0).timeout.connect(func(): g())",
+            "s.changed.connect(func(): g(), CONNECT_ONE_SHOT)",
+            "s.changed.connect(g)",
+        ] {
+            let source = format!("func update(s):\n\t{body}\n");
+            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+        }
+        let verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
+        for name in verbs.chain(&["_update_panel"]) {
+            let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
+            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+        }
+        let source = "func _on_pressed():\n\tmember.pressed.connect(func(): g())\n";
+        assert_eq!(findings(&RULE, source).len(), 1);
+        for name in [
+            "majority",
+            "showcase",
+            "opener",
+            "setup",
+            "_init",
+            "_enter_tree",
+            "installer",
+            "wire_up",
+            "_on_child_added",
+        ] {
+            let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
+            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+        }
+    }
+}

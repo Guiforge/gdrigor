@@ -1,0 +1,48 @@
+//! A very long script mixes several topics, and nobody finds their way in it.
+
+use crate::context::Context;
+use crate::rules::{Finding, Rule};
+use crate::suppression::is_ignore_line;
+
+pub const RULE: Rule = Rule {
+    name: "file-too-long",
+    skip_tests: false,
+    check,
+};
+
+const MAXIMUM: usize = 1000;
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    let count = cx
+        .tree
+        .source()
+        .lines()
+        .filter(|l| !is_ignore_line(l))
+        .count();
+    if count > MAXIMUM {
+        findings.push(Finding {
+            offset: 0,
+            message: format!(
+                "file of {count} lines (at most {MAXIMUM}): move one topic to another script"
+            ),
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    #[test]
+    fn reports() {
+        assert_eq!(findings(&RULE, &"var a\n".repeat(1001)), [1]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        assert!(findings(&RULE, &"var a\n".repeat(1000)).is_empty());
+        let suppression = "# gdrigor: ignore=size-zero (test)\n";
+        assert!(findings(&RULE, &("var a\n".repeat(1000) + suppression)).is_empty());
+    }
+}

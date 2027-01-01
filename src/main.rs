@@ -1,0 +1,601 @@
+//! `gdrigor [FOLDER] [--disable rule,rule] [--add-ignores [rule,rule]]`: always the whole project.
+
+use std::ffi::{OsStr, OsString};
+use std::io::Write;
+use std::num::NonZero;
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::time::Instant;
+use std::{env, fs, thread};
+
+use gdsyntax::{Position, SyntaxTree};
+
+mod add_ignores;
+mod context;
+mod index;
+mod project;
+mod rules;
+mod settings;
+mod suppression;
+#[cfg(test)]
+mod testing;
+
+use context::Context;
+use index::Index;
+use project::{Project, Script};
+use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
+use settings::Settings;
+
+const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--add-ignores [rule,rule]] | --version | --help";
+
+struct Report {
+    files: usize,
+    /// Files or folders that could not be read or parsed.
+    errors: usize,
+    silenced: usize,
+    diagnostics: Vec<Diagnostic>,
+}
+
+impl Report {
+    fn code(&self) -> u8 {
+        if self.errors > 0 || self.files == 0 {
+            2
+        } else {
+            u8::from(!self.diagnostics.is_empty())
+        }
+    }
+}
+
+struct SourceFile {
+    path: PathBuf,
+    /// Relative to the project folder, with `/` on every system.
+    relative: String,
+    size: u64,
+    /// Read instead of the disk: `--add-ignores` tries a text before writing it.
+    text: Option<String>,
+    /// Read for what it declares, never judged: an add-on in `addons`.
+    excluded: bool,
+}
+
+/// What the project folder contains.
+#[derive(Default)]
+struct Sources {
+    /// The `.gd` files, largest first.
+    files: Vec<SourceFile>,
+    /// The text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
+    scenes: Vec<String>,
+    unreadable: Vec<Diagnostic>,
+    settings: Settings,
+}
+
+struct Cli {
+    folder: PathBuf,
+    settings: Settings,
+    active: Vec<&'static Rule>,
+    add_ignores: bool,
+}
+
+fn main() -> ExitCode {
+    let started = Instant::now();
+    let answer = match env::args_os().nth(1).as_deref().and_then(OsStr::to_str) {
+        Some("--version" | "-V") => concat!("gdrigor ", env!("CARGO_PKG_VERSION")),
+        Some("--help" | "-h") => USAGE,
+        _ => "",
+    };
+    if !answer.is_empty() {
+        let _ = writeln!(std::io::stdout(), "{answer}");
+        return ExitCode::SUCCESS;
+    }
+    let cli = match arguments(env::args_os().skip(1)) {
+        Ok(cli) => cli,
+        Err(message) => {
+            // `eprintln!` panics when stderr is closed.
+            let _ = writeln!(std::io::stderr(), "{message}\n{USAGE}");
+            return ExitCode::from(2);
+        }
+    };
+    let mut sources = Sources::read(&cli.folder, cli.settings);
+    let mut report = run(&cli.folder, &sources, &cli.active);
+    let mut refusals = Vec::new();
+    if cli.add_ignores {
+        refusals = add_ignores::add_ignores(&cli.folder, &mut sources, &cli.active, &mut report);
+    }
+
+    // A closed output (`| head`) is not a failure.
+    let mut stdout = std::io::stdout().lock();
+    for d in &report.diagnostics {
+        // From the current folder, so that editors and CI can open it.
+        let path = if cli.folder == Path::new(".") {
+            PathBuf::from(&d.file)
+        } else {
+            cli.folder.join(&d.file)
+        };
+        let _ = writeln!(
+            stdout,
+            "{}:{}:{}: {}: {}",
+            path.display(),
+            d.line,
+            d.column,
+            d.rule,
+            d.message
+        );
+    }
+    let mut stderr = std::io::stderr().lock();
+    if report.files == 0 {
+        let _ = writeln!(stderr, "no `.gd` file in {}", cli.folder.display());
+    }
+    for refusal in &refusals {
+        let _ = writeln!(stderr, "left as is: {refusal}");
+    }
+    let _ = writeln!(
+        stderr,
+        "{} files, {} read errors, {} silenced, {} ms",
+        report.files,
+        report.errors,
+        report.silenced,
+        started.elapsed().as_millis()
+    );
+    let ignore_checks = [INVALID_IGNORE, UNUSED_IGNORE];
+    for name in cli.active.iter().map(|r| r.name).chain(ignore_checks) {
+        let count = report.diagnostics.iter().filter(|d| d.rule == name).count();
+        if count > 0 {
+            let _ = writeln!(stderr, "  {name}: {count}");
+        }
+    }
+    ExitCode::from(report.code())
+}
+
+fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
+    let mut args = args.peekable();
+    let mut folder = None;
+    let mut disabled = Vec::new();
+    let mut add_ignores = None;
+    while let Some(arg) = args.next() {
+        if arg == "--disable" {
+            let list = args.next().ok_or("`--disable` needs rule names")?;
+            disabled.extend(rule_names(&list)?);
+        } else if arg == "--add-ignores" {
+            // Its list is optional: an option or the folder may come next instead.
+            let list = args.next_if(|a| {
+                !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
+            });
+            add_ignores = Some(list.map(|l| rule_names(&l)).transpose()?);
+        } else if arg.as_encoded_bytes().starts_with(b"-") || folder.is_some() {
+            return Err(format!("unexpected argument: {}", arg.to_string_lossy()));
+        } else {
+            folder = Some(PathBuf::from(arg));
+        }
+    }
+    let folder = folder.unwrap_or_else(|| PathBuf::from("."));
+    if !folder.is_dir() {
+        return Err(format!("not a folder: {}", folder.display()));
+    }
+    // Anywhere else, every rule about `res://` would be wrong.
+    if !is_project(&folder) {
+        return Err(format!("no project.godot in {}", folder.display()));
+    }
+    let file = folder.join(settings::FILE_NAME);
+    let settings = match fs::read_to_string(&file) {
+        Ok(text) => Settings::read(&text)?,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
+        Err(e) => return Err(format!("{}: {e}", file.display())),
+    };
+    let wanted = add_ignores.as_ref().and_then(Option::as_ref);
+    let is_on = |rule: &str| settings.is_enabled(rule) && !disabled.iter().any(|n| n == rule);
+    if let Some(rule) = wanted.into_iter().flatten().find(|r| !is_on(r)) {
+        return Err(format!("`{rule}` is off: there is nothing to silence"));
+    }
+    let active = rules::all()
+        .filter(|r| is_on(r.name))
+        .filter(|r| wanted.is_none_or(|names| names.iter().any(|n| n == r.name)))
+        .collect();
+    Ok(Cli {
+        folder,
+        settings,
+        active,
+        add_ignores: add_ignores.is_some(),
+    })
+}
+
+/// The names of a `rule,rule` list, all known.
+fn rule_names(list: &OsStr) -> Result<Vec<String>, String> {
+    let known = |name: &str| {
+        rules::names()
+            .any(|n| n == name)
+            .then(|| name.to_string())
+            .ok_or_else(|| format!("unknown rule: {name}"))
+    };
+    list.to_string_lossy().split(',').map(known).collect()
+}
+
+fn is_project(folder: impl AsRef<Path>) -> bool {
+    folder.as_ref().join("project.godot").is_file()
+}
+
+fn relative(root: &Path, path: &Path) -> String {
+    let parts: Vec<_> = path
+        .strip_prefix(root)
+        .unwrap_or(path)
+        .components()
+        .map(|c| c.as_os_str().to_string_lossy())
+        .collect();
+    parts.join("/")
+}
+
+impl Sources {
+    fn read(root: &Path, settings: Settings) -> Self {
+        let mut sources = Self {
+            settings,
+            ..Self::default()
+        };
+        sources.walk(root, root);
+        // Largest first: a 10,000 line script taken last would keep every other thread waiting.
+        sources
+            .files
+            .sort_by(|a, b| b.size.cmp(&a.size).then(a.relative.cmp(&b.relative)));
+        sources
+    }
+
+    /// Skips what Godot skips: hidden folders, `.gdignore`, other projects. Does not follow links to
+    /// folders.
+    fn walk(&mut self, root: &Path, folder: &Path) {
+        let entries = fs::read_dir(folder).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
+        let entries = match entries {
+            Ok(entries) => entries,
+            Err(e) => return self.add_unreadable(root, folder, &e),
+        };
+        for entry in entries {
+            let path = entry.path();
+            if entry.file_type().is_ok_and(|t| t.is_dir()) {
+                let hidden = entry.file_name().as_encoded_bytes().starts_with(b".");
+                if !hidden && !path.join(".gdignore").exists() && !is_project(&path) {
+                    self.walk(root, &path);
+                }
+            } else if path.extension().is_some_and(|e| e == "gd") {
+                let relative = relative(root, &path);
+                self.files.push(SourceFile {
+                    excluded: self.settings.excluded(&relative),
+                    relative,
+                    size: fs::metadata(&path).map_or(0, |m| m.len()),
+                    path,
+                    text: None,
+                });
+            } else if path
+                .extension()
+                .is_some_and(|e| ["tscn", "tres", "godot", "cfg"].iter().any(|s| e == *s))
+            {
+                match fs::read(&path) {
+                    Ok(bytes) => self
+                        .scenes
+                        .push(String::from_utf8_lossy(&bytes).into_owned()),
+                    Err(e) => self.add_unreadable(root, &path, &e),
+                }
+            }
+        }
+    }
+
+    fn add_unreadable(&mut self, root: &Path, path: &Path, error: &std::io::Error) {
+        self.unreadable
+            .push(read_error(&relative(root, path), None, error.to_string()));
+    }
+}
+
+fn read_error(file: &str, position: Option<Position>, message: String) -> Diagnostic {
+    let position = position.unwrap_or(Position { line: 1, column: 1 });
+    Diagnostic {
+        file: file.to_string(),
+        line: position.line,
+        column: position.column,
+        rule: READ_ERROR,
+        message,
+    }
+}
+
+/// The tree of a file, or its first syntax error.
+fn parse(file: &SourceFile) -> Result<SyntaxTree, Diagnostic> {
+    let fail = |position, message| Err(read_error(&file.relative, position, message));
+    let tree = if let Some(text) = &file.text {
+        gdsyntax::parse(text.as_str())
+    } else {
+        match fs::read(&file.path) {
+            Ok(bytes) => gdsyntax::parse_bytes(&bytes),
+            Err(e) => return fail(None, e.to_string()),
+        }
+    };
+    match tree.errors().into_iter().next() {
+        Some(e) => fail(Some(e.start), e.message),
+        None => Ok(tree),
+    }
+}
+
+/// What a thread learns from its files before it knows the others, and the files it cannot read.
+type Batch = (Vec<Script>, Vec<Diagnostic>);
+
+fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
+    let mut diagnostics = sources.unreadable.clone();
+    let mut silenced = 0;
+    let next = AtomicUsize::new(0);
+    let count = thread::available_parallelism().map_or(1, NonZero::get);
+
+    thread::scope(|scope| {
+        let (to_main, batches) = mpsc::channel();
+        let workers: Vec<_> = (0..count)
+            .map(|_| {
+                let (to_worker, project) = mpsc::channel();
+                let to_main = to_main.clone();
+                let next = &next;
+                let handle = scope.spawn(move || work(sources, next, active, to_main, &project));
+                (to_worker, handle)
+            })
+            .collect();
+        // `batches` only ends once every sender is gone.
+        drop(to_main);
+
+        let mut scripts = Vec::new();
+        for (batch, unreadable) in batches {
+            scripts.extend(batch);
+            diagnostics.extend(unreadable);
+        }
+        let project = Arc::new(Project::new(
+            scripts,
+            &sources.scenes,
+            folder.to_path_buf(),
+            sources.settings.clone(),
+        ));
+        for (to_worker, _) in &workers {
+            // A dead thread receives nothing: `join` shows its panic just below.
+            let _ = to_worker.send(Arc::clone(&project));
+        }
+        for (_, handle) in workers {
+            match handle.join() {
+                Ok((found, count)) => {
+                    diagnostics.extend(found);
+                    silenced += count;
+                }
+                Err(panic) => std::panic::resume_unwind(panic),
+            }
+        }
+    });
+
+    diagnostics.sort();
+    Report {
+        files: sources.files.iter().filter(|f| !f.excluded).count(),
+        errors: diagnostics.iter().filter(|d| d.rule == READ_ERROR).count(),
+        silenced,
+        diagnostics,
+    }
+}
+
+/// One thread: parses files until none is left, sends what they declare, waits for the whole
+/// project, then runs the rules. The trees never leave it.
+fn work(
+    sources: &Sources,
+    next: &AtomicUsize,
+    active: &[&'static Rule],
+    to_main: Sender<Batch>,
+    project: &Receiver<Arc<Project>>,
+) -> (Vec<Diagnostic>, usize) {
+    let mut trees = Vec::new();
+    let mut unreadable = Vec::new();
+    while let Some(file) = sources.files.get(next.fetch_add(1, Ordering::Relaxed)) {
+        match parse(file) {
+            Ok(tree) => trees.push((file, tree)),
+            Err(error) if !file.excluded => unreadable.push(error),
+            Err(_) => {}
+        }
+    }
+    let mut judged = Vec::with_capacity(trees.len());
+    let mut scripts = Vec::with_capacity(trees.len());
+    for (file, tree) in &trees {
+        let path = file.relative.as_str();
+        let index = Index::new(tree);
+        if index.faithful {
+            scripts.push(project::script(tree, &index, path, &sources.settings));
+            if !file.excluded {
+                judged.push((path, tree, index));
+            }
+        } else if !file.excluded {
+            let message = "the syntax tree does not match the file: report it as a gdrigor bug";
+            unreadable.push(read_error(path, None, message.to_string()));
+        }
+    }
+    let _ = to_main.send((scripts, unreadable));
+    // Otherwise the main thread would wait for more batches forever.
+    drop(to_main);
+
+    let mut diagnostics = Vec::new();
+    let mut silenced = 0;
+    if let Ok(project) = project.recv() {
+        for (path, tree, index) in &judged {
+            let (found, count) = rules::check(&Context::new(tree, index, path, &project), active);
+            diagnostics.extend(found);
+            silenced += count;
+        }
+    }
+    // The program is about to end: freeing a million nodes one by one is wasted time.
+    std::mem::forget(judged);
+    std::mem::forget(trees);
+    (diagnostics, silenced)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A temporary folder, deleted at the end of the test.
+    struct TempFolder(PathBuf);
+
+    impl TempFolder {
+        fn new(name: &str, files: &[(&str, &[u8])]) -> Self {
+            let root = env::temp_dir().join(format!("gdrigor-{}-{name}", std::process::id()));
+            for (path, content) in files {
+                let path = root.join(path);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, content).unwrap();
+            }
+            Self(root)
+        }
+    }
+
+    impl Drop for TempFolder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    /// One rule only, so that a new rule never changes these tests.
+    fn size_zero() -> Vec<&'static Rule> {
+        rules::all().filter(|r| r.name == "size-zero").collect()
+    }
+
+    fn lint(folder: &Path) -> Report {
+        let sources = Sources::read(folder, Settings::default());
+        run(folder, &sources, &size_zero())
+    }
+
+    fn parse_arguments(args: &[&str]) -> Result<Cli, String> {
+        arguments(args.iter().map(OsString::from))
+    }
+
+    const TWO_FINDINGS: &[u8] = b"func f():\n\tvar a = l.size() == 0\n\tvar b = l.size() > 0\n";
+
+    #[test]
+    fn every_byte_is_kept() {
+        let source = "\u{feff}# é\r\nfunc f( ) :\r\n\tvar a = [ 1,\r\n\t\t2 ]  # c\r\n\r\n";
+        let folder = TempFolder::new("bytes", &[("a.gd", source.as_bytes())]);
+        let report = lint(&folder.0);
+        assert_eq!(report.code(), 0, "{:?}", report.diagnostics);
+    }
+
+    #[test]
+    fn read_error_does_not_stop_the_others() {
+        let folder = TempFolder::new(
+            "read-error",
+            &[
+                ("a.gd", b"func f(:\n\tpass\n".as_slice()),
+                ("b.gd", TWO_FINDINGS),
+                ("c.gd", b"var x = \"\xff\"\n"),
+            ],
+        );
+        let report = lint(&folder.0);
+        assert_eq!((report.code(), report.errors, report.files), (2, 2, 3));
+        let rules: Vec<_> = report.diagnostics.iter().map(|d| d.rule).collect();
+        assert_eq!(rules, [READ_ERROR, "size-zero", "size-zero", READ_ERROR]);
+    }
+
+    #[test]
+    fn sorted_without_the_godot_folder() {
+        let folder = TempFolder::new(
+            "sorted",
+            &[
+                ("b.gd", TWO_FINDINGS),
+                ("a/z.gd", TWO_FINDINGS),
+                (".godot/c.gd", TWO_FINDINGS),
+                ("d.txt", TWO_FINDINGS),
+            ],
+        );
+        let report = lint(&folder.0);
+        assert_eq!((report.code(), report.files), (1, 2));
+        let places: Vec<_> = report
+            .diagnostics
+            .iter()
+            .map(|d| (d.file.as_str(), d.line))
+            .collect();
+        assert_eq!(
+            places,
+            [("a/z.gd", 2), ("a/z.gd", 3), ("b.gd", 2), ("b.gd", 3)]
+        );
+    }
+
+    #[test]
+    fn folder_without_script() {
+        let folder = TempFolder::new("empty", &[("a.txt", b"")]);
+        assert_eq!(lint(&folder.0).code(), 2);
+    }
+
+    #[test]
+    fn command_line() {
+        let folder = TempFolder::new("args", &[("project.godot", b"")]);
+        let root = folder.0.to_str().unwrap();
+        let two = "size-zero,in-keys";
+        for args in [
+            // No folder means the current one: here, not a Godot project.
+            &[][..],
+            &[root, "--disable", "unknown"],
+            &[root, "--add-ignores", "unknown"],
+            &[root, "--add-ignores", "global-random"],
+            &[root, "--add-ignores", two, "--disable", "in-keys"],
+            &[root, "other"],
+        ] {
+            assert!(parse_arguments(args).is_err(), "{args:?}");
+        }
+        let cli = parse_arguments(&[root, "--disable", "size-zero"]).unwrap();
+        assert!(cli.active.iter().all(|r| r.name != "size-zero") && !cli.add_ignores);
+        let default = rules::names().count() - rules::OPT_IN.len();
+        for (args, count) in [
+            (&[root, "--add-ignores"][..], default),
+            (&["--add-ignores", root], default),
+            (&["--add-ignores", two, root], 2),
+        ] {
+            let cli = parse_arguments(args).unwrap();
+            assert!(cli.add_ignores, "{args:?}");
+            assert_eq!(cli.active.len(), count, "{args:?}");
+        }
+    }
+
+    #[test]
+    fn project_settings() {
+        let folder = TempFolder::new(
+            "settings",
+            &[
+                ("project.godot", b"".as_slice()),
+                (
+                    "gdrigor.toml",
+                    b"disable = [\"in-keys\"]\nexclude = [\"vendor\"]\n",
+                ),
+                ("a.gd", b"func f():\n\tpass\n"),
+                ("vendor/b.gd", TWO_FINDINGS),
+                ("vendor/broken.gd", b"func f(:\n"),
+                ("cache/.gdignore", b""),
+                ("cache/c.gd", TWO_FINDINGS),
+                (".trash/d.gd", TWO_FINDINGS),
+                ("nested/project.godot", b""),
+                ("nested/e.gd", TWO_FINDINGS),
+            ],
+        );
+        let root = folder.0.to_str().unwrap();
+        let cli = parse_arguments(&[root]).unwrap();
+        assert!(cli.active.iter().all(|r| r.name != "in-keys"));
+        let sources = Sources::read(&folder.0, cli.settings);
+        let report = run(&folder.0, &sources, &size_zero());
+        assert_eq!(
+            (report.code(), report.files),
+            (0, 1),
+            "{:?}",
+            report.diagnostics
+        );
+        fs::write(folder.0.join("gdrigor.toml"), "disabel = []").unwrap();
+        let message = parse_arguments(&[root]).err().unwrap();
+        assert!(message.contains("disabel"), "{message}");
+    }
+
+    #[test]
+    fn folder_without_project_godot() {
+        let folder = TempFolder::new("no-project", &[("a.gd", TWO_FINDINGS)]);
+        let message = parse_arguments(&[folder.0.to_str().unwrap()])
+            .err()
+            .unwrap();
+        assert!(message.contains("project.godot"), "{message}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn non_utf8_argument() {
+        use std::os::unix::ffi::OsStringExt;
+        let arg = OsString::from_vec(b"--\xff".to_vec());
+        assert!(arguments([arg].into_iter()).is_err());
+    }
+}

@@ -1,0 +1,88 @@
+//! Code that nothing calls, which takes every file to know. These rules count names, not types:
+//! a namesake mentioned anywhere is enough to keep them quiet.
+
+use super::Rule;
+use crate::context::Context;
+use crate::project::{Declaration, Kind, Mentions};
+
+mod incomplete_enum_match;
+mod never_mentioned;
+mod only_used_by_tests;
+pub mod unknown_input_action;
+pub mod unused_script;
+
+pub const RULES: &[Rule] = &[
+    never_mentioned::FUNCTION,
+    never_mentioned::CONSTANT,
+    never_mentioned::SIGNAL,
+    never_mentioned::MEMBER,
+    never_mentioned::CLASS,
+    never_mentioned::ENUM_MEMBER,
+    only_used_by_tests::RULE,
+    incomplete_enum_match::RULE,
+    unknown_input_action::RULE,
+    unused_script::RULE,
+];
+
+/// Functions that Godot calls on its own: the virtual methods listed by
+/// `godot --headless --dump-extension-api` (4.8), without the `*Extension` classes, plus those of
+/// `Object`, which that dump leaves out.
+pub const VIRTUAL_METHODS: &str = include_str!("virtual_methods.txt");
+
+/// GUT and `GdUnit4` call these functions of a test script without anyone writing their name.
+fn called_by_test_framework(function: &str) -> bool {
+    const HOOKS: [&str; 8] = [
+        "before",
+        "after",
+        "before_all",
+        "after_all",
+        "before_each",
+        "after_each",
+        "before_test",
+        "after_test",
+    ];
+    function.starts_with("test_") || HOOKS.contains(&function)
+}
+
+/// The declarations of this file that the game does not use, with their mentions: not in its code,
+/// strings or scenes, and not by Godot or the editor.
+/// `wanted` picks the kinds before any costly work.
+fn unused_by_game<'a>(
+    cx: &Context<'a>,
+    wanted: impl Fn(Kind) -> bool,
+) -> impl Iterator<Item = (&'a Declaration, Mentions)> {
+    let project = cx.project;
+    cx.declarations().iter().filter_map(move |d| {
+        if !wanted(d.kind) {
+            return None;
+        }
+        let mentions = project.mentions(&d.name);
+        // Nearly every declaration stops here, so what follows can be slower.
+        if d.exported || mentions.game + mentions.game_strings + mentions.scenes > 0 {
+            return None;
+        }
+        let used = match d.kind {
+            Kind::Function => {
+                VIRTUAL_METHODS.lines().any(|v| v == d.name)
+                    || cx.is_test() && called_by_test_framework(&d.name)
+            }
+            // A script loaded by its path is used, even if nobody writes its `class_name`.
+            // GUT finds the inner classes of a test by their `Test` prefix.
+            Kind::Class => {
+                let script = cx.tree.file().class_name().and_then(|c| c.name());
+                if script.is_some_and(|name| name.text() == d.name) {
+                    unused_script::is_referenced(cx)
+                } else {
+                    cx.is_test() && d.name.starts_with("Test")
+                }
+            }
+            // shortcut: `for k in Place:` is not seen, read bare names if a project relies on it.
+            Kind::EnumMember => d.parent.as_ref().is_some_and(|enumeration| {
+                let mut scripts = project.scripts.iter();
+                scripts.any(|s| s.enumerated.contains(enumeration))
+            }),
+            _ => false,
+        };
+        (!used).then_some((d, mentions))
+    })
+}

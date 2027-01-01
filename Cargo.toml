@@ -1,0 +1,67 @@
+[package]
+name = "gdrigor"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+license = "MIT OR Apache-2.0"
+description = "A strict, fast linter for GDScript (Godot 4)"
+repository = "https://github.com/Guiforge/gdrigor"
+keywords = ["godot", "gdscript", "linter"]
+categories = ["development-tools"]
+publish = false
+
+[dependencies]
+gdsyntax = "=0.3.0"
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+
+[lints.rust]
+unsafe_code = "forbid"
+ambiguous_negative_literals = "deny"
+explicit_outlives_requirements = "deny"
+non_ascii_idents = "deny"
+redundant_lifetimes = "deny"
+trivial_numeric_casts = "deny"
+unit_bindings = "deny"
+unused_lifetimes = "deny"
+unused_qualifications = "deny"
+
+[lints.clippy]
+all = { level = "deny", priority = -1 }
+pedantic = { level = "deny", priority = -1 }
+# Pedantic lints left out:
+# `assert!(x.is_empty())` reads better than `assert_eq!(x, [] as [usize; 0])`.
+assert_is_empty = "allow"
+# Only tests build strings with `format!`: `write!` would add noise for no visible gain.
+format_collect = "allow"
+# GDScript snippets keep their `#`: adding a `"` to one must not change its delimiters.
+needless_raw_string_hashes = "allow"
+# Restriction: no panic, no stray output, no exception without a reason.
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+clone_on_ref_ptr = "deny"
+dbg_macro = "deny"
+exit = "deny"
+expect_used = "deny"
+format_push_string = "deny"
+indexing_slicing = "deny"
+iter_over_hash_type = "deny"
+panic = "deny"
+print_stderr = "deny"
+print_stdout = "deny"
+self_named_module_files = "deny"
+string_slice = "deny"
+tests_outside_test_module = "deny"
+todo = "deny"
+unimplemented = "deny"
+unreachable = "deny"
+unused_result_ok = "deny"
+unwrap_used = "deny"
+# Nursery: only those that help here without false alarms.
+redundant_clone = "deny"
+significant_drop_in_scrutinee = "deny"
+suspicious_operation_groupings = "deny"
+unused_peekable = "deny"
+use_self = "deny"

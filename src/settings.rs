@@ -1,0 +1,337 @@
+//! `gdrigor.toml`, next to `project.godot`: what the linter cannot guess about a project.
+
+use crate::rules;
+
+pub const FILE_NAME: &str = "gdrigor.toml";
+
+/// A rule that needs a missing setting reports nothing.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Settings {
+    /// Rules turned off.
+    pub disable: Vec<String>,
+    /// Optional rules turned on, see `rules::OPT_IN`.
+    pub enable: Vec<String>,
+    /// Folders read but not judged: what they declare counts, their mistakes do not.
+    pub exclude: Vec<String>,
+    /// File names of tests and tools, with `*`.
+    pub tests: Vec<String>,
+    /// The function that checks something in a test: `check(condition, name)`.
+    pub check_function: Option<String>,
+    /// Scripts whose string constants are the only place to write a name.
+    pub names: Vec<String>,
+    /// The script that holds the colors and spacings of the interface.
+    pub palette: Option<String>,
+    /// The constant of the palette that lists the allowed spacings.
+    pub spacings: Option<String>,
+    /// What to write instead of `user://`.
+    pub user_root: Option<String>,
+    /// The smallest font size, in pixels.
+    pub min_font_size: Option<i64>,
+    /// A word the player must not see, in lowercase, and the word to write instead.
+    pub banned_words: Vec<(String, String)>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        let list = |names: &[&str]| names.iter().map(ToString::to_string).collect();
+        Self {
+            disable: Vec::new(),
+            enable: Vec::new(),
+            exclude: list(&["addons"]),
+            tests: list(&["test_*", "*_test.gd"]),
+            check_function: None,
+            names: Vec::new(),
+            palette: None,
+            spacings: None,
+            user_root: None,
+            min_font_size: None,
+            banned_words: Vec::new(),
+        }
+    }
+}
+
+impl Settings {
+    /// An unknown name is an error: a typo would silently turn a check off.
+    pub fn read(text: &str) -> Result<Self, String> {
+        let mut settings = Self::default();
+        let mut in_banned_words = false;
+        for (line, entry) in entries(text)? {
+            let fail = |m: &str| Err(format!("{FILE_NAME}, line {line}: {m}"));
+            let (key, value) = match entry {
+                Entry::Section(name) if name == "banned-words" => {
+                    in_banned_words = true;
+                    continue;
+                }
+                Entry::Section(name) => return fail(&format!("unknown section `{name}`")),
+                Entry::Setting(key, value) => (key, value),
+            };
+            if in_banned_words {
+                let Value::Text(replacement) = value else {
+                    return fail("expected a replacement word in quotes");
+                };
+                settings
+                    .banned_words
+                    .push((key.to_lowercase(), replacement));
+                continue;
+            }
+            match (key.as_str(), value) {
+                ("disable", Value::List(l)) => {
+                    if let Some(n) = l.iter().find(|n| !rules::names().any(|r| r == *n)) {
+                        return fail(&format!("unknown rule `{n}`"));
+                    }
+                    settings.disable = l;
+                }
+                ("enable", Value::List(l)) => {
+                    if let Some(n) = l.iter().find(|n| !rules::OPT_IN.contains(&n.as_str())) {
+                        return fail(&format!("`{n}` is not an optional rule"));
+                    }
+                    settings.enable = l;
+                }
+                ("exclude", Value::List(l)) => {
+                    let is_folder = |f: &str| !f.contains(['*', ':']) && !f.starts_with('.');
+                    if let Some(f) = l.iter().find(|f| !is_folder(f)) {
+                        return fail(&format!("`{f}`: expected a plain folder, like `addons`"));
+                    }
+                    settings.exclude = l;
+                }
+                ("tests", Value::List(l)) => settings.tests = l,
+                ("names", Value::List(l)) => settings.names = l,
+                ("check-function", Value::Text(t)) => settings.check_function = Some(t),
+                ("palette", Value::Text(t)) => settings.palette = Some(t),
+                ("spacings", Value::Text(t)) => settings.spacings = Some(t),
+                ("user-root", Value::Text(t)) => settings.user_root = Some(t),
+                ("min-font-size", Value::Integer(n)) => settings.min_font_size = Some(n),
+                (
+                    "disable" | "enable" | "exclude" | "tests" | "names" | "check-function"
+                    | "palette" | "spacings" | "user-root" | "min-font-size",
+                    _,
+                ) => return fail(&format!("wrong type of value for `{key}`")),
+                _ => return fail(&format!("unknown setting `{key}`")),
+            }
+        }
+        Ok(settings)
+    }
+
+    pub fn is_enabled(&self, rule: &str) -> bool {
+        !self.disable.iter().any(|n| n == rule)
+            && (!rules::OPT_IN.contains(&rule) || self.enable.iter().any(|n| n == rule))
+    }
+
+    /// A test or a tool: a file the player never runs.
+    pub fn is_test(&self, path: &str) -> bool {
+        let name = path.rsplit('/').next().unwrap_or(path);
+        self.tests.iter().any(|pattern| matches(pattern, name))
+    }
+
+    pub fn excluded(&self, path: &str) -> bool {
+        self.exclude.iter().any(|folder| {
+            path.strip_prefix(folder.trim_matches('/'))
+                .is_some_and(|rest| rest.starts_with('/'))
+        })
+    }
+}
+
+/// `*` stands for any text, even empty.
+fn matches(pattern: &str, name: &str) -> bool {
+    let Some((prefix, pattern)) = pattern.split_once('*') else {
+        return pattern == name;
+    };
+    let Some(name) = name.strip_prefix(prefix) else {
+        return false;
+    };
+    (0..=name.len())
+        .filter_map(|i| name.get(i..))
+        .any(|end| matches(pattern, end))
+}
+
+enum Value {
+    Text(String),
+    Integer(i64),
+    List(Vec<String>),
+}
+
+enum Entry {
+    Section(String),
+    Setting(String, Value),
+}
+
+#[derive(PartialEq)]
+enum Token {
+    Word(String),
+    Text(String),
+    Symbol(char),
+}
+
+// shortcut: only the TOML needed here (plain strings, integers, lists of strings, sections),
+// use the `toml` crate when a setting needs more.
+fn entries(text: &str) -> Result<Vec<(usize, Entry)>, String> {
+    let mut tokens = tokens(text)?.into_iter();
+    let mut entries = Vec::new();
+    while let Some((line, token)) = tokens.next() {
+        let error = || format!("{FILE_NAME}, line {line}: expected `key = value` or `[section]`");
+        let entry = match token {
+            Token::Symbol('\n') => continue,
+            Token::Symbol('[') => match (tokens.next(), tokens.next()) {
+                (Some((_, Token::Word(name))), Some((_, Token::Symbol(']')))) => {
+                    Entry::Section(name)
+                }
+                _ => return Err(error()),
+            },
+            Token::Word(key) | Token::Text(key) => {
+                if tokens.next().map(|t| t.1) != Some(Token::Symbol('=')) {
+                    return Err(error());
+                }
+                let value = match tokens.next().map(|t| t.1) {
+                    Some(Token::Text(t)) => Value::Text(t),
+                    Some(Token::Word(n)) => Value::Integer(n.parse().map_err(|_| error())?),
+                    Some(Token::Symbol('[')) => {
+                        let mut list = Vec::new();
+                        let mut item_allowed = true;
+                        loop {
+                            match tokens.next().map(|t| t.1) {
+                                Some(Token::Symbol('\n')) => {}
+                                Some(Token::Symbol(']')) => break Value::List(list),
+                                Some(Token::Text(t)) if item_allowed => {
+                                    list.push(t);
+                                    item_allowed = false;
+                                }
+                                Some(Token::Symbol(',')) if !item_allowed => item_allowed = true,
+                                _ => return Err(error()),
+                            }
+                        }
+                    }
+                    _ => return Err(error()),
+                };
+                Entry::Setting(key, value)
+            }
+            Token::Symbol(_) => return Err(error()),
+        };
+        // One entry per line.
+        if tokens.next().is_some_and(|t| t.1 != Token::Symbol('\n')) {
+            return Err(error());
+        }
+        entries.push((line, entry));
+    }
+    Ok(entries)
+}
+
+/// The tokens with their line. Each line ends with a `\n` symbol.
+fn tokens(text: &str) -> Result<Vec<(usize, Token)>, String> {
+    let mut tokens = Vec::new();
+    for (row, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        let row = row + 1;
+        let mut chars = line.chars().peekable();
+        while let Some(c) = chars.next() {
+            let token = match c {
+                '#' => break,
+                c if c.is_whitespace() => continue,
+                '[' | ']' | '=' | ',' => Token::Symbol(c),
+                '"' => {
+                    let mut text = String::new();
+                    loop {
+                        match chars.next() {
+                            Some('"') => break Token::Text(text),
+                            Some(c) if c != '\\' => text.push(c),
+                            _ => {
+                                return Err(format!(
+                                    "{FILE_NAME}, line {row}: string not closed, or with a `\\`"
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    let mut word = c.to_string();
+                    while let Some(c) =
+                        chars.next_if(|c| c.is_alphanumeric() || matches!(c, '-' | '_'))
+                    {
+                        word.push(c);
+                    }
+                    Token::Word(word)
+                }
+            };
+            tokens.push((row, token));
+        }
+        tokens.push((row, Token::Symbol('\n')));
+    }
+    Ok(tokens)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_every_form() {
+        let settings = Settings::read(
+            "# Settings\ndisable = [\"size-zero\", # no\n\t\"in-keys\",\n]\nenable = [\"global-random\"]\n\
+             exclude = []\r\ncheck-function = \"check\"\nmin-font-size = 14\n\n[banned-words]\n\
+             debug = \"details\"\n\"Übersicht\" = \"overview\"\n",
+        )
+        .unwrap();
+        assert_eq!(settings.disable, ["size-zero", "in-keys"]);
+        let rules = [
+            "size-zero",
+            "global-random",
+            "collapsible-else-if",
+            "unseeded-rng",
+        ];
+        assert_eq!(
+            rules.map(|r| settings.is_enabled(r)),
+            [false, true, true, false]
+        );
+        assert_eq!(settings.check_function.as_deref(), Some("check"));
+        assert_eq!(
+            (settings.exclude.len(), settings.min_font_size),
+            (0, Some(14))
+        );
+        let words: Vec<_> = settings
+            .banned_words
+            .iter()
+            .map(|(word, _)| word.as_str())
+            .collect();
+        assert_eq!(words, ["debug", "übersicht"]);
+        assert_eq!(Settings::read(""), Ok(Settings::default()));
+    }
+
+    #[test]
+    fn says_where_a_mistake_is() {
+        for (text, line) in [
+            ("\ndisabel = []", 2),
+            ("disable = [\"unknown\"]", 1),
+            ("enable = [\"size-zero\"]", 1),
+            ("disable = \"size-zero\"", 1),
+            ("exclude = [\"ven*\"]", 1),
+            ("exclude = [\"res://vendor\"]", 1),
+            ("min-font-size = 14px", 1),
+            ("disable = [\"in-keys\" \"size-zero\"]", 1),
+            ("palette = \"a.gd", 1),
+            ("palette = \"a\" spacings = \"b\"", 1),
+            ("palette", 1),
+            ("[other]", 1),
+            ("disable = [", 1),
+        ] {
+            let message = Settings::read(text).unwrap_err();
+            assert!(
+                message.contains(&format!("line {line}:")),
+                "{text}: {message}"
+            );
+        }
+    }
+
+    #[test]
+    fn patterns_and_folders() {
+        let settings = Settings::default();
+        for name in ["test_a.gd", "x/a_test.gd"] {
+            assert!(settings.is_test(name), "{name}");
+        }
+        for name in ["test/a.gd", "contest_a.gd", "a_tests.gd"] {
+            assert!(!settings.is_test(name), "{name}");
+        }
+        assert!(matches("*captur*", "my_captures.gd") && !matches("a*b", "ab_c"));
+        assert!(settings.excluded("addons/gut/a.gd"));
+        for path in ["addons_a.gd", "x/addons/a.gd"] {
+            assert!(!settings.excluded(path), "{path}");
+        }
+    }
+}

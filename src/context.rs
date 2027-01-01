@@ -1,0 +1,204 @@
+//! What a rule receives for a file, and the helpers rules share.
+
+use gdsyntax::ast::{self, AstNode, CallExpr, Expr};
+use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
+
+use crate::index::Index;
+use crate::project::{Declaration, Project};
+
+pub struct Context<'a> {
+    pub tree: &'a SyntaxTree,
+    /// Relative to the project folder, with `/` on every system.
+    pub file: &'a str,
+    pub project: &'a Project,
+    /// In source order, `##` included.
+    pub comments: &'a [SyntaxToken],
+    index: &'a Index<'a>,
+}
+
+impl<'a> Context<'a> {
+    pub fn new(
+        tree: &'a SyntaxTree,
+        index: &'a Index<'a>,
+        file: &'a str,
+        project: &'a Project,
+    ) -> Self {
+        Context {
+            tree,
+            file,
+            project,
+            comments: &index.comments,
+            index,
+        }
+    }
+
+    /// The nodes of a kind, in source order.
+    pub fn nodes<N: AstNode>(&self, kind: SyntaxKind) -> impl Iterator<Item = N> {
+        nodes(self.index, kind)
+    }
+
+    /// The code of this file uses the name, strings and comments aside.
+    pub fn writes(&self, name: &str) -> bool {
+        self.index.names.contains_key(name)
+    }
+
+    /// The calls `name(...)` and `x.name(...)` to one of these names, in source order. Almost free
+    /// when the file writes none of them: prefer it to `nodes(SyntaxKind::CALL)`.
+    pub fn calls(&self, names: &[&str]) -> impl Iterator<Item = CallExpr> {
+        names
+            .iter()
+            .any(|name| self.writes(name))
+            .then(|| self.nodes::<CallExpr>(SyntaxKind::CALL))
+            .into_iter()
+            .flatten()
+            .filter(|call| called_token(call).is_some_and(|t| names.contains(&t.text())))
+    }
+
+    /// What this file declares, in source order.
+    pub fn declarations(&self) -> &'a [Declaration] {
+        self.project
+            .script(self.file)
+            .map_or(&[], |script| &script.declarations)
+    }
+
+    /// See `Settings::is_test`.
+    pub fn is_test(&self) -> bool {
+        self.project.settings.is_test(self.file)
+    }
+
+    /// Where to report a problem with the whole file: an ignore comment always fits above.
+    pub fn file_start(&self) -> usize {
+        start(self.tree.root())
+    }
+}
+
+/// See `Context::nodes`.
+pub fn nodes<N: AstNode>(index: &Index, kind: SyntaxKind) -> impl Iterator<Item = N> {
+    index
+        .nodes
+        .get(kind as usize)
+        .into_iter()
+        .flatten()
+        .filter_map(|node| N::cast(node.clone()))
+}
+
+pub fn strip_parens(mut e: Expr) -> Expr {
+    while let Expr::Paren(p) = &e {
+        let Some(inner) = p.inner() else { break };
+        e = inner;
+    }
+    e
+}
+
+/// The code tokens joined by one space, so that layout does not matter when comparing.
+pub fn code(node: &SyntaxNode) -> String {
+    let tokens: Vec<String> = ast::code_tokens(node)
+        .map(|t| t.text().to_string())
+        .collect();
+    tokens.join(" ")
+}
+
+/// `code(a) == code(b)`, without building either text.
+pub fn same_code(a: &SyntaxNode, b: &SyntaxNode) -> bool {
+    let (mut a, mut b) = (ast::code_tokens(a), ast::code_tokens(b));
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => return true,
+            (Some(x), Some(y)) if x.text() == y.text() => {}
+            _ => return false,
+        }
+    }
+}
+
+/// The `f` of `f(...)` or `x.f(...)`.
+pub fn called_name(call: &CallExpr) -> Option<String> {
+    called_token(call).map(|t| t.text().to_string())
+}
+
+fn called_token(call: &CallExpr) -> Option<SyntaxToken> {
+    match call.callee()? {
+        Expr::Name(n) => n.name(),
+        Expr::Attribute(a) => a.name(),
+        _ => None,
+    }
+}
+
+/// The `x` of `x.f(...)`.
+pub fn receiver(call: &CallExpr) -> Option<Expr> {
+    match call.callee()? {
+        Expr::Attribute(a) => a.base(),
+        _ => None,
+    }
+}
+
+pub fn receiver_code(call: &CallExpr) -> Option<String> {
+    receiver(call).map(|r| code(r.syntax()))
+}
+
+/// The closest function or lambda, `None` for a class member.
+pub fn enclosing_function(node: &SyntaxNode) -> Option<SyntaxNode> {
+    node.ancestors()
+        .find(|a| matches!(a.kind(), SyntaxKind::FUNC | SyntaxKind::LAMBDA))
+}
+
+/// The function declares this name as a parameter, a variable or a loop variable.
+pub fn is_local(function: &SyntaxNode, name: &str) -> bool {
+    function.descendants().any(|n| {
+        let declared = match n.kind() {
+            SyntaxKind::VAR => ast::Var::cast(n).and_then(|v| v.name()),
+            SyntaxKind::PARAM => ast::Param::cast(n).and_then(|p| p.name()),
+            SyntaxKind::FOR_STMT => ast::ForStmt::cast(n).and_then(|f| f.variable()),
+            _ => None,
+        };
+        declared.is_some_and(|t| t.text() == name)
+    })
+}
+
+/// The offset of the first code token: the node itself may start with blanks.
+pub fn start(node: &SyntaxNode) -> usize {
+    // Not `ast::code_range`, which reads the whole node to find its end.
+    ast::code_tokens(node)
+        .next()
+        .map_or_else(|| node.text_range(), |token| token.text_range())
+        .start()
+        .into()
+}
+
+/// The text of a string constant as `Script::constants` holds it, whatever its quotes.
+pub fn string_content(code: &str) -> Option<&str> {
+    ['"', '\''].iter().find_map(|quote| {
+        code.strip_prefix(*quote)
+            .and_then(|rest| rest.strip_suffix(*quote))
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn helpers() {
+        let tree = gdsyntax::parse("# d\nfunc f():\n\t((a.b(1,  # c\n\t\t2)))\n\tc()\n");
+        let index = Index::new(&tree);
+        let project = crate::testing::project(&[]);
+        let cx = Context::new(&tree, &index, "a.gd", &project);
+        let call: CallExpr = cx.nodes(SyntaxKind::CALL).next().unwrap();
+        assert_eq!(called_name(&call).as_deref(), Some("b"));
+        assert_eq!(code(call.syntax()), "a . b ( 1 , 2 )");
+        assert!(same_code(call.syntax(), call.syntax()));
+        let other: CallExpr = cx.nodes(SyntaxKind::CALL).nth(1).unwrap();
+        assert!(!same_code(call.syntax(), other.syntax()));
+        assert_eq!(cx.comments.len(), 2);
+        let paren = cx.nodes(SyntaxKind::PAREN_EXPR).next().unwrap();
+        let inner = strip_parens(Expr::Paren(paren));
+        assert_eq!(start(inner.syntax()), start(call.syntax()));
+        assert_eq!(cx.file_start(), 4);
+        assert!(cx.writes("a") && !cx.writes("d"));
+        let calls = |names: &[&str]| cx.calls(names).count();
+        assert_eq!(
+            [calls(&["b", "c"]), calls(&["a"]), calls(&["z"])],
+            [2, 0, 0]
+        );
+        assert!(cx.declarations().is_empty());
+    }
+}

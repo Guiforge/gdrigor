@@ -1,0 +1,76 @@
+//! A computation or a value alone on its line does nothing.
+
+use gdsyntax::ast::{AstNode, BinaryOp, Expr, ExprStmt, StringStatement};
+use gdsyntax::literal::LiteralValue;
+use gdsyntax::{SyntaxKind, SyntaxNode};
+
+use crate::context::{Context, start};
+use crate::rules::{Finding, Rule};
+
+pub const RULE: Rule = Rule {
+    name: "standalone-expression",
+    skip_tests: false,
+    check,
+};
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    let statements = cx
+        .nodes::<ExprStmt>(SyntaxKind::EXPR_STMT)
+        .filter_map(|s| s.expr())
+        .filter(has_no_effect)
+        .map(|e| finding(e.syntax()));
+    // At class level, a string used as a comment has its own node kind.
+    let strings = cx
+        .nodes::<StringStatement>(SyntaxKind::STRING_STATEMENT)
+        .map(|c| finding(c.syntax()));
+    findings.extend(statements.chain(strings));
+}
+
+fn has_no_effect(e: &Expr) -> bool {
+    match e {
+        // `ready and start()` is a short `if`.
+        Expr::Binary(b) if matches!(b.op(), Some(BinaryOp::And | BinaryOp::Or)) => {
+            !matches!(b.rhs(), Some(Expr::Call(_) | Expr::Await(_)))
+        }
+        Expr::Binary(_) | Expr::TypeTest(_) | Expr::Cast(_) => true,
+        Expr::Literal(l) => !matches!(
+            l.value(),
+            Some(LiteralValue::StringName(_) | LiteralValue::NodePath(_))
+        ),
+        _ => false,
+    }
+}
+
+fn finding(node: &SyntaxNode) -> Finding {
+    Finding {
+        offset: start(node),
+        message:
+            "line with no effect: assign or use the value, or delete it (comments start with `#`)"
+                .to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    #[test]
+    fn reports() {
+        let source = "\"\"\"doc\"\"\"\n\nfunc f(a):\n\ta == 1\n\t1\n\t\"x\"\n\ttrue\n\ta is Node\n";
+        assert_eq!(findings(&RULE, source), [1, 4, 5, 6, 7, 8]);
+    }
+
+    #[test]
+    fn reports_the_value_line() {
+        // The statement starts at its annotation; the finding points at the value.
+        let source = "func f():\n\t@warning_ignore(\"unused_variable\")\n\t1\n";
+        assert_eq!(findings(&RULE, source), [3]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        let source = "func f(a):\n\ta = 1\n\ta += 1\n\tg(a)\n\ta.h()\n\tawait a.i()\n\ta.j\n\ta and g()\n\tvar _b = a == 1\n";
+        assert!(findings(&RULE, source).is_empty());
+    }
+}

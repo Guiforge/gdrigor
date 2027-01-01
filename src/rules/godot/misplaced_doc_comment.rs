@@ -1,0 +1,186 @@
+//! Godot attaches a `##` block only to a declaration on the very next line, otherwise the
+//! documentation vanishes without a word (checked with `--doctool` on 4.8).
+
+use gdsyntax::ast::is_code;
+use gdsyntax::{SyntaxKind, SyntaxToken};
+
+use crate::context::{Context, start};
+use crate::rules::{Finding, Rule};
+
+pub const RULE: Rule = Rule {
+    name: "misplaced-doc-comment",
+    skip_tests: false,
+    check,
+};
+
+// These annotations stand alone: a `##` above them documents nothing.
+const STANDALONE_ANNOTATIONS: &[&str] = &[
+    "@export_category",
+    "@export_group",
+    "@export_subgroup",
+    "@warning_ignore_start",
+    "@warning_ignore_restore",
+];
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    let lines: Vec<&str> = cx.tree.source().lines().map(str::trim).collect();
+    let docs: Vec<(usize, &SyntaxToken)> = cx
+        .comments
+        .iter()
+        .filter(|c| c.kind() == SyntaxKind::DOC_COMMENT)
+        .filter_map(|c| {
+            let line = cx.tree.position(c.text_range().start().into()).line;
+            let row = line.checked_sub(1)?;
+            // Godot keeps a trailing `##`, unless it follows an annotation on its own line.
+            (lines.get(row)?.starts_with("##") || follows_annotation(c)).then_some((row, c))
+        })
+        .collect();
+    let header = header_end(cx);
+    let blocks = docs.chunk_by(|a, b| a.0 + 1 == b.0);
+    for (index, block) in blocks.enumerate() {
+        let (Some(&(first, comment)), Some(&(last, _))) = (block.first(), block.last()) else {
+            continue;
+        };
+        // The first block of the header documents the script, even when detached.
+        let of_script = index == 0 && usize::from(comment.text_range().start()) < header;
+        if of_script || comment.text().starts_with("###") || is_plain_comment(cx, comment) {
+            continue;
+        }
+        let cause = if is_between_annotation_and_declaration(comment) {
+            "it comes after the annotation, move it above"
+        } else {
+            match lines.get(last + 1) {
+                None => "nothing follows it, remove it or write `#`",
+                Some(&"") => "a blank line follows it, attach it to its declaration",
+                Some(l) if l.starts_with('#') => {
+                    "a `#` comment follows it, move that comment (or `# fmt: off`) above"
+                }
+                Some(l)
+                    if STANDALONE_ANNOTATIONS
+                        .iter()
+                        .any(|a| l.split(['(', ' ']).next() == Some(a)) =>
+                {
+                    "a group annotation follows it, move it below the annotation"
+                }
+                Some(_) => continue,
+            }
+        };
+        findings.push(Finding {
+            offset: comment.text_range().start().into(),
+            message: format!(
+                "documentation lost (line {}), Godot ignores this `##`: {cause}",
+                first + 1
+            ),
+        });
+    }
+}
+
+/// `@export ## d` then `var a`: Godot loses that documentation.
+fn follows_annotation(comment: &SyntaxToken) -> bool {
+    std::iter::successors(comment.prev_token(), SyntaxToken::prev_token)
+        .find(is_code)
+        .is_some_and(|t| {
+            t.parent_ancestors()
+                .any(|a| a.kind() == SyntaxKind::ANNOTATION_NODE)
+        })
+        && is_between_annotation_and_declaration(comment)
+}
+
+/// The offset of the first declaration other than `class_name` and `extends`.
+fn header_end(cx: &Context) -> usize {
+    cx.tree
+        .root()
+        .children()
+        .find(|n| {
+            !matches!(
+                n.kind(),
+                SyntaxKind::CLASS_NAME | SyntaxKind::EXTENDS | SyntaxKind::ANNOTATION_NODE
+            )
+        })
+        .map_or(usize::MAX, |n| start(&n))
+}
+
+/// In a function body or a literal, `##` is an ordinary comment.
+fn is_plain_comment(cx: &Context, comment: &SyntaxToken) -> bool {
+    let column = |offset: usize| cx.tree.position(offset).column;
+    let indent = column(comment.text_range().start().into());
+    comment.parent_ancestors().any(|a| match a.kind() {
+        SyntaxKind::DICT | SyntaxKind::ARRAY | SyntaxKind::ARG_LIST => true,
+        // The tree also puts in a function the comments that follow it.
+        SyntaxKind::FUNC | SyntaxKind::LAMBDA | SyntaxKind::PROPERTY => indent > column(start(&a)),
+        _ => false,
+    })
+}
+
+fn is_between_annotation_and_declaration(comment: &SyntaxToken) -> bool {
+    let Some(parent) = comment.parent() else {
+        return false;
+    };
+    matches!(
+        parent.kind(),
+        SyntaxKind::VAR | SyntaxKind::FUNC | SyntaxKind::CONST | SyntaxKind::SIGNAL
+    ) && parent.children().any(|n| {
+        n.kind() == SyntaxKind::ANNOTATION_NODE
+            && n.text_range().end() <= comment.text_range().start()
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    const HEADER: &str = "extends Node\nconst Z := 1\n";
+
+    #[test]
+    fn reports() {
+        for rest in [
+            "## d\n\nconst A := 1\n",
+            "## d\n# fmt: off\nconst A := 1\n# fmt: on\n",
+            "## d\n# note\nfunc f():\n\tpass\n",
+            "## d\n@export_group(\"g\")\nvar a := 1\n",
+            "@export\n## d\nvar a := 1\n",
+            "@export_range(0, 1) ## d\nvar a := 1\n",
+            "@export ## d\nvar a := 1\n",
+            "func f():\n\tpass\n## d\n\nfunc g():\n\tpass\n",
+            "enum E {\n\t## d\n\t# x\n\tONE,\n}\n",
+            "class I:\n\t## d\n\n\tvar a := 1\n",
+            "var a := 1\n## d\n",
+        ] {
+            let source = format!("{HEADER}{rest}");
+            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+        }
+        // The second header block no longer documents the script.
+        assert_eq!(findings(&RULE, "## s\n\n## d\n\nextends Node\n"), [3]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        for rest in [
+            "## d\nconst A := 1\n",
+            "# fmt: off\n## d\nconst A := 1\n# fmt: on\n",
+            "## d\n@onready\n\nvar a := 1\n",
+            "## d\n@export\n# note\nvar a := 1\n",
+            "const A := 1 ## d\n# x\n",
+            "@export var a := 1 ## d\n",
+            "var a := 1:\n\tget:\n\t\t## d\n\n\t\treturn a\n",
+            "# gdrigor: ignore=misplaced-doc-comment (x)\n## d\n\nconst A := 1\n",
+            "### Banner\n\nconst A := 1\n",
+            "func f():\n\t## d\n\n\tpass\n",
+            "const T := [\n\t## d\n\n\t1,\n]\n",
+            // After a function, the tree puts the `##` in its body.
+            "func f():\n\tpass\n\n## d\nfunc g():\n\tpass\n",
+            "class I:\n\tfunc f():\n\t\tpass\n\t## d\n\tvar a := 1\n",
+        ] {
+            let source = format!("{HEADER}{rest}");
+            assert_eq!(findings(&RULE, &source), [0usize; 0], "{source}");
+        }
+        for source in [
+            "extends Node\n\n## script\n\nconst A := 1\n",
+            "## script\n# note\nextends Node\n",
+            "extends Node\n## script\n# fmt: off\nconst A := 1\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [0usize; 0], "{source}");
+        }
+    }
+}

@@ -1,0 +1,1913 @@
+# Rules
+
+Every alert carries the name of a rule. Look that name up on this page.
+
+Each rule has a bad example, which is reported, and a good one, which is not.
+
+Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter for every rule:
+
+- `disable = ["size-zero"]` turns rules off.
+- `tests` lists the file names that are tests, `["test_*", "*_test.gd"]` by default. Rules marked *Not in tests.* skip these files.
+- `exclude` lists the folders that are read but never judged, `["addons"]` by default.
+
+*Off by default.* marks a rule that runs only when it is listed in `enable`. *Needs `key`.* marks a rule that stays silent until that key is set.
+
+`read-error` is not a rule: the file could not be read or parsed. It cannot be disabled or ignored.
+
+## Summary
+
+**Naming**
+
+| Rule | Reports |
+| --- | --- |
+| [function-name](#function-name) | a function that is not in `snake_case` |
+| [class-name](#class-name) | a `class_name` that is not in `PascalCase` |
+| [signal-name](#signal-name) | a signal that is not in `snake_case` |
+| [variable-name](#variable-name) | a variable that is not in `snake_case` |
+| [function-argument-name](#function-argument-name) | an argument that is not in `snake_case` |
+| [loop-variable-name](#loop-variable-name) | a `for` variable that is not in `snake_case` |
+| [enum-name](#enum-name) | an enum that is not in `PascalCase` |
+| [enum-member-name](#enum-member-name) | an enum member that is not in `CONSTANT_CASE` |
+| [constant-name](#constant-name) | a constant that is not in `CONSTANT_CASE` |
+
+**Structure**
+
+| Rule | Reports |
+| --- | --- |
+| [comparison-with-itself](#comparison-with-itself) | `x == x` |
+| [duplicated-load](#duplicated-load) | the same file loaded twice |
+| [no-else-return](#no-else-return) | an `else` after a `return` |
+| [private-access](#private-access) | a `_name` member used from another class |
+| [standalone-expression](#standalone-expression) | a line that does nothing |
+| [unnecessary-pass](#unnecessary-pass) | a `pass` next to other code |
+| [unused-argument](#unused-argument) | a parameter that is never read |
+
+**Common mistakes**
+
+| Rule | Reports |
+| --- | --- |
+| [size-zero](#size-zero) | `size() == 0` instead of `is_empty()` |
+| [self-assignment](#self-assignment) | `x = x` |
+| [duplicate-match-pattern](#duplicate-match-pattern) | the same pattern twice in a `match` |
+| [duplicate-condition](#duplicate-condition) | the same condition twice in an `if`/`elif` chain |
+| [in-keys](#in-keys) | `k in d.keys()` |
+| [modified-while-iterating](#modified-while-iterating) | removing from a list while looping over it |
+| [ignored-result](#ignored-result) | a computed result that is thrown away |
+| [map-for-side-effect](#map-for-side-effect) | `map()` used as a loop |
+| [format-arguments](#format-arguments) | a format string with the wrong number of values |
+| [loop-variable-overwrite](#loop-variable-overwrite) | a value written to the `for` variable, then lost |
+| [non-strict-sort-comparator](#non-strict-sort-comparator) | a sort that uses `<=`, `>=` or random numbers |
+| [nan-comparison](#nan-comparison) | `x == NAN` |
+| [collapsible-else-if](#collapsible-else-if) | an `else` that only holds an `if` |
+| [needless-bool](#needless-bool) | `true if c else false` |
+| [identical-branches](#identical-branches) | an `if` and an `else` that do the same thing |
+| [range-zero-start](#range-zero-start) | `range(0, n)` |
+| [repeated-string](#repeated-string) | the same word tested in three files |
+| [too-many-arguments](#too-many-arguments) | more than six parameters |
+
+**Conventions**
+
+| Rule | Reports |
+| --- | --- |
+| [global-random](#global-random) | a random draw that cannot be replayed |
+| [copied-name](#copied-name) | a text typed by hand when a constant holds it |
+| [unseeded-rng](#unseeded-rng) | a random number generator without a seed |
+| [copied-color](#copied-color) | a color copied from the palette |
+| [off-scale-spacing](#off-scale-spacing) | a UI spacing outside the allowed list |
+| [button-without-focus-none](#button-without-focus-none) | a button that can take keyboard focus |
+| [banned-word](#banned-word) | a word you never want to show to players |
+| [hardcoded-user-path](#hardcoded-user-path) | a `user://` path written by hand |
+| [small-font](#small-font) | a font size below your minimum |
+| [unconditional-redraw](#unconditional-redraw) | a redraw on every frame |
+| [missing-res-path](#missing-res-path) | a `res://` file that does not exist |
+| [missing-uid](#missing-uid) | a script without its `.uid` file |
+| [undocumented-script](#undocumented-script) | a script without a `##` comment at the top |
+
+**Godot**
+
+| Rule | Reports |
+| --- | --- |
+| [objects-from-file](#objects-from-file) | reading data in a way that can run code |
+| [load-user-resource](#load-user-resource) | `load` on a `user://` file |
+| [unchecked-file-open](#unchecked-file-open) | a file used without checking that it opened |
+| [await-killable-tween](#await-killable-tween) | waiting for a tween that can be killed |
+| [tween-without-kill](#tween-without-kill) | a tween restarted without killing the old one |
+| [unbound-tree-tween](#unbound-tree-tween) | a tween that outlives its node |
+| [await-in-process](#await-in-process) | an `await` in code that runs every frame |
+| [load-in-process](#load-in-process) | a load or a search on every frame |
+| [typed-array-from-map](#typed-array-from-map) | the result of `map` stored in a typed array |
+| [shallow-nested-copy](#shallow-nested-copy) | a copy that still shares its content |
+| [assert-with-side-effect](#assert-with-side-effect) | an action hidden in an `assert` |
+| [string-signal-connect](#string-signal-connect) | a signal named by a string |
+| [fragile-node-path](#fragile-node-path) | a node path that breaks easily |
+| [find-child-unowned](#find-child-unowned) | a search that misses nodes created by code |
+| [shared-resource-mutation](#shared-resource-mutation) | a change to a shared resource |
+| [allocation-in-draw](#allocation-in-draw) | a style, font or texture created on every frame |
+| [await-in-live-iteration](#await-in-live-iteration) | an `await` while looping over a shared list |
+| [regex-in-loop](#regex-in-loop) | a regular expression compiled again and again |
+| [unchecked-regex-match](#unchecked-regex-match) | a `search` result used without a check |
+| [invalid-regex](#invalid-regex) | a malformed pattern |
+| [misplaced-doc-comment](#misplaced-doc-comment) | a `##` comment that Godot ignores |
+| [await-emitted-signal](#await-emitted-signal) | an `await` on a signal that was just emitted |
+| [use-after-free](#use-after-free) | an object used after `free()` |
+| [repeated-lambda-connect](#repeated-lambda-connect) | a lambda connected again on every call |
+| [remove-child-without-free](#remove-child-without-free) | a node removed, then forgotten |
+| [call-by-literal-name](#call-by-literal-name) | `call("name")` instead of a checked call |
+| [inexact-float-equality](#inexact-float-equality) | `x == 1.1` |
+
+**Typing**
+
+| Rule | Reports |
+| --- | --- |
+| [untyped-array](#untyped-array) | an `Array` without an element type |
+| [untyped-dictionary](#untyped-dictionary) | a `Dictionary` without types |
+| [variant-dictionary-value](#variant-dictionary-value) | `Dictionary[K, Variant]` |
+| [untyped-nested-container](#untyped-nested-container) | a list of lists or of dictionaries |
+| [explicit-variant](#explicit-variant) | `Variant` written as a type |
+| [dictionary-return](#dictionary-return) | `return {...}` with fixed keys |
+| [tuple-return](#tuple-return) | `return [a, b]` |
+| [parameter-read-by-keys](#parameter-read-by-keys) | a parameter read through several fixed keys |
+| [dictionary-as-object](#dictionary-as-object) | a dictionary used as an object |
+| [int-constants-as-enum](#int-constants-as-enum) | constants that count 0, 1, 2 |
+| [two-bool-parameters](#two-bool-parameters) | two boolean parameters |
+
+**Quality**
+
+| Rule | Reports |
+| --- | --- |
+| [function-too-long](#function-too-long) | a function of more than 80 lines |
+| [too-complex](#too-complex) | too many paths in a function |
+| [deep-nesting](#deep-nesting) | more than four nested blocks |
+| [file-too-long](#file-too-long) | a script of more than 1000 lines |
+| [identical-elif](#identical-elif) | two neighboring branches that do the same thing |
+| [commented-out-code](#commented-out-code) | code left in a comment |
+| [inner-class-name](#inner-class-name) | an inner class that is not in `PascalCase` |
+| [collapsible-if](#collapsible-if) | an `if` that only holds an `if` |
+| [negated-comparison](#negated-comparison) | `not (a == b)` |
+| [non-augmented-assignment](#non-augmented-assignment) | `a = a + 1` |
+| [has-then-index](#has-then-index) | `d[k] if d.has(k) else x` |
+| [nested-ternary](#nested-ternary) | a ternary inside a ternary |
+| [unknown-doc-param](#unknown-doc-param) | documentation that names a missing parameter |
+
+**Unused code**
+
+| Rule | Reports |
+| --- | --- |
+| [unused-function](#unused-function) | a function that nothing calls |
+| [unused-constant](#unused-constant) | a constant that nothing reads |
+| [unused-signal](#unused-signal) | a signal that nothing emits or listens to |
+| [unused-member](#unused-member) | a class variable that is never used |
+| [unused-class](#unused-class) | a class that nothing uses |
+| [unused-enum-member](#unused-enum-member) | an enum value that is never used |
+| [only-used-by-tests](#only-used-by-tests) | game code that only tests use |
+| [incomplete-enum-match](#incomplete-enum-match) | a `match` that forgets values of an enum |
+| [unknown-input-action](#unknown-input-action) | an input action missing from `project.godot` |
+| [unused-script](#unused-script) | a script that nothing refers to |
+
+**Tests**
+
+| Rule | Reports |
+| --- | --- |
+| [test-never-run](#test-never-run) | a test function that nothing running reaches |
+| [test-without-check](#test-without-check) | a test step that checks nothing |
+| [always-true-check](#always-true-check) | a check that cannot fail |
+| [duplicate-check-name](#duplicate-check-name) | two checks with the same name in a file |
+
+**Ignore comments**
+
+| Rule | Reports |
+| --- | --- |
+| [invalid-ignore](#invalid-ignore) | a malformed ignore comment |
+| [unused-ignore](#unused-ignore) | an ignore comment that no longer hides anything |
+
+## Naming
+
+These nine rules have the same names and accept the same cases as the linter of [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter), by GDQuest. Accented letters are refused. A leading `_` is fine, except for classes, enums and enum members.
+
+### function-name
+
+Functions are written in `snake_case`, like those of Godot. Lambdas are not checked.
+
+```gdscript
+# Bad
+func DoIt():
+	pass
+# Good
+func do_it():
+	pass
+```
+
+### class-name
+
+The name after `class_name` is written in `PascalCase`, so that it does not look like a variable. Inner classes have their own rule, [inner-class-name](#inner-class-name).
+
+```gdscript
+# Bad
+class_name my_city
+# Good
+class_name MyCity
+```
+
+### signal-name
+
+Signals are written in `snake_case`.
+
+```gdscript
+# Bad
+signal Finished
+# Good
+signal finished
+```
+
+### variable-name
+
+Variables are written in `snake_case`. A variable set with `preload(...)` or `load(...)` may also be in `PascalCase`, because it holds a class or a scene.
+
+```gdscript
+# Bad
+var myCity = 1
+# Good
+var my_city = 1
+```
+
+### function-argument-name
+
+Function arguments are written in `snake_case`. Arguments of `_init`, lambdas and signals are not checked, nor is `...rest`.
+
+```gdscript
+# Bad
+func f(City):
+	print(City)
+# Good
+func f(city):
+	print(city)
+```
+
+### loop-variable-name
+
+The variable of a `for` is written in `snake_case`.
+
+```gdscript
+# Bad
+func f(cities):
+	for City in cities:
+		print(City)
+# Good
+func f(cities):
+	for city in cities:
+		print(city)
+```
+
+### enum-name
+
+Named enums are written in `PascalCase`.
+
+```gdscript
+# Bad
+enum state { IDLE }
+# Good
+enum State { IDLE }
+```
+
+### enum-member-name
+
+Enum members are written in `CONSTANT_CASE`.
+
+```gdscript
+# Bad
+enum State { idle }
+# Good
+enum State { IDLE }
+```
+
+### constant-name
+
+Constants are written in `CONSTANT_CASE`. A constant set with `preload(...)` may also be in `PascalCase`.
+
+```gdscript
+# Bad
+const maximum = 1
+# Good
+const MAXIMUM = 1
+```
+
+## Structure
+
+These seven rules also take their names from the GDQuest linter, with fewer false alarms.
+
+### comparison-with-itself
+
+`x == x` always gives the same answer, so one of the two sides is wrong. To test for `NAN`, use `is_nan(x)`. Comparisons that contain a call are not reported: `g() == g()` can change.
+
+```gdscript
+# Bad
+func f(x):
+	var same = x == x
+# Good
+func f(x, y):
+	var same = x == y
+```
+
+### duplicated-load
+
+The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant.
+
+```gdscript
+# Bad
+func f():
+	var a = load("res://a.tres")
+	var b = load("res://a.tres")
+# Good
+const A := preload("res://a.tres")
+func f():
+	var a = A
+	var b = A
+```
+
+### no-else-return
+
+After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`.
+
+```gdscript
+# Bad
+func f(a):
+	if a:
+		return 1
+	else:
+		return 2
+# Good
+func f(a):
+	if a:
+		return 1
+	return 2
+```
+
+### private-access
+
+A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()` or `other as City`.
+
+```gdscript
+# Bad
+func f(city):
+	city._grow()
+# Good
+func f(city):
+	city.grow()
+```
+
+### standalone-expression
+
+A value or an operation alone on its line does nothing. It is often `==` typed instead of `=`. For a comment, use `#` rather than a string.
+
+```gdscript
+# Bad
+func f(a):
+	a == 1
+# Good
+func f(a):
+	a = 1
+```
+
+### unnecessary-pass
+
+`pass` fills an empty block. Next to another statement, or a second `pass`, it is useless: delete it.
+
+```gdscript
+# Bad
+func f():
+	pass
+	print(1)
+# Good
+func f():
+	print(1)
+```
+
+### unused-argument
+
+A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed.
+
+```gdscript
+# Bad
+func f(a):
+	pass
+# Good
+func f(_a):
+	pass
+```
+
+## Common mistakes
+
+### size-zero
+
+`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine.
+
+```gdscript
+# Bad
+func f(items):
+	var nothing = items.size() == 0
+# Good
+func f(items):
+	var nothing = items.is_empty()
+```
+
+### self-assignment
+
+`x = x` does nothing. Another name was probably meant, often `self.x = x`. Targets that contain a call are not reported.
+
+```gdscript
+# Bad
+func f(city):
+	city = city
+# Good
+var city
+func f(new_city):
+	city = new_city
+```
+
+### duplicate-match-pattern
+
+Godot accepts the same pattern twice in a `match`, but the second branch never runs. A pattern may come back after a branch with `when`. Patterns with `var` are not checked.
+
+```gdscript
+# Bad
+func f(x):
+	match x:
+		1:
+			print("a")
+		1:
+			print("b")
+# Good
+func f(x):
+	match x:
+		1:
+			print("a")
+		2:
+			print("b")
+```
+
+### duplicate-condition
+
+An `elif` that repeats an earlier condition never runs. Conditions with a call or an `await` are not checked, because their answer can change.
+
+```gdscript
+# Bad
+func f(a):
+	if a == 1:
+		print("a")
+	elif a == 1:
+		print("b")
+# Good
+func f(a):
+	if a == 1:
+		print("a")
+	elif a == 2:
+		print("b")
+```
+
+### in-keys
+
+`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop.
+
+```gdscript
+# Bad
+func f(k, d):
+	var found = k in d.keys()
+# Good
+func f(k, d):
+	var found = k in d
+```
+
+### modified-while-iterating
+
+Removing from or inserting into a list while looping over it skips elements. Loop over a copy, or leave the loop right after the change. `append` and `push_back` are allowed.
+
+```gdscript
+# Bad
+func f(units):
+	for unit in units:
+		units.erase(unit)
+# Good
+func f(units):
+	for unit in units.duplicate():
+		units.erase(unit)
+```
+
+### ignored-result
+
+Methods like `strip_edges`, `replace`, `duplicate`, `filter` or `lerp` return a new value and leave the original untouched. Alone on a line, they do nothing. A method name that your project also declares is not reported.
+
+```gdscript
+# Bad
+func f(s: String):
+	s.strip_edges()
+# Good
+func f(s: String):
+	s = s.strip_edges()
+```
+
+### map-for-side-effect
+
+`map()` alone on its line builds an array and throws it away. Write a `for` loop. The rule stays silent if your project declares its own `map` function.
+
+```gdscript
+# Bad
+func f(items):
+	items.map(print)
+# Good
+func f(items):
+	for item in items:
+		print(item)
+```
+
+### format-arguments
+
+A format string with the wrong number of values shows up broken in the game. So does a lone `%`, which must be written `%%`. Values are counted only when they are in an array `[...]`.
+
+```gdscript
+# Bad
+func f(a):
+	var text = "%s and %s" % [a]
+# Good
+func f(a, b):
+	var text = "%s and %s" % [a, b]
+```
+
+### loop-variable-overwrite
+
+Writing to the variable of a `for` does not change the list, so the value is lost. Write to the list by index. No alert if the variable is read again later in the loop.
+
+```gdscript
+# Bad
+func f(names):
+	for name in names:
+		name = "x"
+# Good
+func f(names):
+	for i in names.size():
+		names[i] = "x"
+```
+
+### non-strict-sort-comparator
+
+`sort_custom` expects "strictly before". With `<=`, `>=` or a random number, the order becomes inconsistent. `<=` is fine under `if a.x != b.x`. Only lambdas written in the call are checked.
+
+```gdscript
+# Bad
+func f(items):
+	items.sort_custom(func(a, b): return a <= b)
+# Good
+func f(items):
+	items.sort_custom(func(a, b): return a < b)
+```
+
+### nan-comparison
+
+`NAN` is equal to nothing, not even itself, so the comparison gives the same answer for every `x`. Use `is_nan(x)`.
+
+```gdscript
+# Bad
+func f(x):
+	var bad = x == NAN
+# Good
+func f(x):
+	var bad = is_nan(x)
+```
+
+### collapsible-else-if
+
+An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead.
+
+```gdscript
+# Bad
+func f(a, b):
+	if a:
+		print("a")
+	else:
+		if b:
+			print("b")
+# Good
+func f(a, b):
+	if a:
+		print("a")
+	elif b:
+		print("b")
+```
+
+### needless-bool
+
+`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not` and the condition. No alert when the condition may not be a boolean.
+
+```gdscript
+# Bad
+func f(a):
+	var big = true if a > 1 else false
+# Good
+func f(a):
+	var big = a > 1
+```
+
+### identical-branches
+
+Both sides do the same thing: the condition is useless, or one side is wrong. This covers ternaries and `if`/`else`. Chains with an `elif` are skipped here, see [identical-elif](#identical-elif).
+
+```gdscript
+# Bad
+func f(c, x):
+	var a = x if c else x
+# Good
+func f(c, x, y):
+	var a = x if c else y
+```
+
+### range-zero-start
+
+`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed.
+
+```gdscript
+# Bad
+func f(n):
+	for i in range(0, n):
+		print(i)
+# Good
+func f(n):
+	for i in range(n):
+		print(i)
+```
+
+### repeated-string
+
+*Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file.
+
+```gdscript
+# file: b.gd
+func f(kind):
+	var a = kind == "mine"
+# file: c.gd
+func f(kind):
+	var a = kind == "mine"
+# Bad
+func f(kind):
+	var a = kind == "mine"
+# Good
+func f(kind):
+	var a = kind == Kinds.MINE
+```
+
+### too-many-arguments
+
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class.
+
+```gdscript
+# Bad
+func f(_a, _b, _c, _d, _e, _f, _g):
+	pass
+# Good
+func f(_options: Options):
+	pass
+```
+
+## Conventions
+
+Some of these rules need to know your project. They read `gdrigor.toml`:
+
+```toml
+enable = ["global-random", "unseeded-rng", "button-without-focus-none", "undocumented-script"]
+names = ["units.gd"]
+palette = "theme_colors.gd"
+spacings = "SPACINGS"
+user-root = "SaveData.root()"
+min-font-size = 14
+
+[banned-words]
+bug = "problem"
+```
+
+| Key | Meaning | Rule |
+| --- | --- | --- |
+| `enable` | rules that are off by default | [global-random](#global-random), [unseeded-rng](#unseeded-rng), [button-without-focus-none](#button-without-focus-none), [undocumented-script](#undocumented-script) |
+| `names` | scripts whose text constants are the names used by your game | [copied-name](#copied-name) |
+| `palette` | the script that holds your UI colors | [copied-color](#copied-color), [off-scale-spacing](#off-scale-spacing) |
+| `spacings` | the constant of `palette` that lists the allowed spacings | [off-scale-spacing](#off-scale-spacing) |
+| `user-root` | the expression to use instead of `user://` | [hardcoded-user-path](#hardcoded-user-path) |
+| `min-font-size` | the smallest font size allowed, in pixels | [small-font](#small-font) |
+| `[banned-words]` | `word = "better word"`, one per line | [banned-word](#banned-word) |
+
+Script paths are relative to `project.godot`. Without its key, a rule reports nothing. The examples use the settings above.
+
+[unconditional-redraw](#unconditional-redraw), [missing-res-path](#missing-res-path) and [missing-uid](#missing-uid) need no setting.
+
+### global-random
+
+*Off by default.* `randf()`, `randi()`, `randomize()`, `shuffle()` and `pick_random()` use the global random generator, so a game cannot be replayed from a seed. Draw from your own `RandomNumberGenerator`.
+
+```gdscript
+# Bad
+func f():
+	var a = randf()
+# Good
+func f(rng: RandomNumberGenerator):
+	var a = rng.randf()
+```
+
+### copied-name
+
+*Needs `names`. Not in tests.* A text is typed by hand although a constant of a `names` script holds it. A typo goes unnoticed until you play. Only tests on a text are checked: `==`, `!=`, `in`, `has()` and `match`.
+
+```gdscript
+# file: units.gd
+const LANCER := "lancer"
+# Bad
+func f(kind):
+	var a = kind == "lancer"
+# Good
+func f(kind):
+	var a = kind == Units.LANCER
+```
+
+### unseeded-rng
+
+*Off by default. Not in tests.* In Godot 4 a new generator starts with a random seed, so a game cannot be replayed. Set `.seed` or `.state`, or call `randomize()` if that is what you want. A class member declared with `.new()` is not reported.
+
+```gdscript
+# Bad
+func f():
+	var rng := RandomNumberGenerator.new()
+# Good
+func f():
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 99
+```
+
+### copied-color
+
+*Needs `palette`.* A color that already has a name in the palette is written out again. A change of theme would miss this copy. Use the constant.
+
+```gdscript
+# file: theme_colors.gd
+const TEXT := Color(0.97, 0.93, 0.84)
+# Bad
+var color = Color(0.97, 0.93, 0.84)
+# Good
+var color = ThemeColors.TEXT
+```
+
+### off-scale-spacing
+
+*Needs `palette` and `spacings`. Not in tests.* A separation or a margin is not in your list of spacings, so windows end up slightly different from one another. Pick a value from the list. Negative values and variables are not checked.
+
+```gdscript
+# file: theme_colors.gd
+const SPACINGS: Array[int] = [0, 4, 8]
+# Bad
+func f(box):
+	box.add_theme_constant_override("separation", 5)
+# Good
+func f(box):
+	box.add_theme_constant_override("separation", 8)
+```
+
+### button-without-focus-none
+
+*Off by default. Not in tests.* A button that can take focus captures Tab, Enter and Space, which your game may need. Set `focus_mode = Control.FOCUS_NONE`. The rule covers buttons and `HSlider` created by code, but not `CheckBox`. Leave it off if your menus are used with a keyboard or a gamepad.
+
+```gdscript
+# Bad
+func f():
+	var button := Button.new()
+# Good
+func f():
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+```
+
+### banned-word
+
+*Needs `[banned-words]`. Not in tests.* A text that players may read contains one of your banned words, alone or with a final `s`. The alert gives the better word. Logs, assertions, dictionary keys and single lowercase words are skipped.
+
+```gdscript
+# Bad
+var text = "You found a bug"
+# Good
+var text = "You found a problem"
+```
+
+### hardcoded-user-path
+
+*Needs `user-root`. Not in tests.* A `user://` path is written by hand, so a test run could overwrite the saves of the player. Start from `user-root`. The script that declares that class, comparisons and logs are skipped.
+
+```gdscript
+# Bad
+const PATH := "user://options.cfg"
+# Good
+func f():
+	var path = SaveData.root() + "options.cfg"
+```
+
+### small-font
+
+*Needs `min-font-size`. Not in tests.* A font size below your minimum is hard to read. The rule checks numbers given to `add_theme_font_size_override`, `draw_string` and `draw_string_outline`.
+
+```gdscript
+# Bad
+func f(label):
+	label.add_theme_font_size_override("font_size", 12)
+# Good
+func f(label):
+	label.add_theme_font_size_override("font_size", 14)
+```
+
+### unconditional-redraw
+
+*Not in tests.* `queue_redraw()` directly in `_process` redraws on every frame, even when nothing changed. Put it under an `if`, or after an early `return`.
+
+```gdscript
+# Bad
+func _process(_delta):
+	queue_redraw()
+# Good
+var changed := false
+func _process(_delta):
+	if changed:
+		queue_redraw()
+```
+
+### missing-res-path
+
+A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, paths built with `+`, `%` or `{}`, and existence tests like `file_exists` are skipped.
+
+```gdscript
+# Bad
+var path = "res://missing.png"
+# Good
+var path = "res://project.godot"
+```
+
+### missing-uid
+
+A script, or a shader named by a script, has no `.uid` file next to it. Godot would then lose its references when the file moves. Run `godot --headless --import` and commit the `.uid`.
+
+```gdscript
+# Bad
+extends Node
+# Good
+# (the same script, with its source.gd.uid file next to it)
+extends Node
+```
+
+### undocumented-script
+
+*Off by default. Not in tests.* A script has no `##` comment before its first declaration. One line that says what the file is for is enough, and the Godot editor shows it. A plain `#` comment does not count.
+
+```gdscript
+# Bad
+extends Node
+# The market.
+# Good
+## The market.
+extends Node
+```
+
+## Godot
+
+### objects-from-file
+
+*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. Read JSON, or use `bytes_to_var`. Fixed texts and `.cfg` files in `res://` are safe.
+
+```gdscript
+# Bad
+func f(text):
+	var a = str_to_var(text)
+# Good
+func f(text):
+	var a = JSON.parse_string(text)
+```
+
+### load-user-resource
+
+A resource in `user://` can contain a script, and `load` runs it. A shared save file could then run anything. Store JSON, or use `bytes_to_var`.
+
+```gdscript
+# Bad
+func f():
+	var a = load("user://a.tres")
+# Good
+func f():
+	var a = load("res://a.tres")
+```
+
+### unchecked-file-open
+
+*Not in tests.* `FileAccess.open` returns `null` when it fails, and using that result crashes. Test it first, with `== null`, `if file:` or `get_open_error()`.
+
+```gdscript
+# Bad
+func f(path):
+	var file := FileAccess.open(path, FileAccess.READ)
+	file.get_as_text()
+# Good
+func f(path):
+	var file := FileAccess.open(path, FileAccess.READ)
+	if file == null:
+		return
+	file.get_as_text()
+```
+
+### await-killable-tween
+
+A killed tween never emits `finished`. If `kill()` is called on it elsewhere, `await tween.finished` waits forever. Chain the next step with `tween_callback`.
+
+```gdscript
+# Bad
+var tween: Tween
+func f():
+	await tween.finished
+func g():
+	tween.kill()
+# Good
+var tween: Tween
+func f():
+	tween.tween_callback(next_step)
+func g():
+	tween.kill()
+```
+
+### tween-without-kill
+
+A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready` and `_init` are skipped, and so is a function that first calls `kill`, `is_running` or `is_valid` on the tween.
+
+```gdscript
+# Bad
+var tween: Tween
+func f():
+	tween = create_tween()
+# Good
+var tween: Tween
+func f():
+	if tween:
+		tween.kill()
+	tween = create_tween()
+```
+
+### unbound-tree-tween
+
+A tween made with `get_tree().create_tween()` keeps running after its node is gone. Call `create_tween()` on the node, or add `.bind_node(node)`.
+
+```gdscript
+# Bad
+func f():
+	var tween := get_tree().create_tween()
+# Good
+func f():
+	var tween := create_tween()
+```
+
+### await-in-process
+
+`_process` and `_physics_process` are called again before an `await` inside them ends, so the waits pile up. Test a flag and set it to `true` before waiting, or call `set_process(false)`.
+
+```gdscript
+# Bad
+signal finished
+func _process(_delta):
+	await finished
+# Good
+signal finished
+var busy := false
+func _process(_delta):
+	if busy:
+		return
+	busy = true
+	await finished
+	busy = false
+```
+
+### load-in-process
+
+`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. It is fine under an `if` that tests that the value is missing.
+
+```gdscript
+# Bad
+func _process(_delta):
+	var a = load("res://a.tres")
+# Good
+const A := preload("res://a.tres")
+func _process(_delta):
+	var a = A
+```
+
+### typed-array-from-map
+
+`map` returns an untyped `Array`, and storing it in an `Array[T]` fails at runtime. Use `target.assign(source.map(f))`. The rule stays silent if your project declares its own `map` function.
+
+```gdscript
+# Bad
+func f(numbers):
+	var a: Array[int] = numbers.map(absi)
+# Good
+func f(numbers):
+	var a: Array[int] = []
+	a.assign(numbers.map(absi))
+```
+
+### shallow-nested-copy
+
+`duplicate()` only copies the first level. Writing deeper, as in `copy["a"]["b"]`, also changes the original. Use `duplicate(true)`.
+
+```gdscript
+# Bad
+func f(data):
+	var copy = data.duplicate()
+	copy["a"]["b"] = 1
+# Good
+func f(data):
+	var copy = data.duplicate(true)
+	copy["a"]["b"] = 1
+```
+
+### assert-with-side-effect
+
+Release builds remove every `assert`, with the calls inside it. An action such as `erase`, `append` or `open` would no longer happen. Move it out of the `assert`.
+
+```gdscript
+# Bad
+func f(items):
+	assert(items.erase(1))
+# Good
+func f(items):
+	var erased = items.erase(1)
+	assert(erased)
+```
+
+### string-signal-connect
+
+A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner.
+
+```gdscript
+# Bad
+func f(button):
+	button.connect("pressed", print)
+# Good
+func f(button):
+	button.pressed.connect(print)
+```
+
+### fragile-node-path
+
+A node path with `..`, or one that starts at `/root/`, breaks as soon as the scene tree changes. Use an `@export` or a signal. Paths to autoloads are fine.
+
+```gdscript
+# Bad
+func f():
+	var a = get_node("../Game")
+# Good
+func f():
+	var a = get_node("Box")
+```
+
+### find-child-unowned
+
+By default, `find_child` and `find_children` skip nodes created by code. Write the last argument, `owned`, to show what you want: `false` finds them too.
+
+```gdscript
+# Bad
+func f(node):
+	node.find_child("A")
+# Good
+func f(node):
+	node.find_child("A", true, false)
+```
+
+### shared-resource-mutation
+
+A loaded resource is shared by everyone who loads it, so changing one of its properties changes it everywhere. Call `duplicate()` first. Scripts and scenes are skipped.
+
+```gdscript
+# Bad
+func f(path):
+	var style = load(path)
+	style.bg_color = Color.RED
+# Good
+func f(path):
+	var style = load(path).duplicate()
+	style.bg_color = Color.RED
+```
+
+### allocation-in-draw
+
+A `StyleBox`, a font or a texture is created in `_process`, `_physics_process` or `_draw`, then thrown away on every frame. Create it once and keep it. It is fine under an `if` that tests that the value is missing.
+
+```gdscript
+# Bad
+func _draw():
+	var style := StyleBoxFlat.new()
+# Good
+var style := StyleBoxFlat.new()
+func _draw():
+	draw_style_box(style, Rect2())
+```
+
+### await-in-live-iteration
+
+*Not in tests.* During an `await`, other code can change the list you are looping over, and the loop then skips elements. Loop over a copy, and check that each element is still valid. Local variables and constants are skipped, and so is a loop that ends right after the `await`.
+
+```gdscript
+# Bad
+var units := []
+func f():
+	for unit in units:
+		await animate(unit)
+# Good
+var units := []
+func f():
+	for unit in units.duplicate():
+		await animate(unit)
+```
+
+### regex-in-loop
+
+*Not in tests.* A fixed pattern is compiled inside a loop, or on every frame. Compile it once, before.
+
+```gdscript
+# Bad
+func f(lines):
+	for line in lines:
+		var regex := RegEx.create_from_string("a")
+# Good
+func f(lines):
+	var regex := RegEx.create_from_string("a")
+	for line in lines:
+		print(regex.search(line))
+```
+
+### unchecked-regex-match
+
+`search` returns `null` when nothing matches, and using that result crashes. Keep it in a variable and test it.
+
+```gdscript
+# Bad
+func f(regex, text):
+	var a = regex.search(text).get_string()
+# Good
+func f(regex, text):
+	var found = regex.search(text)
+	if found:
+		print(found.get_string())
+```
+
+### invalid-regex
+
+A fixed pattern is malformed: an unclosed parenthesis or bracket, or a `*` with nothing to repeat. Godot only says so when the line runs.
+
+```gdscript
+# Bad
+func f():
+	var regex := RegEx.create_from_string("(a")
+# Good
+func f():
+	var regex := RegEx.create_from_string("(a)")
+```
+
+### misplaced-doc-comment
+
+Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. The first block of the file documents the script and is always fine.
+
+To ignore an alert, put the ignore comment above the `##` block, never below it.
+
+```gdscript
+var stock := 0
+
+# Bad
+## The price.
+# fmt: off
+const PRICE := 3
+# Good
+# fmt: off
+## The price.
+const PRICE := 3
+```
+
+### await-emitted-signal
+
+`await` only hears signals emitted after it starts. After `s.emit()`, `await s` can wait forever. Emit with `emit.call_deferred()`. No alert if the signal is emitted inside a branch, or if another call comes between the two lines.
+
+```gdscript
+# Bad
+func f():
+	finished.emit()
+	await finished
+# Good
+func f():
+	finished.emit.call_deferred()
+	await finished
+```
+
+### use-after-free
+
+`free()` destroys the object at once, so using it later in the same block crashes. Read what you need first, or call `queue_free()`, which waits for the end of the frame. Tests like `is_instance_valid(node)` and `node == null` are fine.
+
+```gdscript
+# Bad
+func f(node: Node):
+	node.free()
+	print(node.name)
+# Good
+func f(node: Node):
+	print(node.name)
+	node.free()
+```
+
+### repeated-lambda-connect
+
+*Not in tests.* Every lambda is a new `Callable`. Connecting one in a function that runs several times adds a connection on each call, without an error, and the code then runs twice, three times, and so on.
+
+A function is assumed to run several times from its name: `refresh`, `update_panel`, `show`, `open`, `set_...`, `_on_...`, `_process`, `_input` and the like. Connect in `_ready`, when you create the emitter, or with `CONNECT_ONE_SHOT`. An emitter created in the function is fine, and so is one received as a parameter of `_on_...`.
+
+```gdscript
+# Bad
+func refresh(button: Button):
+	button.pressed.connect(func(): choose(1))
+# Good
+func refresh():
+	var button := Button.new()
+	button.focus_mode = Control.FOCUS_NONE
+	button.pressed.connect(func(): choose(1))
+```
+
+### remove-child-without-free
+
+After `remove_child(node)`, a node that nothing holds stays in memory until the game closes. Call `queue_free()` on it. No alert if the node is used afterwards or stored somewhere.
+
+```gdscript
+# Bad
+func clear():
+	for child in get_children():
+		remove_child(child)
+# Good
+func clear():
+	for child in get_children():
+		remove_child(child)
+		child.queue_free()
+```
+
+### call-by-literal-name
+
+Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`.
+
+On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type.
+
+```gdscript
+# Bad
+func f():
+	call_deferred("refresh")
+# Good
+func f():
+	refresh.call_deferred()
+```
+
+### inexact-float-equality
+
+Numbers like `0.1` or `1.1` have no exact binary form, so a computed value is often very slightly different and `==` fails. Use `is_equal_approx`. Exact numbers like `0.0`, `0.5` or `1.75` are fine.
+
+```gdscript
+# Bad
+func f(x: float):
+	return x == 1.1
+# Good
+func f(x: float):
+	return is_equal_approx(x, 1.1)
+```
+
+## Typing
+
+With types, Godot finds mistakes before you play. One mistake gives one alert, from the most precise rule.
+
+Take care when you add a type: an untyped container cannot be assigned to a typed one, and `as Array[int]` fails too. Give the source a type, or copy with `target.assign(source)`.
+
+Virtual methods of Godot, like `_get_property_list` or `_can_drop_data`, keep the signature that the engine imposes. They are not reported.
+
+Code that turns an object into a dictionary and back, to save it, is not reported either. gdrigor recognizes a static function that returns its own class, and a `return {...}` where each value is the field of the same name: `x`, `self.x`, `x.duplicate()`, `x.to_dict()` or `x.map(...)`. [well_typed.gd](src/rules/typing/well_typed.gd) is a complete example.
+
+```gdscript
+func to_dict() -> Dictionary:
+	return {"name": name, "leader": leader.to_dict()}
+
+
+static func from_dict(data: Dictionary) -> Team:
+	var team := Team.new()
+	team.name = data["name"]
+	team.leader = Player.from_dict(data["leader"])
+	return team
+```
+
+### untyped-array
+
+An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal, and `Array[Variant]`. `...rest: Array` is fine, since Godot does not let you type it.
+
+```gdscript
+# Bad
+var cities: Array = []
+var ranks := [1, 2]
+# Good
+var cities: Array[City] = []
+var ranks: Array[int] = [1, 2]
+```
+
+### untyped-dictionary
+
+A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine.
+
+```gdscript
+# Bad
+var prices := {}
+# Good
+var prices: Dictionary[String, int] = {}
+```
+
+### variant-dictionary-value
+
+`Dictionary[K, Variant]` only types the keys. If the values have different types, it is really an object: write a small class.
+
+```gdscript
+# Bad
+var city: Dictionary[String, Variant]
+# Good
+var city: City
+```
+
+### untyped-nested-container
+
+In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`.
+
+```gdscript
+# Bad
+var fights: Array[Array] = []
+# Good
+var fights: Array[Fight] = []
+```
+
+### explicit-variant
+
+`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)`.
+
+```gdscript
+# Bad
+var goal: Variant = plan[4]
+# Good
+var goal: Vector2i = plan.goal
+```
+
+### dictionary-return
+
+`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine.
+
+```gdscript
+# Bad
+func loot():
+	return {"gold": 3, "owner": "us"}
+# Good
+func loot() -> Loot:
+	return Loot.new(3, "us")
+```
+
+### tuple-return
+
+With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`.
+
+```gdscript
+# Bad
+func fight():
+	return [losses, turns]
+# Good
+func fight() -> FightResult:
+	return FightResult.new(losses, turns)
+```
+
+### parameter-read-by-keys
+
+A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class.
+
+```gdscript
+# Bad
+func f(result: Dictionary):
+	print(result["losses"], result["turns"])
+# Good
+func f(result: FightResult):
+	print(result.losses, result.turns)
+```
+
+### dictionary-as-object
+
+A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants, arguments of `JSON.stringify` and keys that could not be field names, like `"2"` or `"a b"`, are fine. In a list of similar objects, only the first one is reported.
+
+```gdscript
+# Bad
+func f(city):
+	city.add({"from": 1, "kind": "peace"})
+# Good
+func f(city):
+	city.add(Offer.new(1, "peace"))
+```
+
+### int-constants-as-enum
+
+Three constants or more in a row count 0, 1, 2. As an enum, they become a type that Godot checks. Keep the same values, as save files may contain them, and do not reuse the name of a Godot class.
+
+```gdscript
+# Bad
+const SEA := 0
+const PLAIN := 1
+const FOREST := 2
+# Good
+enum Terrain {SEA, PLAIN, FOREST}
+```
+
+### two-bool-parameters
+
+With two boolean parameters, `f(true, false)` says nothing to the reader, and swapping them gives no error. Use an enum, or one function per case.
+
+```gdscript
+# Bad
+func choose(center := false, sound := true):
+	pass
+# Good
+func choose(mode: Mode):
+	pass
+```
+
+## Quality
+
+The first three rules look at each function and each lambda on its own, and report the `func` line. To ignore an alert, put the comment above the `##` block of the function, or at the end of its signature.
+
+### function-too-long
+
+A function has more than 80 lines, blank ones aside, and no longer fits on a screen. Move parts of it into functions with clear names. The inside of a multi-line array or dictionary does not count, unless it contains a lambda.
+
+```gdscript excerpt
+# Bad
+func play_turn():
+	# ... 90 lines ...
+	pass
+# Good
+func play_turn():
+	harvest()
+	feed()
+```
+
+### too-complex
+
+A function has a cyclomatic complexity above 15, so it has too many cases to test. The count starts at 1 and adds 1 for each `if`, `elif`, `for` and `while`, and for each `match` branch after the first. `and`, `or` and ternaries do not count. Split the function, or replace branches with a table.
+
+```gdscript excerpt
+# Bad
+func price(item):
+	if item == "wheat":
+		return 1
+	elif item == "iron":
+		return 3
+	# ... fifteen more `elif` ...
+# Good
+const PRICES: Dictionary[String, int] = {"wheat": 1, "iron": 3}
+
+func price(item):
+	return PRICES[item]
+```
+
+### deep-nesting
+
+More than four `if`, `for`, `while` or `match` blocks sit inside one another. Leave early with `return` or `continue`, or extract a function. There is one alert per function, and it names the deepest line.
+
+```gdscript
+# Bad
+func f():
+	for row in rows:
+		if row:
+			for cell in row:
+				if cell:
+					if cell.ok:
+						play(cell)
+# Good
+func f():
+	for row in rows:
+		if not row:
+			continue
+		for cell in row:
+			if cell and cell.ok:
+				play(cell)
+```
+
+### file-too-long
+
+A script of more than 1000 lines mixes several topics. Move one of them to another script. To ignore this alert, use `ignore-file`.
+
+```gdscript excerpt
+# Bad
+# world.gd: 9000 lines
+# Good
+# world.gd, fights.gd, cities.gd
+```
+
+### identical-elif
+
+Two neighboring branches of an `if`/`elif` have the same body. Join their conditions with `or`. If you keep them apart on purpose, a comment in one of the branches is enough to silence the rule.
+
+```gdscript
+# Bad
+func f(a, b):
+	if a:
+		g()
+	elif b:
+		g()
+# Good
+func f(a, b):
+	if a or b:
+		g()
+```
+
+### commented-out-code
+
+Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence is fine. Comments at the end of a line, `##` and `#region` are skipped.
+
+```gdscript
+# Bad
+#world.advance()
+# Good
+# `play_turn` advances the world.
+```
+
+### inner-class-name
+
+Inner classes, declared with `class`, are written in `PascalCase`. A leading `_` is fine.
+
+```gdscript
+# Bad
+class my_city:
+	pass
+# Good
+class MyCity:
+	pass
+```
+
+### collapsible-if
+
+An `if` that only holds another `if` is easier to read as one, with `and`. Put parentheses around an `or`. No alert if one of them has an `else` or an `elif`, or if there is a comment between the two.
+
+```gdscript
+# Bad
+func f(a, b):
+	if a:
+		if b:
+			g()
+# Good
+func f(a, b):
+	if a and b:
+		g()
+```
+
+### negated-comparison
+
+`not (a == b)` is `a != b`, and `not (a != b)` is `a == b`. `<` and `>` are not reported, because with `NAN` the opposite comparison is not the negation.
+
+```gdscript
+# Bad
+func f(a, b):
+	return not (a == b)
+# Good
+func f(a, b):
+	return a != b
+```
+
+### non-augmented-assignment
+
+`a = a + 1` is `a += 1`. The same goes for `-`, `*`, `/` and `%`. Only numbers are reported: on an array, `+=` changes the original instead of making a copy.
+
+```gdscript
+# Bad
+func f():
+	total = total + 1
+# Good
+func f():
+	total += 1
+```
+
+### has-then-index
+
+`d[k] if d.has(k) else x` looks the key up twice. Use `d.get(k, x)`. It returns a `Variant`, so write the type on the left instead of `:=`. Only defaults that are a literal or a name are reported, because `get` always evaluates its default.
+
+```gdscript
+# Bad
+func f(d: Dictionary[String, int]):
+	var stock := d["gold"] if d.has("gold") else 0
+	return stock
+# Good
+func f(d: Dictionary[String, int]):
+	var stock: int = d.get("gold", 0)
+	return stock
+```
+
+### nested-ternary
+
+A ternary directly inside another is hard to read. Use an `if`, a `match`, or a variable in between. A ternary passed to a call or stored in a table does not count.
+
+```gdscript
+# Bad
+func f(a, b):
+	return 1 if a else 2 if b else 3
+# Good
+func f(a, b):
+	if a:
+		return 1
+	return 2 if b else 3
+```
+
+### unknown-doc-param
+
+The `##` documentation of a function or a signal mentions `[param x]`, but there is no parameter `x`. It was probably renamed. The alert is on the declaration.
+
+```gdscript
+# Bad
+## Pays [param cost].
+func pay(price):
+	pass
+# Good
+## Pays [param price].
+func pay(price):
+	pass
+```
+
+## Unused code
+
+The rules about unused declarations count how often each name is written in the whole project: in code, in strings, in scenes, resources, `.cfg` files and `project.godot`.
+
+They compare names, not types, and stay silent when in doubt. If two functions share a name and only one is used, nothing is reported. The same goes for a name that appears in a string, since `call("name")` could use it, for functions that Godot calls itself, like `_ready`, for `test_...` functions in test files, and for `@export` variables.
+
+Before you delete something, search for it in files that gdrigor does not read, such as build scripts. Then run gdrigor again: what only served the deleted code now shows up.
+
+### unused-function
+
+Nothing calls this function, in the game or in its tests. A function that only calls itself counts as unused. Delete it.
+
+```gdscript
+# Bad
+func _ready():
+	pass
+
+func lost():
+	lost()
+# Good
+func _ready():
+	useful()
+
+func useful():
+	pass
+```
+
+### unused-constant
+
+Nothing reads this constant. It is often a forgotten setting: you change it and nothing happens. Use it or delete it.
+
+```gdscript
+# Bad
+const SPEED := 3
+# Good
+const SPEED := 3
+var current := SPEED
+```
+
+### unused-signal
+
+Nothing emits this signal or connects to it. Delete it.
+
+```gdscript
+# Bad
+signal city_taken
+# Good
+signal city_taken
+
+func _ready():
+	city_taken.emit()
+```
+
+### unused-member
+
+Nothing reads or writes this class variable. Delete it.
+
+```gdscript
+# Bad
+var lost := 0
+# Good
+var turns := 0
+
+func _process(_delta):
+	turns += 1
+```
+
+### unused-class
+
+Nothing mentions this `class_name` or inner class. Delete it. A script loaded by its path, from a scene or a string, counts as used.
+
+```gdscript
+# Bad
+class Lost:
+	pass
+# Good
+class Options:
+	pass
+
+var options := Options.new()
+```
+
+### unused-enum-member
+
+Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no save file stores them. Enums read as a whole, with `Place.keys()` or `Place.values()`, are skipped.
+
+```gdscript
+# Bad
+enum Place { PORT, FOREST }
+var a := Place.PORT
+# Good
+enum Place { PORT, FOREST }
+var a := Place.PORT
+var b := Place.FOREST
+```
+
+### only-used-by-tests
+
+*Not in tests.* Only test files use this declaration, so it does nothing in the game. Move it to the tests, or delete both.
+
+```gdscript
+# file: test_a.gd
+func _ready():
+	print(LIMIT)
+# Bad
+const LIMIT := 3
+# Good
+const LIMIT := 3
+var current := LIMIT
+```
+
+### incomplete-enum-match
+
+A `match` on an enum forgets some values and has no `_:` branch. For those values nothing happens, and Godot does not say so. This often follows the addition of a value to the enum.
+
+The rule stays silent if code follows the `match`, if it is in a loop, or if gdrigor cannot tell which enum is meant.
+
+```gdscript
+# Bad
+enum Place { PORT, FOREST }
+
+func describe(place: Place):
+	match place:
+		Place.PORT:
+			print("port")
+# Good
+enum Place { PORT, FOREST }
+
+func describe(place: Place):
+	match place:
+		Place.PORT:
+			print("port")
+		_:
+			print("elsewhere")
+```
+
+### unknown-input-action
+
+An action given to `is_action_pressed`, `Input.get_axis` and the like is not in the `[input]` section of `project.godot`. The key does nothing, and the error only appears while playing. Built-in `ui_*` actions and those added with `InputMap.add_action` are known. If a name given to `add_action` is computed, the rule is silent for the whole project.
+
+```gdscript
+# file: project.godot
+[input]
+jump={
+}
+# Bad
+func _input(event: InputEvent):
+	print(event.is_action_pressed("jmup"))
+# Good
+func _input(event: InputEvent):
+	print(event.is_action_pressed("jump"))
+```
+
+### unused-script
+
+Nothing refers to this script: not its file name, its `class_name` or its uid, in any script, scene, resource, `.cfg` file or `project.godot`. Delete it with its `.uid`.
+
+Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+
+```gdscript
+# file: tool.gd
+extends Node
+# file: a.tscn
+[ext_resource type="Script" path="res://source.gd"]
+# Bad
+var tool := 1
+# Good
+const Tool := preload("res://tool.gd")
+var tool := Tool.new()
+```
+
+## Tests
+
+These rules only look at test files, as listed in `tests`. They all need `check-function`, the name of the function that your tests call to check a result. It takes a condition, then a name: `check(condition, "name")`. Without this key they report nothing. The examples use `check-function = "check"`.
+
+Calls through a variable also count: `var v := Checks.check`, then `v.call(...)`. A test step is a function listed in an `Array[Callable]`, or in `for step: Callable in [...]`.
+
+Like the rules about unused code, they compare names and stay silent when in doubt.
+
+### test-never-run
+
+*Needs `check-function`.* Other code mentions this test function, but no chain of calls that starts from the game, from Godot or from a list of steps reaches it. It looks like a test and never runs. Add it to your list of steps, or delete it. A function that nothing mentions at all is reported by [unused-function](#unused-function).
+
+```gdscript test
+# Bad
+static func island():
+	other()
+
+static func other():
+	island()
+# Good
+static var steps: Array[Callable] = [island]
+
+static func island():
+	other()
+
+static func other():
+	pass
+```
+
+### test-without-check
+
+*Needs `check-function`.* This step never reaches a check, directly or through the functions it calls, so it always passes. Check the result it is meant to prove.
+
+```gdscript test
+var steps: Array[Callable] = [peace]
+# Bad
+func peace(game):
+	game.sign()
+# Good
+func peace(game):
+	game.sign()
+	Checks.check(game.at_peace(), "peace is signed")
+```
+
+### always-true-check
+
+*Needs `check-function`.* The condition is `true`, or compares a value with itself, so the check cannot fail. Check something you can observe, or delete it. Two identical calls are fine, as in `draw(7) == draw(7)`: this tests that the result repeats.
+
+```gdscript test
+# Bad
+func retreat(army):
+	Checks.check(true, "the army retreats")
+# Good
+func retreat(army):
+	Checks.check(army.units.is_empty(), "the army retreats")
+```
+
+### duplicate-check-name
+
+*Needs `check-function`.* Two checks in the same file have the same name. When one fails, the log does not say which. Give the second a name that tells them apart.
+
+```gdscript test
+# Bad
+func peace(a, b):
+	Checks.check(a, "peace holds")
+	Checks.check(b, "peace holds")
+# Good
+func peace(a, b):
+	Checks.check(a, "peace holds on land")
+	Checks.check(b, "peace holds at sea")
+```
+
+## Ignore comments
+
+To keep code that a rule reports, write a comment with the name of the rule and a reason:
+
+- `# gdrigor: ignore=size-zero (reason)` at the end of the line, or alone on the line above.
+- `# gdrigor: ignore-file=size-zero (reason)` before the first function, for the whole file.
+
+Separate several rules with commas. The two alerts below watch these comments. They cannot be disabled.
+
+### invalid-ignore
+
+The comment is malformed, names an unknown rule, gives no reason, or is an `ignore-file` placed after the start of the first function. It ignores nothing until you fix it.
+
+```gdscript
+# Bad
+func f(items):
+	var a = items.size() == 0 # gdrigor: ignore=size-zero
+# Good
+func f(items):
+	var a = items.size() == 0 # gdrigor: ignore=size-zero (example)
+```
+
+### unused-ignore
+
+The comment no longer hides any alert of the rule named in the message. Remove that rule from the comment, or the whole comment if it was the only one. Otherwise it would hide the next real mistake.
+
+```gdscript
+# Bad
+func f(items):
+	var a = items.is_empty() # gdrigor: ignore=size-zero (example)
+# Good
+func f(items):
+	var a = items.is_empty()
+```

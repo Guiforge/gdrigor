@@ -1,0 +1,105 @@
+//! Assigning to a `for` variable does not change the list.
+
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, Expr, ForStmt, NameRef};
+use gdsyntax::{SyntaxKind, SyntaxNode};
+
+use super::in_lambda;
+use crate::context::{Context, start};
+use crate::rules::{Finding, Rule};
+
+pub const RULE: Rule = Rule {
+    name: "loop-variable-overwrite",
+    skip_tests: false,
+    check,
+};
+
+fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    for for_loop in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {
+        let (Some(variable), Some(body)) = (for_loop.variable(), for_loop.body()) else {
+            continue;
+        };
+        let name = variable.text();
+        let body = body.syntax();
+        for assignment in body.descendants().filter_map(Assignment::cast) {
+            let node = assignment.syntax();
+            if assignment.target().is_some_and(|c| is_name(&c, name))
+                && !in_lambda(node, body)
+                && !is_shadowed(node, body, name)
+                && !is_read(node, body, name)
+            {
+                findings.push(Finding {
+                    offset: start(node),
+                    message: format!(
+                        "`{name}` is the loop variable, so this value is lost: write into the list (`list[i] = ...`)"
+                    ),
+                });
+            }
+        }
+    }
+}
+
+fn is_name(e: &Expr, name: &str) -> bool {
+    matches!(e, Expr::Name(n) if n.name().is_some_and(|j| j.text() == name))
+}
+
+/// An inner loop with the same name has its own variable.
+fn is_shadowed(node: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
+    node.ancestors()
+        .take_while(|a| a != body)
+        .filter_map(ForStmt::cast)
+        .any(|f| f.variable().is_some_and(|v| v.text() == name))
+}
+
+/// Read after the write, or anywhere in an inner loop that runs the write again.
+fn is_read(assignment: &SyntaxNode, body: &SyntaxNode, name: &str) -> bool {
+    let restart = assignment
+        .ancestors()
+        .take_while(|a| a != body)
+        .filter(|a| matches!(a.kind(), SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT))
+        .last();
+    let from = restart.map_or(assignment.text_range().end(), |b| b.text_range().start());
+    body.descendants()
+        .filter(|n| n.text_range().start() >= from)
+        .filter_map(NameRef::cast)
+        .filter(|n| n.name().is_some_and(|j| j.text() == name))
+        .any(|n| !is_written(n.syntax()))
+}
+
+/// The target of a plain `=` is not read.
+fn is_written(name: &SyntaxNode) -> bool {
+    name.parent().and_then(Assignment::cast).is_some_and(|a| {
+        a.op() == Some(AssignOp::Assign) && a.target().is_some_and(|c| c.syntax() == name)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::testing::findings;
+
+    fn lines(for_loop: &str) -> Vec<usize> {
+        findings(&RULE, &format!("func f():\n{for_loop}"))
+    }
+
+    #[test]
+    fn reports() {
+        assert_eq!(lines("\tfor s in l:\n\t\ts = \"x\"\n"), [3]);
+        assert_eq!(lines("\tfor s in l:\n\t\tg(s)\n\t\ts += 1\n"), [4]);
+        assert_eq!(lines("\tfor s in l:\n\t\ts = 1\n\t\ts = 2\n"), [3, 4]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        let clean = [
+            "\tfor s in l:\n\t\ts = s.strip_edges()\n\t\tg(s)\n",
+            "\tfor s in l:\n\t\ts.x = 1\n\t\ts[0] = 1\n",
+            "\tfor s in l:\n\t\twhile s > 0:\n\t\t\ts -= 1\n",
+            "\tfor s in l:\n\t\tvar g = func(s): s = 1\n",
+            "\tfor s in l:\n\t\tfor s in m:\n\t\t\ts = 1\n\t\t\tg(s)\n",
+            "\tfor s in l:\n\t\tother = s\n",
+        ];
+        for source in clean {
+            assert!(lines(source).is_empty(), "{source}");
+        }
+    }
+}
