@@ -102,7 +102,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [fragile-node-path](#fragile-node-path) | a node path that breaks easily |
 | [find-child-unowned](#find-child-unowned) | a search that misses nodes created by code |
 | [shared-resource-mutation](#shared-resource-mutation) | a change to a shared resource |
-| [allocation-in-draw](#allocation-in-draw) | a style, font or texture created on every frame |
+| [allocation-in-draw](#allocation-in-draw) | a style, font or texture created on every frame, or in a loop of `_draw` |
 | [await-in-live-iteration](#await-in-live-iteration) | an `await` while looping over a shared list |
 | [regex-in-loop](#regex-in-loop) | a regular expression compiled again and again |
 | [unchecked-regex-match](#unchecked-regex-match) | a `search` result used without a check |
@@ -1102,16 +1102,19 @@ func f():
 
 ### allocation-in-draw
 
-A `StyleBox`, a font or a texture is created in `_process`, `_physics_process` or `_draw`, then thrown away on every frame. Create it once and keep it. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+A `StyleBox`, a font or a texture is created in `_process` or `_physics_process`, then thrown away on every frame. Create it once and keep it. In `_draw`, which only runs after `queue_redraw()`, only a loop that creates one at each turn is reported. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad
 func _draw():
-	var style := StyleBoxFlat.new()
+	for i in 9:
+		var style := StyleBoxFlat.new()
+		draw_style_box(style, Rect2(i * 20, 0, 16, 16))
 # Good
 var style := StyleBoxFlat.new()
 func _draw():
-	draw_style_box(style, Rect2())
+	for i in 9:
+		draw_style_box(style, Rect2(i * 20, 0, 16, 16))
 ```
 
 ### await-in-live-iteration

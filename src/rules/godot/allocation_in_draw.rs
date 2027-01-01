@@ -1,7 +1,7 @@
 //! A UI resource built every frame is thrown away at once.
 
-use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{descendants_outside_lambdas, runs_every_frame, under_one_time_guard};
 use crate::context::{Context, is_call_to, receiver_code};
@@ -22,15 +22,28 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let Some(kind) = receiver_code(&call).filter(|k| is_ui_resource(k)) else {
                 continue;
             };
+            // Godot keeps what `_draw` drew until `queue_redraw`: only a loop makes many.
+            let when = if f.name().is_none_or(|n| n.text() != "_draw") {
+                "every frame"
+            } else if in_loop(call.syntax()) {
+                "at every turn of the loop"
+            } else {
+                continue;
+            };
             if !under_one_time_guard(call.syntax()) {
                 report(
                     findings,
                     call.syntax(),
-                    format!("new `{kind}` every frame: create it once and keep it"),
+                    format!("new `{kind}` {when}: create it once and keep it"),
                 );
             }
         }
     }
+}
+
+fn in_loop(node: &SyntaxNode) -> bool {
+    node.ancestors()
+        .any(|a| matches!(a.kind(), SyntaxKind::FOR_STMT | SyntaxKind::WHILE_STMT))
 }
 
 fn is_ui_resource(kind: &str) -> bool {
@@ -49,10 +62,13 @@ mod tests {
     #[test]
     fn reports() {
         for (source, line) in [
-            ("func _draw():\n\tvar s := StyleBoxFlat.new()\n", 2),
+            (
+                "func _draw():\n\tfor i in 3:\n\t\tvar s := StyleBoxFlat.new()\n",
+                3,
+            ),
             ("func _process(d):\n\tfont = FontVariation.new()\n", 2),
             (
-                "func _draw():\n\tif s == null:\n\t\tpass\n\telse:\n\t\ts = StyleBoxFlat.new()\n",
+                "func _process(d):\n\tif s == null:\n\t\tpass\n\telse:\n\t\ts = StyleBoxFlat.new()\n",
                 5,
             ),
             (
@@ -68,10 +84,12 @@ mod tests {
     fn stays_quiet() {
         for source in [
             "func _ready():\n\tvar s := StyleBoxFlat.new()\n",
-            "func _draw():\n\tif style == null:\n\t\tstyle = StyleBoxFlat.new()\n",
-            "func _draw():\n\tif not style:\n\t\tstyle = StyleBoxFlat.new()\n",
-            "func _draw():\n\tvar r := TextureRect.new()\n\tvar o := Thing.new()\n",
-            "func _draw():\n\ts.connect(func(): StyleBoxFlat.new())\n",
+            // Godot keeps the drawing until `queue_redraw`.
+            "func _draw():\n\tvar s := StyleBoxFlat.new()\n",
+            "func _process(d):\n\tif style == null:\n\t\tstyle = StyleBoxFlat.new()\n",
+            "func _process(d):\n\tif not style:\n\t\tstyle = StyleBoxFlat.new()\n",
+            "func _process(d):\n\tvar r := TextureRect.new()\n\tvar o := Thing.new()\n",
+            "func _process(d):\n\ts.connect(func(): StyleBoxFlat.new())\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }
