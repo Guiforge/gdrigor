@@ -56,12 +56,18 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             _ => false,
         };
         if unsafe_read {
+            // Nearly every game reads its settings this way.
+            let condition = if name.starts_with("load") {
+                ", if players can share this file"
+            } else {
+                ""
+            };
             report(
                 findings,
                 call.syntax(),
                 format!(
-                    "`{name}` can create an object and run its script: read JSON or use \
-                     `bytes_to_var`, or reject `Object` and `Resource` first"
+                    "`{name}` can create an object and run its script{condition}: read JSON or \
+                     use `bytes_to_var`, or reject `Object` and `Resource` first"
                 ),
             );
         }

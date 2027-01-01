@@ -871,7 +871,7 @@ extends Node
 
 ### objects-from-file
 
-*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. Read JSON, or use `bytes_to_var`. Fixed texts and `.cfg` files in `res://` are safe.
+*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts and `.cfg` files in `res://` are safe.
 
 ```gdscript
 # Bad
