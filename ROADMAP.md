@@ -8,20 +8,7 @@ The numbers below come from a rough prototype script, not from gdrigor, run on t
 
 **Fewer false alarms.** Aim for less than 10% wrong alerts for any rule that is on by default. Before each release, two versions are compared on the same public games, and every alert that appears or disappears is read.
 
-## Next, copied code and impossible values
-
-Version 0.7: **`duplicated-block`**, strict, for the same block of code in two scripts. A rough search found 61 pairs of files in 6 of 12 projects.
-
-Two small ones come with it, from a look at 31 public projects:
-
-- **`null-check-on-value`**: `if path == null` is never true when `path` is a `String`, or any other type that cannot be null. Write `path.is_empty()`. All 14 cases read were real mistakes.
-- **`invalid-uid`**: a `uid://` typed by hand, such as `uid://drill_effect`, that Godot can never have made. The link breaks when the file moves.
-
-And one from [gdtoolkit](https://github.com/Scony/godot-gdscript-toolkit):
-
-- **`unused-variable`**: a local variable that nothing reads. Godot warns in the editor, but nothing stops the commit. 17 cases outside tests in 10 projects, and the 10 read were all dead.
-
-## Then, settings
+## Next, settings
 
 Version 0.8. `gdrigor.toml` already has `strict`, `enable`, `disable`, `exclude` and `tests`, refuses names it does not know, and the version of Godot comes from `project.godot`. What is missing, compared with Ruff:
 

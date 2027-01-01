@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+Values that cannot be missing, links typed by hand, and copied code.
+
+- New rule `null-check-on-value`: `path == null` is always false when `path` is a `String`, or any other type that cannot be null.
+- New rule `invalid-uid`: a `uid://` that Godot cannot read, such as `uid://drill_effect`, in scripts, scenes, resources, `project.godot` and `.uid` files.
+- New rule `unused-variable`: a local variable that nothing reads, as Godot's `UNUSED_VARIABLE` warning sees it.
+- New strict rule `duplicated-block`: the same run of statements written twice, at least 70 tokens and 7 lines long.
+- The column of an alert on the first line of a file with a byte order mark is no longer one too far.
+
 ## 0.6.0
 
 Rules about data that comes from elsewhere, and a few silent mistakes.
