@@ -1,10 +1,10 @@
 //! A word tested in several files without a constant: a typo only shows when the game runs.
 
-use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, CallExpr, Literal};
+use gdsyntax::SyntaxKind;
+use gdsyntax::ast::{AstNode, Literal};
 use gdsyntax::literal::LiteralValue;
-use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, called_name, start, string_content};
+use crate::context::{Context, is_compared, start, string_content};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -18,7 +18,7 @@ const MIN_FILES: usize = 3;
 /// The identifier-like text this literal is compared with or searched for.
 pub fn tested_string(literal: &Literal) -> Option<String> {
     // Check the position first: reading the value means decoding the string.
-    if !is_tested(literal.syntax()) {
+    if !is_compared(literal.syntax()) {
         return None;
     }
     let LiteralValue::String(text) = literal.value()? else {
@@ -27,33 +27,8 @@ pub fn tested_string(literal: &Literal) -> Option<String> {
     let is_identifier = text.starts_with(|c: char| c.is_ascii_lowercase())
         && text
             .bytes()
-            .all(|o| o.is_ascii_lowercase() || o.is_ascii_digit() || o == b'_');
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'_');
     is_identifier.then_some(text)
-}
-
-fn is_tested(node: &SyntaxNode) -> bool {
-    use BinaryOp::{Equal, In, NotEqual, NotIn};
-    let Some(parent) = node.parent() else {
-        return false;
-    };
-    let compare = |n: SyntaxNode, ops: &[BinaryOp]| {
-        BinaryExpr::cast(n)
-            .and_then(|b| b.op())
-            .is_some_and(|op| ops.contains(&op))
-    };
-    match parent.kind() {
-        SyntaxKind::BINARY_EXPR => compare(parent, &[Equal, NotEqual, In, NotIn]),
-        // `x in ["a"]`, but not the list a `for` walks.
-        SyntaxKind::ARRAY => parent.parent().is_some_and(|p| compare(p, &[In, NotIn])),
-        SyntaxKind::EXPR_PATTERN => parent
-            .parent()
-            .is_some_and(|p| p.kind() == SyntaxKind::MATCH_BRANCH),
-        SyntaxKind::ARG_LIST => parent
-            .parent()
-            .and_then(CallExpr::cast)
-            .is_some_and(|a| called_name(&a).as_deref() == Some("has")),
-        _ => false,
-    }
 }
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
@@ -103,7 +78,7 @@ mod tests {
     #[test]
     fn reports() {
         let a = "func f():\n\tif t == \"sword\": pass\n\tif t != \"sword\": pass\n";
-        let b = "func g():\n\tif t in [\"sword\"]: pass\n";
+        let b = "func g():\n\tif t in [(\"sword\")]: pass\n";
         let c = "func h():\n\tmatch t:\n\t\t\"sword\":\n\t\t\tpass\n";
         let found = project_findings(&RULE, &[("a.gd", a), ("b.gd", b), ("c.gd", c)]);
         assert_eq!(found, [("a.gd".to_string(), 2)]);

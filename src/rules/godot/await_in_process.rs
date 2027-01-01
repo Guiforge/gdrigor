@@ -1,7 +1,7 @@
 //! `_process` runs again every frame, so its coroutines overlap.
 
-use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::{descendants_of, direct_children, report};
 use crate::context::{Context, bool_value, code, start, strip_self};
@@ -43,11 +43,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 
 /// A variable tested by an `if` and set to `true`, both before the wait.
 fn is_behind_flag(f: &Func, wait: usize) -> bool {
-    let before = |n: &gdsyntax::SyntaxNode| start(n) < wait;
+    let before = |n: &SyntaxNode| start(n) < wait;
     descendants_of::<Assignment>(f.syntax())
         .filter(|a| before(a.syntax()) && a.op() == Some(AssignOp::Assign))
-        .filter_map(|a| bool_value(a.value()?)?.then(|| a.target().map(|t| code(t.syntax())))?)
+        .filter(|a| a.value().and_then(bool_value) == Some(true))
+        .filter_map(|a| a.target())
         .any(|flag| {
+            let flag = code(flag.syntax());
             descendants_of::<IfStmt>(f.syntax())
                 .filter_map(|i| i.condition())
                 .filter(|c| before(c.syntax()))

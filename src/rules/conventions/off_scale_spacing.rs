@@ -48,11 +48,11 @@ fn scale(cx: &Context) -> Option<Vec<i64>> {
 
 /// `"separation"`, `"margin_top"`, and also `"margin_" + side`.
 fn is_spacing(name: Expr) -> bool {
-    let start = match strip_parens(name) {
+    let first = match strip_parens(name) {
         Expr::Binary(b) => b.lhs(),
         whole => Some(whole),
     };
-    start.and_then(string_value).is_some_and(|s| {
+    first.and_then(string_value).is_some_and(|s| {
         matches!(s.as_str(), "separation" | "h_separation" | "v_separation")
             || s.starts_with("margin_")
     })

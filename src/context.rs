@@ -1,6 +1,6 @@
 //! What a rule receives for a file, and the helpers rules share.
 
-use gdsyntax::ast::{self, AstNode, CallExpr, Expr};
+use gdsyntax::ast::{self, AstNode, BinaryOp, CallExpr, Expr};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken, SyntaxTree};
 
@@ -181,6 +181,40 @@ pub fn is_local(function: &SyntaxNode, name: &str) -> bool {
         };
         declared.is_some_and(|t| t.text() == name)
     })
+}
+
+/// `x == "name"`, `x in ["name"]`, `d.has("name")` or a `match` branch. Elsewhere the same word
+/// may mean something else.
+pub fn is_compared(literal: &SyntaxNode) -> bool {
+    let mut node = literal.clone();
+    let is_comparison = |n: Option<SyntaxNode>| {
+        let op = n.and_then(ast::BinaryExpr::cast).and_then(|b| b.op());
+        op.is_some_and(|op| {
+            matches!(
+                op,
+                BinaryOp::Equal | BinaryOp::NotEqual | BinaryOp::In | BinaryOp::NotIn
+            )
+        })
+    };
+    while let Some(parent) = node.parent() {
+        match parent.kind() {
+            SyntaxKind::PAREN_EXPR | SyntaxKind::TERNARY_EXPR => node = parent,
+            SyntaxKind::BINARY_EXPR => return is_comparison(Some(parent)),
+            SyntaxKind::ARRAY => return is_comparison(parent.parent()),
+            // An array pattern such as `["convoy", 0]` is a composite key.
+            SyntaxKind::EXPR_PATTERN => {
+                return parent
+                    .parent()
+                    .is_some_and(|p| p.kind() != SyntaxKind::ARRAY_PATTERN);
+            }
+            SyntaxKind::ARG_LIST => {
+                let call = parent.parent().and_then(CallExpr::cast);
+                return call.and_then(|c| called_name(&c)).as_deref() == Some("has");
+            }
+            _ => return false,
+        }
+    }
+    false
 }
 
 /// The offset of the first code token: the node itself may start with blanks.
