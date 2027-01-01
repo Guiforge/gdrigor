@@ -87,11 +87,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !VALUES.contains(&base) {
             continue;
         }
+        let article = if base == "int" || base.starts_with('A') {
+            "an"
+        } else {
+            "a"
+        };
         report(
             findings,
             binary.syntax(),
             format!(
-                "`{name}` is a `{base}`, never null: this is always {always}{}",
+                "`{name}` is {article} `{base}`, never null: this is always {always}{}",
                 instead(base)
             ),
         );
@@ -281,6 +286,14 @@ class Inner:
 \t\treturn d == null # reported
 ",
         );
+        for (written, article) in [
+            ("int", "an `int`"),
+            ("Array", "an `Array`"),
+            ("AABB", "an `AABB`"),
+        ] {
+            let source = format!("func f(x: {written}):\n\treturn x != null\n");
+            assert!(messages(&RULE, &source)[0].contains(article), "{written}");
+        }
         let message = messages(&RULE, "func f(s: String):\n\treturn s != null\n").remove(0);
         assert!(message.contains("always true") && message.contains("is_empty"));
     }
