@@ -318,7 +318,7 @@ func f(x, y):
 
 ### duplicated-load
 
-*Not in tests.* The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
+*Not in tests.* The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. No alert when all of them are in one array or dictionary, like a table of sounds. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
 
 ```gdscript
 # Bad
@@ -1274,7 +1274,7 @@ func clear():
 
 Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`. `has_method` is fine when no script of the game has this method, since a plugin or a test may bring it, and when several unrelated scripts have it, since no single type covers them. A `call` of such a missing method is fine too when the file asks `has_method` for it. When `project.godot` turns unsafe method access into an error, only calls on `self` are reported: `x.method()` may not compile.
 
-On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too, but `finished.emit.call_deferred()` is better: Godot can check it.
+On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too, but `finished.emit.call_deferred()` is better: Godot can check it. So is the text given to a method or a signal, as in `x.emit_signal.call_deferred("resized")`, and a call on a class of the engine, as in `DisplayServer.call("file_dialog_show")`: this is how to reach what an older Godot lacks.
 
 ```gdscript
 # Bad
@@ -1465,7 +1465,7 @@ func fight() -> FightResult:
 
 A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
-Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)`, and in functions named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`. So is a lambda that compares two elements, as for `sort_custom`: type the list first. So is an override whose parent types the parameter: change the parent. So is a parameter that the function also uses whole, as in `save(p)`, `p.has("x")` or `p.duplicate()`: other code needs the dictionary. And so is a method whose name several scripts declare, when it is called on an object, like `state.enter(ctx)`: changing the type of one of them alone may break the call. Static functions do not count.
+Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)`, and in functions named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`. So is a lambda that compares two elements, as for `sort_custom`: type the list first. So is an override whose parent types the parameter: change the parent. So is a parameter that the function also uses whole, as in `save(p)`, `p.has("x")` or `p.duplicate()`: other code needs the dictionary. And so is a method whose name several scripts declare, when it is called on an object, like `state.enter(ctx)`: changing the type of one of them alone may break the call. Static functions do not count. No alert either for a lambda or a function that a list runs, as in `list.filter(f)` or `list.map(f)`, nor for the keys of `get_property_list()` and `get_method_list()`, when one of them is `usage`, `hint`, `hint_string`, `class_name`, `flags` or `default_args`.
 
 ```gdscript
 # Bad

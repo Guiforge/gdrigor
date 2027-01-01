@@ -12,6 +12,9 @@ Fewer wrong alerts:
 - `dictionary-as-object` follows data into `JSON.stringify` through `append` and `=`, and skips a dictionary whose keys a `for` reads.
 - `private-access` skips calls like `_connect`, named after a method of `Object`.
 - `call-by-literal-name` skips a hook that no script of the game has, guarded by `has_method`.
+- `call-by-literal-name` skips the text given to a method or a signal, and calls on classes of the engine.
+- `parameter-read-by-keys` skips functions that a list runs, such as with `filter`, and the keys of `get_property_list`.
+- `duplicated-load` skips a file listed several times in one table.
 - `only-used-by-tests` skips `mock`, `mocks` and `fixtures` folders.
 - `missing-res-path` skips an add-on that `.gitignore` leaves out.
 
