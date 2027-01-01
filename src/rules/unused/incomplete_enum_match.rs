@@ -2,11 +2,11 @@
 
 use std::collections::HashSet;
 
-use gdsyntax::ast::{AstNode, Expr, MatchStmt, ReturnStmt, Stmt};
-use gdsyntax::{SyntaxKind, SyntaxNode};
+use gdsyntax::ast::{AstNode, Expr, MatchStmt, Param, ReturnStmt, Stmt, Type, Var};
+use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
 
 use super::is_count;
-use crate::context::{Context, enclosing_function, start};
+use crate::context::{Context, called_name, code, enclosing_function, start, strip_parens};
 use crate::project::{Kind, Script};
 use crate::rules::{Finding, Rule};
 
@@ -24,6 +24,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some((class, name, covered)) = covered_values(&statement) else {
             continue;
         };
+        if !statement.subject().is_some_and(|s| has_type(cx, s, &name)) {
+            continue;
+        }
         let Some(script) = declaring_script(cx, class.as_deref(), &name) else {
             continue;
         };
@@ -54,6 +57,36 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             });
         }
     }
+}
+
+/// The matched value is declared with this enum: an `int` may hold other numbers on purpose.
+fn has_type(cx: &Context, subject: Expr, enumeration: &str) -> bool {
+    let subject = match strip_parens(subject) {
+        Expr::Name(n) => n.name().map(|t| t.text().to_string()),
+        Expr::Attribute(a) => a.name().map(|t| t.text().to_string()),
+        Expr::Call(c) => called_name(&c),
+        _ => None,
+    };
+    let Some(subject) = subject else { return false };
+    let is_subject = |name: Option<SyntaxToken>| name.is_some_and(|n| n.text() == subject);
+    // `Place` or `Map.Place`.
+    let is_enum = |t: &str| t.rsplit(['.', ' ']).next() == Some(enumeration);
+    let declares = |t: Option<Type>| t.is_some_and(|t| is_enum(&code(t.syntax())));
+    let infers = |v: &Var| match v.initializer() {
+        Some(Expr::Attribute(value)) if v.is_inferred() => {
+            value.base().is_some_and(|e| is_enum(&code(e.syntax())))
+        }
+        _ => false,
+    };
+    cx.project
+        .declarations_of(&subject)
+        .any(|(_, d)| d.declared_type.as_deref().is_some_and(is_enum))
+        || cx
+            .nodes::<Param>(SyntaxKind::PARAM)
+            .any(|p| is_subject(p.name()) && declares(p.declared_type()))
+        || cx
+            .nodes::<Var>(SyntaxKind::VAR)
+            .any(|v| is_subject(v.name()) && (declares(v.declared_type()) || infers(&v)))
 }
 
 fn returns_value(statement: &SyntaxNode) -> bool {
@@ -160,25 +193,37 @@ mod tests {
     #[test]
     fn reports() {
         let map = "class_name Map\nenum Place { HERE, THERE, ELSEWHERE }\n";
-        let source = "func f(x):\n\tif x:\n\t\tmatch x:\n\t\t\tMap.Place.HERE:\n\t\t\t\treturn 1\n\telse:\n\t\tmatch x:\n\t\t\tPlace.HERE, Place.THERE when x:\n\t\t\t\tpass\n";
+        let source = "func f(x: Map.Place):\n\tif x:\n\t\tmatch x:\n\t\t\tMap.Place.HERE:\n\t\t\t\treturn 1\n\telse:\n\t\tmatch x:\n\t\t\tPlace.HERE, Place.THERE when x:\n\t\t\t\tpass\n";
         assert_eq!(
             project_findings(&RULE, &[("map.gd", map), ("source.gd", source)]),
             [3, 7].map(|l| ("source.gd".to_string(), l))
         );
+        // The type is written, or inferred from a value of the enum.
+        for (head, subject) in [
+            ("var x: E\nfunc f():", "self.x"),
+            ("var x := E.A\nfunc f():", "x"),
+            ("func g() -> E:\n\treturn E.A\nfunc f():", "g()"),
+            ("func f():\n\tvar x := E.A", "x"),
+        ] {
+            let source = format!(
+                "enum E {{ A, B }}\n{head}\n\tmatch {subject}:\n\t\tE.A:\n\t\t\treturn 1\n"
+            );
+            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+        }
         // Most values are handled: one was probably forgotten.
-        let source = "enum E { A, B, C }\nfunc f(x):\n\tmatch x:\n\t\tE.A, E.B:\n\t\t\tpass\n";
+        let source = "enum E { A, B, C }\nfunc f(x: E):\n\tmatch x:\n\t\tE.A, E.B:\n\t\t\tpass\n";
         assert_eq!(findings(&RULE, source), [3]);
     }
 
     #[test]
     fn stays_quiet() {
-        let head = "enum E { A, B }\nfunc f(x):\n\tif not x:\n\t\treturn 0\n";
+        let head = "enum E { A, B }\nfunc f(x: E):\n\tif not x:\n\t\treturn 0\n";
         for body in [
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\t\tE.B:\n\t\t\tpass\n",
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\t\t_:\n\t\t\tpass\n",
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\tpass\n",
             "\tif x:\n\t\tmatch x:\n\t\t\tE.A:\n\t\t\t\tpass\n\tpass\n",
-            "\tfor i in x:\n\t\tmatch i:\n\t\t\tE.A:\n\t\t\t\tpass\n",
+            "\tfor i in 3:\n\t\tmatch x:\n\t\t\tE.A:\n\t\t\t\tpass\n",
             "\tmatch x:\n\t\tE.A:\n\t\t\tpass\n\t\t1:\n\t\t\tpass\n",
             "\tmatch x:\n\t\tUnknown.A:\n\t\t\tpass\n",
         ] {
@@ -187,18 +232,25 @@ mod tests {
         }
         for other in ["MAX", "E_COUNT", "FIRST = A", "FIRST = E.A"] {
             let source = format!(
-                "enum E {{ A, {other} }}\nfunc f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n"
+                "enum E {{ A, {other} }}\nfunc f(x: E):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n"
             );
             assert_eq!(findings(&RULE, &source), [0; 0], "{source}");
         }
         // Returns nothing, and only cares about one value.
-        let picky = "enum E { A, B }\nfunc f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn\n";
+        let picky = "enum E { A, B }\nfunc f(x: E):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn\n";
         assert_eq!(findings(&RULE, picky), [0; 0]);
+        // A number may hold anything, and the author knows which values come here.
+        for declared in ["x", "x: int", "x := 0", "x: int = E.A"] {
+            let source = format!(
+                "enum E {{ A, B }}\nfunc f({declared}):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n"
+            );
+            assert_eq!(findings(&RULE, &source), [0; 0], "{source}");
+        }
         // Two inner classes of the same script.
-        let inner = "class X:\n\tenum E { A, B }\nclass Y:\n\tenum E { C, D }\nfunc f(x):\n\tmatch x:\n\t\tX.E.A, X.E.B:\n\t\t\treturn 1\n";
+        let inner = "class X:\n\tenum E { A, B }\nclass Y:\n\tenum E { C, D }\nfunc f(x: E):\n\tmatch x:\n\t\tX.E.A, X.E.B:\n\t\t\treturn 1\n";
         assert_eq!(findings(&RULE, inner), [0; 0]);
         // Two enums of this name elsewhere: no telling which one is meant.
-        let source = "func f(x):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n";
+        let source = "func f(x: E):\n\tmatch x:\n\t\tE.A:\n\t\t\treturn 1\n";
         let e = "enum E { A, B }\n";
         let files = [("a.gd", e), ("b.gd", e), ("c.gd", source)];
         assert_eq!(project_findings(&RULE, &files), []);

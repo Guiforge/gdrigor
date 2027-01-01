@@ -1763,7 +1763,7 @@ A `match` on an enum forgets some values and has no `_:` branch. For those value
 
 A `match` that returns nothing is only reported when it handles more values than it forgets: one that handles few may not care about the others.
 
-The rule stays silent if code follows the `match`, if it is in a loop, or if gdrigor cannot tell which enum is meant.
+The rule stays silent if code follows the `match`, if it is in a loop, if gdrigor cannot tell which enum is meant, or if the matched value is not declared with that enum: an `int` may hold something else on purpose.
 
 ```gdscript
 # Bad
