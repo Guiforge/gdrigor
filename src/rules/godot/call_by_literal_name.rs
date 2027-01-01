@@ -5,7 +5,7 @@ use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
 use crate::context::{
     Context, called_name, code, enclosing_named_function, is_call_to, is_local, receiver,
-    string_value, strip_parens,
+    receiver_code, string_value, strip_parens,
 };
 use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
@@ -32,11 +32,21 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     || !cx.project.declares_function(&name)
                     // Several unrelated scripts have it: no type covers them all.
                     || owners(cx, &name) > 1)
+            || receiver_code(&call).is_some_and(|r| !matches!(r.as_str(), "self" | "super"))
+                && unknown_methods_are_errors(cx)
         {
             continue;
         }
         report(findings, call.syntax(), message(&call, &method, &name));
     }
+}
+
+/// Godot then refuses `x.method()` when the type of `x` does not have it: the name has to be text.
+// shortcut: quiet even if the type has the method, until gdrigor knows the types of the engine.
+fn unknown_methods_are_errors(cx: &Context) -> bool {
+    let settings = cx.project.section("[debug]");
+    let mut warnings = settings.iter();
+    warnings.any(|(name, level)| name == "gdscript/warnings/unsafe_method_access" && level == "2")
 }
 
 /// How many scripts or inner classes of the game declare this function, overrides aside.
@@ -139,7 +149,8 @@ fn may_be_callable(cx: &Context, r: &Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages, project_findings};
+    use crate::testing::{findings, messages, project_findings, run};
+    use std::fs;
 
     #[test]
     fn reports() {
@@ -220,6 +231,19 @@ mod tests {
         assert_eq!(lines("func edit():\n\tpass\n"), 0);
         assert_eq!(lines("extends B\nfunc edit():\n\tpass\n"), 1);
         assert_eq!(lines("class_name C\n"), 1);
+        // Here a call on an unknown type does not compile: writing its name is the only way.
+        let strict = |name: &str, call: &str| {
+            let root = std::env::temp_dir().join(format!("gdrigor-{name}-{}", std::process::id()));
+            fs::create_dir_all(&root).unwrap();
+            let settings = "[debug]\n\ngdscript/warnings/unsafe_method_access=2\n";
+            fs::write(root.join("project.godot"), settings).unwrap();
+            let source = format!("func f(x: Object):\n\t{call}\nfunc edit():\n\tpass\n");
+            let (found, _) = run(&[&RULE], &[("a.gd", &source)], &root);
+            fs::remove_dir_all(&root).unwrap();
+            found.len()
+        };
+        assert_eq!(strict("strict", "x.call(\"edit\")"), 0);
+        assert_eq!(strict("strict-self", "self.call(\"edit\")"), 1);
         // The member is declared as a `Callable` by another script.
         let files = [
             ("a.gd", "func f(k):\n\tk.callback.call(\"peace\")\n"),
