@@ -13,6 +13,7 @@ use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 use crate::context::{code, nodes};
 use crate::index::{Index, words};
 use crate::rules::general::repeated_string;
+use crate::rules::godot::await_in_live_iteration;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::unused::{unknown_input_action, unused_script};
 use crate::settings::Settings;
@@ -88,6 +89,8 @@ pub struct Script {
     /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, and
     /// the names written in exported variables: the editor lists every value of an enum.
     pub enumerated: Vec<String>,
+    /// Each `X` of `X.erase(...)`, `X.clear()`..., for `await-in-live-iteration`.
+    pub shrunk: Vec<String>,
     /// Name, count in code, count in strings. Moved into `Project`.
     mentions: Vec<(String, usize, usize)>,
     /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
@@ -130,6 +133,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         constants,
         strings,
         enumerated: enumerated(tree.source(), index),
+        shrunk: called_on(tree.source(), index, await_in_live_iteration::REMOVALS).collect(),
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,
         actions: unknown_input_action::added_names(index, "add_action"),

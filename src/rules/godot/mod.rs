@@ -11,7 +11,7 @@ use crate::context::{Context, code, enclosing_function, is_call_to, receiver_cod
 mod allocation_in_draw;
 mod assert_with_side_effect;
 mod await_emitted_signal;
-mod await_in_live_iteration;
+pub mod await_in_live_iteration;
 mod await_in_process;
 mod await_killable_tween;
 mod call_by_literal_name;

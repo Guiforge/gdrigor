@@ -15,13 +15,29 @@ pub const RULE: Rule = Rule {
     check,
 };
 
+/// Removing an element makes the loop skip the next one. Adding at the end is harmless.
+pub const REMOVALS: &[&str] = &[
+    "clear",
+    "erase",
+    "insert",
+    "pop_at",
+    "pop_back",
+    "pop_front",
+    "push_front",
+    "remove_at",
+];
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for for_loop in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {
         let (Some(iterable), Some(body)) = (for_loop.iterable(), for_loop.body()) else {
             continue;
         };
         let iterable = strip_parens(iterable);
-        if !is_shared(&for_loop, &iterable) {
+        let Some(list) = shared_name(&for_loop, &iterable) else {
+            continue;
+        };
+        let mut game = cx.project.scripts.iter().filter(|s| !s.is_test);
+        if !game.any(|s| s.shrunk.contains(&list)) {
             continue;
         }
         let owner = enclosing_function(for_loop.syntax());
@@ -34,7 +50,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 findings,
                 for_loop.syntax(),
                 format!(
-                    "`await` while looping over `{name}`, which others can change: \
+                    "`await` while looping over `{name}`, which other code shortens: \
                      loop over `{name}.duplicate()` and check each element again"
                 ),
             );
@@ -42,25 +58,24 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// A member or a property: not a local variable, a constant or a call.
-fn is_shared(for_loop: &ForStmt, iterable: &Expr) -> bool {
+/// The name of a member or a property: not a local variable, a constant or a call.
+fn shared_name(for_loop: &ForStmt, iterable: &Expr) -> Option<String> {
     let name = match iterable {
         Expr::Name(n) => {
-            let Some(name) = n.name() else { return false };
-            if enclosing_named_function(for_loop.syntax())
-                .is_some_and(|f| is_local(f.syntax(), name.text()))
-            {
-                return false;
+            let name = n.name()?;
+            let function = enclosing_named_function(for_loop.syntax());
+            if function.is_some_and(|f| is_local(f.syntax(), name.text())) {
+                return None;
             }
             name
         }
-        Expr::Attribute(a) => {
-            let Some(name) = a.name() else { return false };
-            name
-        }
-        _ => return false,
+        Expr::Attribute(a) => a.name()?,
+        _ => return None,
     };
-    name.text().chars().any(char::is_lowercase)
+    let name = name.text();
+    name.chars()
+        .any(char::is_lowercase)
+        .then(|| name.to_string())
 }
 
 /// Is the loop left right after the wait?
@@ -90,7 +105,9 @@ fn leaves_after(wait: &SyntaxNode, for_loop: &SyntaxNode) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
+
+    const CHANGED: &str = "\nfunc g(u, l):\n\tgame_units.erase(u)\n\tm.offers.clear()\n\tunits.pop_back()\n\tl.erase(u)\n";
 
     #[test]
     fn reports() {
@@ -99,12 +116,17 @@ mod tests {
             "func f():\n\tfor u in m.offers:\n\t\tif u:\n\t\t\tawait animate(u)\n\t\tnotify(u)\n",
             "func f():\n\tfor u in units:\n\t\tfor q in [1]:\n\t\t\tawait animate(q)\n\t\t\tbreak\n",
         ] {
-            assert_eq!(findings(&RULE, source), [2], "{source}");
+            let source = format!("{source}{CHANGED}");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
 
     #[test]
     fn stays_quiet() {
+        // No code of the game removes anything from it.
+        let source = "var l := []\nfunc f():\n\tl.append(1)\n\tfor u in l:\n\t\tawait animate(u)\n";
+        let test = ("test_a.gd", "func g(a):\n\ta.l.clear()\n");
+        assert_eq!(project_findings(&RULE, &[("a.gd", source), test]), []);
         for source in [
             "func f():\n\tvar l := units.duplicate()\n\tfor u in l:\n\t\tawait animate(u)\n",
             "func f(l):\n\tfor u in l:\n\t\tawait animate(u)\n",
@@ -117,7 +139,8 @@ mod tests {
             "func f():\n\tfor u in units:\n\t\tif u:\n\t\t\tawait animate(u)\n\t\tbreak\n",
             "func f():\n\tfor u in units:\n\t\treturn await animate(u)\n",
         ] {
-            assert_eq!(findings(&RULE, source), [], "{source}");
+            let source = format!("{source}{CHANGED}");
+            assert_eq!(findings(&RULE, &source), [], "{source}");
         }
     }
 }

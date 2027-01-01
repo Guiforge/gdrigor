@@ -1115,9 +1115,11 @@ func _draw():
 
 ### await-in-live-iteration
 
-*Not in tests.* During an `await`, other code can change the list you are looping over, and the loop then skips elements. Loop over a copy, and check that each element is still valid. Local variables and constants are skipped, and so is a loop that ends right after the `await`.
+*Not in tests.* During an `await`, other code can remove elements from the list you are looping over, and the loop then skips some. Loop over a copy, and check that each element is still valid. Local variables and constants are skipped, and so are a loop that ends right after the `await` and a list from which the game never removes anything.
 
 ```gdscript
+func lose(unit):
+	units.erase(unit)
 # Bad
 var units := []
 func f():

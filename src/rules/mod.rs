@@ -9,7 +9,7 @@ mod conventions;
 #[cfg(test)]
 mod docs_test;
 pub mod general;
-mod godot;
+pub mod godot;
 mod naming;
 mod quality;
 mod structure;
