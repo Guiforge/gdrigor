@@ -988,7 +988,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. It is fine under an `if` that tests that the value is missing.
+`load`, `find_child` or `get_nodes_in_group` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad
@@ -1099,7 +1099,7 @@ func f(path):
 
 ### allocation-in-draw
 
-A `StyleBox`, a font or a texture is created in `_process`, `_physics_process` or `_draw`, then thrown away on every frame. Create it once and keep it. It is fine under an `if` that tests that the value is missing.
+A `StyleBox`, a font or a texture is created in `_process`, `_physics_process` or `_draw`, then thrown away on every frame. Create it once and keep it. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad

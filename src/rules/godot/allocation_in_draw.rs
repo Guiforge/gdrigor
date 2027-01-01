@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{descendants_outside_lambdas, runs_every_frame, under_null_guard};
+use super::{descendants_outside_lambdas, runs_every_frame, under_one_time_guard};
 use crate::context::{Context, is_call_to, receiver_code};
 use crate::rules::{Finding, Rule, report};
 
@@ -22,7 +22,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let Some(kind) = receiver_code(&call).filter(|k| is_ui_resource(k)) else {
                 continue;
             };
-            if !under_null_guard(call.syntax()) {
+            if !under_one_time_guard(call.syntax()) {
                 report(
                     findings,
                     call.syntax(),

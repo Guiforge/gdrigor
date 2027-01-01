@@ -6,7 +6,7 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
-use crate::context::{code, enclosing_function, is_call_to, receiver_code};
+use crate::context::{Context, code, enclosing_function, is_call_to, receiver_code};
 
 mod allocation_in_draw;
 mod assert_with_side_effect;
@@ -85,25 +85,29 @@ fn is_load(call: &CallExpr) -> bool {
     is_call_to(call, &["load"]) && receiver_code(call).is_none_or(|r| r == "ResourceLoader")
 }
 
-/// Inside an `if` that saw the value missing, so it is only built once.
-fn under_null_guard(node: &SyntaxNode) -> bool {
+/// Inside an `if` that saw the value missing or a key just pressed, so it is only built once.
+fn under_one_time_guard(node: &SyntaxNode) -> bool {
     let target = node
         .ancestors()
         .find_map(Assignment::cast)
         .and_then(|a| a.target())
         .map(|t| code(t.syntax()));
-    let tests_absence = |n: SyntaxNode| {
+    let runs_once = |n: SyntaxNode| {
         let text = code(&n);
         text.ends_with("== null")
+            || text.starts_with("Input . is_action_just_")
             || text.starts_with("null ==")
             || text.starts_with("not is_instance_valid (")
             || target.as_ref().is_some_and(|t| text == format!("not {t}"))
     };
-    node.ancestors()
-        .filter_map(IfStmt::cast)
+    let branches = node.ancestors().filter_map(|a| {
+        let elif = ElifClause::cast(a.clone()).map(|e| (e.condition(), e.body()));
+        elif.or_else(|| IfStmt::cast(a).map(|i| (i.condition(), i.body())))
+    });
+    branches
         // The `else` of `if x == null:` is not guarded.
-        .filter(|i| {
-            i.body()
+        .filter(|(_, body)| {
+            body.as_ref()
                 .is_some_and(|b| b.syntax().text_range().contains_range(node.text_range()))
         })
         .filter_map(|(condition, _)| condition)

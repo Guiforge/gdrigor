@@ -3,7 +3,7 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{descendants_outside_lambdas, is_load, runs_every_frame, under_null_guard};
+use super::{descendants_outside_lambdas, is_load, runs_every_frame, under_one_time_guard};
 use crate::context::{Context, is_call_to};
 use crate::rules::{Finding, Rule, report};
 
@@ -25,7 +25,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             } else {
                 continue;
             };
-            if !under_null_guard(call.syntax()) {
+            if !under_one_time_guard(call.syntax()) {
                 report(findings, call.syntax(), message);
             }
         }
@@ -68,6 +68,8 @@ mod tests {
             "func _draw():\n\ts.connect(func(): load(p))\n",
             "func _draw():\n\tvar a = preload(\"res://a.png\")\n",
             "func _draw():\n\tif tex == null:\n\t\ttex = load(p)\n",
+            "func _process():\n\tif a and Input.is_action_just_pressed(\"b\"):\n\t\ttex = load(p)\n",
+            "func _process():\n\tif a:\n\t\tpass\n\telif Input.is_action_just_released(\"b\"):\n\t\ttex = load(p)\n",
             "func _draw():\n\tif not tex:\n\t\ttex = load(p)\n",
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
