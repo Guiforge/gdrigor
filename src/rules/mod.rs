@@ -71,6 +71,7 @@ pub const OPT_IN: &[&str] = &[
     "unseeded-rng",
     "button-without-focus-none",
     "undocumented-script",
+    "find-child-unowned",
 ];
 
 pub fn all() -> impl Iterator<Item = &'static Rule> {

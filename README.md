@@ -57,7 +57,7 @@ An ignore that no longer hides anything is reported. A rule ignored for a whole 
 
 ## Rules
 
-[All 112 rules, with examples](RULES.md). They cover Godot traps, typing, dead code, clarity and tests. Four are a matter of taste and off by default. Ten stay quiet until you give them a setting.
+[All 112 rules, with examples](RULES.md). They cover Godot traps, typing, dead code, clarity and tests. Five are a matter of taste and off by default. Ten stay quiet until you give them a setting.
 
 Settings are optional. They go in `gdrigor.toml`, next to `project.godot`. The most useful ones are below, the others are in [RULES.md](RULES.md#conventions).
 

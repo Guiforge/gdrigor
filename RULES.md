@@ -1073,7 +1073,7 @@ func f():
 
 ### find-child-unowned
 
-By default, `find_child` and `find_children` skip nodes created by code. Write the last argument, `owned`, to show what you want: `false` finds them too.
+*Off by default.* By default, `find_child` and `find_children` skip nodes created by code. Write the last argument, `owned`, to show what you want: `false` finds them too.
 
 ```gdscript
 # Bad
