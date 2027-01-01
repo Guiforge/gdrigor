@@ -40,7 +40,24 @@ use project::{Project, Script, Unread};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,family] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --show-settings | --version | --help";
+const HELP: &str = "\
+usage: gdrigor [FOLDER] [options]
+
+Lints the Godot project in FOLDER, the current folder by default.
+
+  --strict                   also typing, naming, style and size
+  --disable rule,family      turn rules off
+  --fix                      correct what has only one safe answer
+  --add-ignores [rule,rule]  silence today's alerts with comments
+  --format text|github|json  how alerts are written
+  --explain RULE             print what a rule is about
+  --show-settings            print which rules run, and why
+  -V, --version              print the version
+  -h, --help                 print this help
+
+Exit codes: 0 no alert, 1 alerts, 2 it could not do its job.";
+
+const TRY_HELP: &str = "try `gdrigor --help`";
 
 struct Report {
     files: usize,
@@ -129,7 +146,7 @@ fn lint() -> ExitCode {
     let started = Instant::now();
     let answer = match env::args_os().nth(1).as_deref().and_then(OsStr::to_str) {
         Some("--version" | "-V") => concat!("gdrigor ", env!("CARGO_PKG_VERSION")),
-        Some("--help" | "-h") => USAGE,
+        Some("--help" | "-h") => HELP,
         _ => "",
     };
     if !answer.is_empty() {
@@ -143,7 +160,7 @@ fn lint() -> ExitCode {
         Ok(cli) => cli,
         Err(message) => {
             // `eprintln!` panics when stderr is closed.
-            let _ = writeln!(std::io::stderr(), "{message}\n{USAGE}");
+            let _ = writeln!(std::io::stderr(), "{message}\n{TRY_HELP}");
             return ExitCode::from(2);
         }
     };
@@ -218,12 +235,18 @@ fn lint() -> ExitCode {
 }
 
 fn explain_rule(name: Option<&OsStr>) -> ExitCode {
-    let name = name.map(OsStr::to_string_lossy).unwrap_or_default();
+    let Some(name) = name.map(OsStr::to_string_lossy) else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "`--explain` needs a rule name\n{TRY_HELP}"
+        );
+        return ExitCode::from(2);
+    };
     if let Some(text) = explain::section(&name) {
         let _ = writeln!(std::io::stdout(), "{text}");
         ExitCode::SUCCESS
     } else {
-        let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{USAGE}");
+        let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{TRY_HELP}");
         ExitCode::from(2)
     }
 }
@@ -741,6 +764,26 @@ mod tests {
     fn folder_without_script() {
         let folder = TempFolder::new("empty", &[("a.txt", b"")]);
         assert_eq!(lint(&folder.0).code(), 2);
+    }
+
+    #[test]
+    fn help_has_a_line_for_each_option() {
+        for option in [
+            "--strict",
+            "--disable",
+            "--fix",
+            "--add-ignores",
+            "--format",
+            "--explain",
+            "--show-settings",
+            "-V, --version",
+            "-h, --help",
+            "Exit codes",
+        ] {
+            let found = HELP.lines().any(|l| l.trim_start().starts_with(option));
+            assert!(found, "{option}");
+        }
+        assert!(HELP.lines().all(|l| l.len() < 80));
     }
 
     #[test]
