@@ -313,7 +313,7 @@ const MAXIMUM = 1
 
 ## Structure
 
-These seven rules also take their names from the GDQuest linter, with fewer false alarms.
+All but the last of these rules take their names from the GDQuest linter, with fewer false alarms.
 
 ### comparison-with-itself
 
@@ -415,8 +415,6 @@ func f(_a):
 	print()
 ```
 
-## Common mistakes
-
 ### unused-variable
 
 A local variable that nothing reads. Either what it holds was meant to be used, or the line is left over. Writing to it (`x = 1`, `x += 1`) is not reading it, like Godot's `UNUSED_VARIABLE` warning, which only shows in the editor. Changing what it holds, as in `x.append(1)`, counts as reading. Name it `_x` to say it is on purpose. When its value comes from a call, keep the call.
@@ -434,6 +432,8 @@ func f(units):
 		total += 1
 	return total
 ```
+
+## Common mistakes
 
 ### size-zero
 
@@ -951,7 +951,7 @@ var path = "res://project.godot"
 
 ### invalid-uid
 
-Godot writes a `uid://` with lowercase letters and digits only. A name typed by hand, such as `uid://drill_effect`, is no uid: Godot cannot read it, so the link only holds by the path beside it, and breaks when the file moves. Copy the real uid from the `.uid` file, or from the header of the scene or resource. The rule reads scripts, scenes, resources, `project.godot` and `.uid` files. An id that Godot reads but would not have written is left alone. *Not in tests.*
+Godot writes a `uid://` with lowercase letters and digits only. A name typed by hand, such as `uid://drill_effect`, is no uid: Godot cannot read it, so the link only holds by the path beside it, and breaks when the file moves. Copy the real uid from the `.uid` file, or from the header of the scene or resource. The rule reads scripts, scenes, resources, `project.godot` and `.uid` files. An id that Godot reads but would not have written is left alone, and so are examples such as `uid://XXXXXXXX`. Each wrong id is reported once: at the `.uid` file or the scene header that defines it, or else at its first use, with the number of the other places. Where a file defines it, remove it there and let Godot write a new one: deleting the `.uid` file is enough for the next import, and saving a scene in the editor gives it a new header. A comment silences it in a script only; elsewhere, use `exclude` or `disable`. *Not in tests.*
 
 ```gdscript
 # Bad
@@ -1784,7 +1784,7 @@ func f(a, b):
 
 ### duplicated-block
 
-*Strict.* The same run of statements, at least 70 tokens and 7 lines long, written twice in the functions of the project: a fix made to one copy is missing from the other. The alert goes on the second place, in the order of the paths, and names the first. Comments and blank lines do not matter, names and values do. Tables at class level, copies between add-ons and the game, and tests are left alone. Share the code in a function, a parent class or a static function. *Not in tests.*
+*Strict.* The same run of statements, at least 3 of them, 70 tokens and 7 lines long, written twice in the functions of the project: a fix made to one copy is missing from the other. The alert goes on the second place, in the order of the paths, and names the first. Comments and blank lines do not matter, names, values and indentation do. Tables at class level, copies between add-ons and the game, and tests are left alone. Share the code in a function, a parent class or a static function. *Not in tests.*
 
 ```gdscript
 # Bad
@@ -1815,8 +1815,14 @@ func score(units):
 func power(units):
 	var total := 0
 	for unit in units:
-		total += unit.worth(team)
-	return total + terrain.bonus_for(team)
+		if unit.is_alive() and unit.team == team:
+			total += unit.strength * unit.morale
+		elif unit.is_wounded() and unit.team == team:
+			total += unit.strength / 2
+	var bonus := terrain.bonus_for(team)
+	if weather.is_raining():
+		bonus -= 1
+	return total + bonus
 
 func score(units):
 	return power(units)
