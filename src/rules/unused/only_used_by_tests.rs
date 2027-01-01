@@ -1,6 +1,6 @@
 //! Game code that only tests or tools call: the player never runs it.
 
-use super::unused_by_game;
+use super::{is_script_class, unused_by_game, unused_script};
 use crate::context::Context;
 use crate::rules::{Finding, Rule};
 
@@ -12,7 +12,10 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for (d, mentions) in unused_by_game(cx, |_| true) {
-        if mentions.test_code > 0 && !is_base_of_tests(cx) {
+        // A script loaded by its path is used, even if nobody writes its `class_name`. Asked last:
+        // it may read every other file of the project.
+        let is_loaded = || is_script_class(cx, d) && unused_script::is_referenced(cx);
+        if mentions.test_code > 0 && !is_base_of_tests(cx) && !is_loaded() {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!(

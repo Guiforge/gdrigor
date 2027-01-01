@@ -90,15 +90,8 @@ fn unused_by_game<'a>(
                     || cx.is_test() && called_by_test_framework(&d.name)
                     || built_name::may_call(project, &d.name)
             }
-            // A script loaded by its path is used, even if nobody writes its `class_name`.
             // GUT finds the inner classes of a test by their `Test` prefix.
-            Kind::Class => {
-                if is_script_class(cx, d) {
-                    unused_script::is_referenced(cx)
-                } else {
-                    cx.is_test() && d.name.starts_with("Test")
-                }
-            }
+            Kind::Class => cx.is_test() && d.name.starts_with("Test") && !is_script_class(cx, d),
             // shortcut: `for k in Place:` is not seen, read bare names if a project relies on it.
             Kind::EnumMember => {
                 is_count(&d.name)
