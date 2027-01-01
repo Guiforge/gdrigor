@@ -502,7 +502,7 @@ func f(units):
 
 ### ignored-result
 
-Methods like `strip_edges`, `replace`, `duplicate`, `filter` or `lerp` return a new value and leave the original untouched. Alone on a line, they do nothing. A method name that your project also declares is not reported.
+Methods like `strip_edges`, `replace`, `duplicate`, `filter` or `lerp` return a new value and leave the original untouched. Alone on a line, they do nothing. A method name that your project also declares is not reported. In a file that uses `JavaScriptBridge`, neither is a call on a value of unknown type: on a `JavaScriptObject`, these names may change things.
 
 ```gdscript
 # Bad
@@ -844,7 +844,7 @@ func _process(_delta):
 
 ### missing-res-path
 
-*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. So does a path with the wrong case: it works on Windows and macOS until the game is exported. The autoloads, main scene, icon and splash image of `project.godot` are checked too, where no comment can silence an alert. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path in an add-on that is not there, when the `.gitignore` next to `project.godot` leaves it out, with a line `addons`, `addons/`, `addons/*` or the folder of that add-on: it is installed apart. So is a path that the project tests or writes elsewhere, as in `if ResourceLoader.exists(path):` or `ResourceSaver.save(options, Paths.OPTIONS)`.
+*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. So does a path with the wrong case: it works on Windows and macOS until the game is exported. The autoloads, main scene, icon and splash image of `project.godot` are checked too, where no comment can silence an alert. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path in an add-on that is not there, when the `.gitignore` next to `project.godot` leaves it out, with a line `addons`, `addons/`, `addons/*` or the folder of that add-on: it is installed apart. So is a path that the project tests or writes elsewhere, as in `if ResourceLoader.exists(path):` or `ResourceSaver.save(options, Paths.OPTIONS)`, or that it loads and compares with `OK`.
 
 ```gdscript
 # Bad
@@ -882,7 +882,7 @@ extends Node
 
 ### objects-from-file
 
-*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts, `.cfg` files at a fixed path in `res://` or `user://`, and a text that starts as a value, like `"Color" + text`, are safe.
+*Not in tests.* `str_to_var`, `bytes_to_var_with_objects`, `get_var(true)` and a `ConfigFile` can create an object from the data they read, and run its script. This matters when the data comes from someone else, such as a shared save file or the network. Read JSON, or use `bytes_to_var`. Fixed texts, `.cfg` files at a fixed path in `res://` or `user://`, a text that starts as a value, like `"Color" + text`, and a constant or exported variable of the script are safe.
 
 ```gdscript
 # Bad
@@ -1056,14 +1056,14 @@ func f(items):
 
 ### string-signal-connect
 
-A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner. Signals made with `add_user_signal` are skipped: only a string can name them.
+A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner. Only on `self`, and on a variable or a class whose written type has the signal: else the dotted form would be checked no earlier. Signals made with `add_user_signal` are skipped: only a string can name them.
 
 ```gdscript
 # Bad
-func f(button):
+func f(button: Button):
 	button.connect("pressed", print)
 # Good
-func f(button):
+func f(button: Button):
 	button.pressed.connect(print)
 ```
 
@@ -1190,7 +1190,7 @@ func f():
 
 ### misplaced-doc-comment
 
-Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine. So is a banner, a block with a line that starts with `###`, or whose text starts or ends with three `#`, `-`, `=`, `*` or `~`, like `## vars ######` or `## ---- input ----`.
+Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. When a sentence goes on in a `#` comment, write `##` there. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine. So is a banner, a block with a line that starts with `###`, or whose text starts or ends with three `#`, `-`, `=`, `*` or `~`, like `## vars ######` or `## ---- input ----`.
 
 To ignore an alert, put the ignore comment above the `##` block, never below it.
 
@@ -1241,7 +1241,7 @@ func f(node: Node):
 
 *Not in tests.* Every lambda is a new `Callable`. Connecting one in a function that runs several times adds a connection on each call, without an error, and the code then runs twice, three times, and so on.
 
-A function is assumed to run several times from its name: `refresh`, `update_panel`, `show`, `open`, `set_...`, `_on_...`, `_process`, `_input` and the like. Connect in `_ready`, when you create the emitter, or with `CONNECT_ONE_SHOT`. An emitter created in the function is fine, and so is one received as a parameter of `_on_...`. `set_up_...` and `_on_ready` are taken to run once.
+A function is assumed to run several times from its name: `refresh`, `update_panel`, `show`, `open`, `set_...`, `_on_...`, `_process`, `_input` and the like. Connect in `_ready`, when you create the emitter, or with `CONNECT_ONE_SHOT`. An emitter created in the function is fine, as is a signal that the function disconnects first, and so is one received as a parameter of `_on_...`. `set_up_...` and `_on_ready` are taken to run once.
 
 ```gdscript
 # Bad
@@ -1372,13 +1372,13 @@ static func from_dict(data: Dictionary) -> Team:
 
 ### untyped-array
 
-An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal, and `Array[Variant]`. `...rest: Array` is fine, since Godot does not let you type it, and so is `for row: Array in rows`: a typed `row` would refuse the untyped arrays of the list. The same goes for a `Dictionary`.
+An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal. A written `Array[Variant]` or `Dictionary[Variant, Variant]` is a choice, and is fine. `...rest: Array` is fine, since Godot does not let you type it, and so is `for row: Array in rows`: a typed `row` would refuse the untyped arrays of the list. The same goes for a `Dictionary`.
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
 Once typed, a parameter or a member refuses an untyped value at run time. Type the source too, or copy the value with `typed.assign(untyped)`. A function does the same: with `-> Array[City]`, `var list = []` then `return list` fails, so type `list` too.
 
-The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`.
+The arrays of a mesh are fine, since Godot wants a bare `Array` there: a variable resized to `Mesh.ARRAY_MAX`, or the result of `surface_get_arrays`. So are the result of `keys`, `values`, `map`, `get_stack`, `get_connections` or `get_bound_arguments`, and the parameter of a function given to `JavaScriptBridge.create_callback`.
 
 ```gdscript
 # Bad
@@ -1437,7 +1437,7 @@ var goal: Vector2i = plan.goal
 
 ### dictionary-return
 
-`return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine. So are saved data, as for [dictionary-as-object](#dictionary-as-object), a method that overrides one declared `-> Dictionary`, since Godot refuses a class there, and virtual methods and `to_pretty`, whose caller chose the format.
+*Off by default.* `return {...}` with at least two fixed keys is an object in disguise, and a misspelled key goes unnoticed until you play. Return a small class. A real table with a precise type, like `-> Dictionary[String, int]`, is fine. So are saved data, as for [dictionary-as-object](#dictionary-as-object), a method that overrides one declared `-> Dictionary`, since Godot refuses a class there, and virtual methods and `to_pretty`, whose caller chose the format.
 
 ```gdscript
 # Bad
@@ -1450,7 +1450,7 @@ func loot() -> Loot:
 
 ### tuple-return
 
-With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. Virtual methods are skipped, since Godot chooses what they return, and so is `to_pretty`: the logger that calls it chose the format. So is a function whose result is stored in a dictionary, like `{"range": bounds()}`: it is often saved with it.
+With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. An array used as a sort key, in a function named `...sort_key...` or whose result is compared with `<` in the same file, is fine: a class does not compare value by value. Virtual methods are skipped, since Godot chooses what they return, and so is `to_pretty`: the logger that calls it chose the format. So is a function whose result is stored in a dictionary, like `{"range": bounds()}`: it is often saved with it.
 
 ```gdscript
 # Bad
@@ -1478,7 +1478,7 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `JSON.stringify` and `store_var` through a variable, a list or the function that builds it, also when it first goes into another one with `append` or `=`: the engine chose that format. In a file that calls one of these two, what a function returns as a `Dictionary` is fine as well. In a list of similar objects, only the first one is reported.
+*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `rpc`, `rpc_id`, `format`, `JSON.stringify` and `store_var` through a variable, a list or the function that builds it, also when it first goes into another one with `append` or `=`: the engine chose that format. In a file that calls `stringify` or `store_var`, what a function returns as a `Dictionary` is fine as well. In a list of similar objects, only the first one is reported.
 
 Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`. A function that declares its parameter as a `Dictionary`, or calls `has` or `erase` on it, accepts nothing else: change that parameter first. When the code does not show which function is called, every function of that name must do so. Only a table whose type can be written is still reported there. And a function that returns a `Dictionary` may add optional keys to it under an `if`.
 
@@ -1606,7 +1606,7 @@ func f(a, b):
 
 ### commented-out-code
 
-Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence like `Usage:` is fine, and so is a formula like `x = 1` or `f(x) = 3 * x`. Comments at the end of a line, `##` and `#region` are skipped.
+Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence like `Usage:` is fine, and so is a formula like `x = 1` or `f(x) = 3 * x`, and so is code offered as a choice, with a line saying `uncomment`, `alternative` or `or`. Comments at the end of a line, `##` and `#region` are skipped.
 
 ```gdscript
 # Bad
@@ -1726,6 +1726,7 @@ Before you delete something, search for it in what gdrigor does not read, such a
 ### unused-function
 
 Nothing calls this function, in the game or in its tests. A function that only calls itself counts as unused. Delete it.
+In a test suite of GUT or `GdUnit4`, the `test_...`, `xtest_...`, `before...` and `after...` hooks are called by the tool, even through a base suite. In a script whose base class neither the project nor the engine has, such as a `GDExtension` or a missing add-on, functions starting with `_` and those calling `super()` are taken for overrides. When `missing-signal-method` misses a method on this script, an unused `_on_...` function may be that method under an older name: the message says so instead of asking to remove it.
 
 In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
 
@@ -1817,7 +1818,7 @@ var b := Place.FOREST
 
 ### only-used-by-tests
 
-*Not in tests.* Only test files use this declaration, so it does nothing in the game. Move it to the tests, or delete both. A script that only tests extend is test code, and is skipped. So are the scripts in a `mock`, `mocks` or `fixtures` folder.
+*Not in tests.* Only test files use this declaration, so it does nothing in the game. Move it to the tests, or delete both. A script that only tests extend, directly or not, is test code, and is skipped. So are test suites and functions named `..._for_test`, `..._for_tests` or `..._for_testing`. So are the scripts in a `mock`, `mocks` or `fixtures` folder.
 
 ```gdscript
 # file: test_a.gd
@@ -1878,7 +1879,7 @@ func _input(event: InputEvent):
 
 Nothing refers to this script: not its file name, its `class_name` or its uid, in any text file of the project: scripts, scenes, `.json`... `.md`, `.po` and `.pot` files do not count, nor do files above 128 KB. Delete it with its `.uid`.
 
-Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are scripts that extend `GdUnitTestSuite` or `GutTest`, test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
+A `.scn` or a compressed `.res` cannot be read and may use any script: with one in the project, nothing is reported. Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are scripts that extend `GdUnitTestSuite` or `GutTest`, directly or not, test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. So are the scripts under a folder written as `"res://folder/"` in a script that uses `DirAccess`, which may load what it finds there. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 
 ```gdscript
 # file: tool.gd

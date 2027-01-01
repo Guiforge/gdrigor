@@ -6,6 +6,7 @@ use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
 use crate::context::{
     Context, bool_value, called_name, code, constant_string, receiver_code, string_value,
 };
+use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -49,6 +50,16 @@ fn gives_value(text: Expr) -> bool {
     })
 }
 
+/// A constant or an exported variable: its text is written in the project, not read from a file.
+fn is_of_the_project(cx: &Context, text: &Expr) -> bool {
+    let Expr::Name(n) = text else { return false };
+    n.name().is_some_and(|name| {
+        cx.declarations()
+            .iter()
+            .any(|d| d.name == name.text() && (d.kind == Kind::Constant || d.exported))
+    })
+}
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let config_files = config_files(cx);
     for call in cx.calls(&[
@@ -65,7 +76,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         let bare = matches!(call.callee(), Some(Expr::Name(_)));
         let unsafe_read = match name.as_str() {
-            "str_to_var" | "bytes_to_var_with_objects" => bare && !gives_value(argument),
+            "str_to_var" | "bytes_to_var_with_objects" => {
+                bare && !is_of_the_project(cx, &argument) && !gives_value(argument)
+            }
             "get_var" => !bare && bool_value(argument) == Some(true),
             "load" | "parse" | "load_encrypted" | "load_encrypted_pass" => {
                 receiver_code(&call).is_some_and(|r| config_files.contains(&r))
@@ -236,5 +249,17 @@ func f():
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }
+    }
+
+    #[test]
+    fn stays_quiet_on_texts_of_the_project() {
+        for source in [
+            "@export var saved: String\nfunc f():\n\treturn str_to_var(saved)\n",
+            "const DATA = \"[1]\"\nfunc f():\n\treturn str_to_var(DATA)\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+        let source = "var saved: String\nfunc f():\n\treturn str_to_var(saved)\n";
+        assert_eq!(findings(&RULE, source), [3]);
     }
 }

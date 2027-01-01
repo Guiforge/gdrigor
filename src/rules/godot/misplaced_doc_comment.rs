@@ -56,6 +56,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     "it reads as a section title, write `#`"
                 }
                 Some(&"") => "a blank line follows it, attach it to its declaration",
+                Some(l) if goes_on(lines.get(last), l) => {
+                    "the sentence goes on in a `#` comment, write `##` there"
+                }
                 Some(l) if l.starts_with('#') => {
                     "a `#` comment follows it, move that comment (or `# fmt: off`) above"
                 }
@@ -75,6 +78,13 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             message: format!("Godot ignores this `##` (line {}): {cause}", first + 1),
         });
     }
+}
+
+/// `## The speed of the` then `# ship.`: one sentence.
+fn goes_on(doc: Option<&&str>, next: &str) -> bool {
+    let cut = doc.is_some_and(|d| !d.ends_with(['.', ':', '!', '?']));
+    next.strip_prefix("# ")
+        .is_some_and(|rest| cut && rest.starts_with(char::is_lowercase))
 }
 
 /// `## vars ######` or `## ---- x ----` decorates the file, it documents nothing. `###` too.
@@ -225,5 +235,15 @@ mod tests {
         // Two characters are not a banner.
         let source = format!("{HEADER}## see --fix\n\nconst A := 1\n");
         assert_eq!(findings(&RULE, &source), [3]);
+    }
+
+    #[test]
+    fn advises_to_go_on_with_two_hashes() {
+        let cut = "extends Node\n\nvar a\n## The speed of the\n# ship, in knots.\nvar speed := 1\n";
+        let found = messages(&RULE, cut);
+        assert!(found[0].contains("write `##` there"), "{found:?}");
+        let other = "extends Node\n\nvar a\n## The speed.\n# TODO: tune\nvar speed := 1\n";
+        let found = messages(&RULE, other);
+        assert!(found[0].contains("move that comment"), "{found:?}");
     }
 }

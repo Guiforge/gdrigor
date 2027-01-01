@@ -20,6 +20,14 @@ Fewer wrong alerts:
 - `duplicated-load` skips a file listed several times in one table.
 - `only-used-by-tests` skips `mock`, `mocks` and `fixtures` folders.
 - `missing-res-path` skips an add-on that `.gitignore` leaves out.
+- `dictionary-return` is now off by default: none of the alerts read on real projects was useful.
+- Test suites of GUT and GdUnit4, their base suites and their switched off tests are not reported as unused.
+- `unused-function` skips overrides in scripts whose base class is unknown, and no longer asks to remove a handler that a scene calls under another name.
+- `unused-script` stays quiet when the project has a scene or resource that cannot be read.
+- `string-signal-connect` reports only `self` and receivers whose written type has the signal.
+- `dictionary-as-object` skips data given to `rpc` or `format`.
+- `untyped-array` and `untyped-dictionary` accept a written `Variant`, JavaScript callbacks and engine results.
+- `repeated-lambda-connect`, `tuple-return`, `commented-out-code`, `missing-res-path`, `ignored-result`, `objects-from-file`, `only-used-by-tests` and `misplaced-doc-comment` skip or explain more cases read on real projects.
 
 More solid:
 

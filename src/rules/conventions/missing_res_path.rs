@@ -3,11 +3,15 @@
 use std::fs;
 use std::path::Path;
 
-use gdsyntax::ast::{AstNode, AttributeExpr, BinaryExpr, BinaryOp, Const, Literal, NameRef, Var};
+use gdsyntax::ast::{
+    AstNode, AttributeExpr, BinaryExpr, BinaryOp, CallExpr, Const, Literal, NameRef, Var,
+};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, call_with_argument, called_name, code, nodes, receiver_code};
+use crate::context::{
+    Context, call_with_argument, called_name, code, enclosing_function, nodes, receiver_code,
+};
 use crate::index::Index;
 use crate::project::Project;
 use crate::rules::{Diagnostic, Finding, Rule, report};
@@ -176,9 +180,30 @@ fn may_be_missing(node: &SyntaxNode) -> bool {
             "open" => {
                 is_on("FileAccess") && mode().is_some_and(|m| m.starts_with("FileAccess . WRITE"))
             }
+            // `if config.load(PATH) != OK:` handles the missing file.
+            "load" => is_compared_with_ok(&c),
             _ => name.starts_with("save"),
         }
     })
+}
+
+/// `load(x) != OK`, or `var e = load(x)` then `e != OK` in the same function.
+fn is_compared_with_ok(call: &CallExpr) -> bool {
+    let Some(parent) = call.syntax().parent() else {
+        return false;
+    };
+    let with_ok = |n: SyntaxNode, place: &str| {
+        let text = code(&n);
+        ["!=", "=="]
+            .iter()
+            .any(|op| text == format!("{place} {op} OK") || text == format!("OK {op} {place}"))
+    };
+    let stored = Var::cast(parent.clone()).and_then(|v| v.name());
+    match stored {
+        Some(name) => enclosing_function(call.syntax())
+            .is_some_and(|f| f.descendants().any(|n| with_ok(n, name.text()))),
+        None => with_ok(parent, &code(call.syntax())),
+    }
 }
 
 #[cfg(test)]
@@ -298,5 +323,19 @@ mod tests {
         ] {
             assert_eq!(count(ignore), 0, "{ignore}");
         }
+    }
+
+    #[test]
+    fn stays_quiet_when_a_load_is_checked() {
+        for source in [
+            "func f(c):\n\tif c.load(\"res://gone.cfg\") != OK:\n\t\treturn\n",
+            "func f(c):\n\tvar e = c.load(\"res://gone.cfg\")\n\tif e == OK:\n\t\tpass\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+        assert_eq!(
+            findings(&RULE, "func f(c):\n\tc.load(\"res://gone.cfg\")\n"),
+            [2]
+        );
     }
 }

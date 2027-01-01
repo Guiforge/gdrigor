@@ -1,6 +1,6 @@
 //! Each lambda is a new `Callable`: connecting again stacks one more call, without any error.
 
-use gdsyntax::ast::{AstNode, Expr, Func, ParamList};
+use gdsyntax::ast::{AstNode, CallExpr, Expr, Func, ParamList};
 
 use super::sources;
 use crate::context::{
@@ -75,6 +75,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !reruns || received || emitter.is_some_and(|e| is_new(&f, &e, 0)) {
             continue;
         }
+        if disconnects_first(cx, &f, &call) {
+            continue;
+        }
         report(
             findings,
             call.syntax(),
@@ -106,6 +109,19 @@ fn is_new(f: &Func, e: &Expr, depth: u8) -> bool {
         Expr::Name(_) => sources(f.syntax(), &code(e.syntax())).iter().any(from),
         _ => false,
     }
+}
+
+/// `x.s.disconnect(c)` before `x.s.connect`, in the same function.
+fn disconnects_first(cx: &Context, f: &Func, call: &CallExpr) -> bool {
+    let signal = |c: &CallExpr| receiver(c).map(|r| code(r.syntax()));
+    let connected = signal(call);
+    cx.calls(&["disconnect"]).any(|c| {
+        signal(&c) == connected
+            && c.syntax().text_range().end() < call.syntax().text_range().start()
+            && f.syntax()
+                .text_range()
+                .contains_range(c.syntax().text_range())
+    })
 }
 
 #[cfg(test)]
@@ -171,5 +187,14 @@ mod tests {
             let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
             assert_eq!(findings(&RULE, &source), [], "{source}");
         }
+    }
+
+    #[test]
+    fn stays_quiet_when_the_function_disconnects_first() {
+        let source = "func refresh(b):\n\tfor c in b.pressed.get_connections():\n\t\tb.pressed.disconnect(c.callable)\n\tb.pressed.connect(func(): pass)\n";
+        assert_eq!(findings(&RULE, source), []);
+        let source =
+            "func refresh(b):\n\tb.toggled.disconnect(g)\n\tb.pressed.connect(func(): pass)\n";
+        assert_eq!(findings(&RULE, source), [3]);
     }
 }

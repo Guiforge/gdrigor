@@ -85,7 +85,7 @@ fn judge(block: &[(usize, &str)], findings: &mut Vec<Finding>) {
     // All code that `is_unmistakable` accepts has one of these. Prose often has none, and a `##`
     // line never is code: do not parse them.
     let is_prose = |l: &&str| l.starts_with('#') || !l.contains(['(', '=', ':']);
-    if lines.iter().all(is_prose) {
+    if lines.iter().all(is_prose) || lines.iter().any(|l| offers_a_choice(l)) {
         return;
     }
     let unit = if lines.iter().any(|l| l.starts_with(' ')) {
@@ -110,6 +110,18 @@ fn judge(block: &[(usize, &str)], findings: &mut Vec<Finding>) {
             message: "commented-out code: delete it, git keeps it".to_string(),
         });
     }
+}
+
+/// `Uncomment to trace`, `or`, `Alternative:`: the code is there to be chosen.
+fn offers_a_choice(line: &str) -> bool {
+    let line = line.trim().to_lowercase();
+    ["uncomment", "d\u{e9}commenter", "alternatively"]
+        .iter()
+        .any(|word| line.contains(word))
+        || line.starts_with("alternative")
+        || line == "or"
+        || line == "or:"
+        || line.starts_with("or ")
 }
 
 /// A single word is valid `GDScript` too, so require a construct that prose does not have.
@@ -234,5 +246,18 @@ mod tests {
         ] {
             assert_eq!(findings(&RULE, block), [], "{block}");
         }
+    }
+
+    #[test]
+    fn stays_quiet_on_code_offered_as_a_choice() {
+        for source in [
+            "# Uncomment to trace:\n# print(x)\n",
+            "# d\u{e9}commenter pour voir\n# print(x)\n",
+            "# print(x)\n# or\n# printerr(x)\n",
+            "# Alternative\n# print(x)\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+        assert_eq!(findings(&RULE, "# print(x or y)\n"), [1]);
     }
 }
