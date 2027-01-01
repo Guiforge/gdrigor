@@ -1,4 +1,4 @@
-<img src="logo.svg" alt="" width="96" align="right">
+<img src="logo.png" alt="" width="128" align="right">
 
 # gdrigor
 
