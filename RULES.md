@@ -344,7 +344,7 @@ func f(a):
 
 ### private-access
 
-*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`.
+*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`. A file may also use the private members of its own inner classes.
 
 ```gdscript
 # Bad

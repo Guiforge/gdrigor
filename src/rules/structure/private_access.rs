@@ -1,4 +1,4 @@
-//! A `_name` member is only read or called from its own class.
+//! A `_name` member is only read or called from its own class, or from the file that declares it.
 
 use gdsyntax::ast::{
     AstNode, AttributeExpr, BinaryExpr, BinaryOp, CallExpr, Class, ClassName, ElifClause, Expr,
@@ -7,6 +7,7 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, same_code, strip_parens};
+use crate::project::Kind;
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -20,6 +21,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let file = file
         .and_then(|c| c.name())
         .map(|token| token.text().to_string());
+    let declared = cx.declarations().iter().filter(|d| d.kind == Kind::Class);
+    let in_file: Vec<String> = declared.map(|d| d.name.clone()).collect();
     for access in cx.nodes::<AttributeExpr>(SyntaxKind::ATTRIBUTE) {
         let (Some(name), Some(base)) = (access.name(), access.base()) else {
             continue;
@@ -40,7 +43,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|token| token.text().to_string())
             .chain(file.clone())
             .collect();
-        if is_own_class(cx, &base, access.syntax(), &classes) {
+        if is_own_class(cx, &base, access.syntax(), &classes, &in_file) {
             continue;
         }
         findings.push(Finding {
@@ -58,10 +61,17 @@ fn name_text(e: &Expr) -> Option<String> {
     n.name().map(|token| token.text().to_string())
 }
 
-/// Is `base` one of `classes`, or a value the code says has one of these types?
-fn is_own_class(cx: &Context, base: &Expr, from: &SyntaxNode, classes: &[String]) -> bool {
-    type_of(cx, base, from, classes).is_some_and(|t| classes.contains(&t))
-        || from.ancestors().any(|a| is_tested(&a, base, classes))
+/// Is `base` one of the classes of this file, or a value the code says has one of these types?
+/// `classes`: those around `from`, the closest first.
+fn is_own_class(
+    cx: &Context,
+    base: &Expr,
+    from: &SyntaxNode,
+    classes: &[String],
+    in_file: &[String],
+) -> bool {
+    type_of(cx, base, from, classes).is_some_and(|t| in_file.contains(&t))
+        || from.ancestors().any(|a| is_tested(&a, base, in_file))
 }
 
 /// The type the code shows for a value used at `from`.
@@ -275,5 +285,17 @@ mod tests {
     fn stays_quiet() {
         let source = "class_name Me\n\nvar m: Me\n\nstatic func f(o: Me):\n\to._x = 1\n\tm._x = 2\n\tMe._y()\n\tMe.new()._x = 3\n\tvar n := Me.new()\n\tn._x = 4\n\tvar p = o as Me\n\tp._x = 5\n\tfor q: Me in []:\n\t\tq._x = 6\n\t(func(r: Me): r._x = 7).call(o)\n\nfunc g():\n\tself._x = 1\n\tsuper._ready()\n\nclass Inner:\n\tfunc h(d: Inner, m: Me):\n\t\td._x = 1\n\t\tm._x = 2\n";
         assert_eq!(findings(&RULE, source), [], "{:?}", findings(&RULE, source));
+        // A file may use the private members of its own inner classes.
+        let source = "var l: Array[Inner]\n\nfunc f(d: Inner, o):\n\td._x = 1\n\tfor i in l:\n\t\ti._x = 2\n\tif o is Inner:\n\t\to._x = 3\n\nclass Inner:\n\tvar _x\n";
+        assert_eq!(findings(&RULE, source), [], "{:?}", findings(&RULE, source));
+    }
+
+    #[test]
+    fn reports_the_inner_class_of_another_file() {
+        let files = [
+            ("a.gd", "func f(d: Inner):\n\td._x = 1\n"),
+            ("b.gd", "class Inner:\n\tvar _x\n"),
+        ];
+        assert_eq!(project_findings(&RULE, &files), [("a.gd".to_string(), 2)]);
     }
 }
