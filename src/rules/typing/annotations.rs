@@ -1,18 +1,20 @@
 //! Written types that let anything through. One reading of each type serves five rules.
 
 use gdsyntax::ast::{
-    AstNode, BinaryExpr, BinaryOp, CallExpr, Const, DictExpr, Expr, Func, Param, Type,
+    AstNode, BinaryExpr, BinaryOp, CallExpr, Const, DictExpr, Expr, Func, Param, Signal, Type,
     TypeTestExpr, Var,
 };
 use gdsyntax::literal::LiteralValue;
+use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
+use super::dictionary_as_object::EXPORTS;
 use super::expected_type::name_and_type;
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
 use super::{
-    common_type, enclosing_loose_virtual, is_container, is_loose_virtual, is_object, or_fractions,
-    returns, returns_any, type_name,
+    common_type, enclosing_loose_virtual, infer, is_container, is_foreign_callback,
+    is_loose_virtual, is_object, or_fractions, returns, returns_any, type_name,
 };
 use crate::context::{
     Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
@@ -49,6 +51,19 @@ const ENGINE_METHODS: &[&str] = &[
     "intersect_ray",
     "intersect_shape",
     "surface_get_arrays",
+];
+
+/// Engine methods that take the name of something, then a value of any type.
+const GENERIC_SETTERS: &[&str] = &[
+    "set",
+    "set_deferred",
+    "set_indexed",
+    "set_meta",
+    "set_metadata",
+    "set_setting",
+    "set_shader_parameter",
+    "set_value",
+    "tween_property",
 ];
 
 macro_rules! rule {
@@ -256,23 +271,54 @@ fn is_nullable(holder: &SyntaxNode) -> bool {
     }
 }
 
-/// The variable receives a call that itself returns a `Variant`: no other type can be written.
-fn receives_variant(cx: &Context, holder: &SyntaxNode) -> bool {
-    let value = holder.children().find_map(Expr::cast);
-    let Some(Expr::Call(call)) = value.map(strip_parens) else {
+/// A call that returns a `Variant`, or an engine method: most return a precise type, but nobody
+/// writes `Variant` for these.
+fn gives_variant(cx: &Context, value: Expr) -> bool {
+    let value = strip_parens(value);
+    let Expr::Call(call) = &value else {
         return false;
     };
-    holder.kind() == SyntaxKind::VAR
-        && called_name(&call).is_some_and(|n| match cx.project.return_type(&n) {
-            Some(return_type) => return_type == "Variant",
-            None => {
-                n == "call"
-                    || n == "callv"
-                    || n.contains("intersects")
-                    // `get(k)` gives the value or nothing; with a default, the type can be written.
-                    || n == "get" && call.arguments().count() == 1
-            }
-        })
+    called_name(call).is_some_and(|n| match n.as_str() {
+        _ if cx.project.declares_function(&n) => cx.project.return_type(&n) == Some("Variant"),
+        // `get(k)` gives the value or nothing; with a default, the type can be written.
+        "get" => call.arguments().count() == 1,
+        // A copy has the type of the original.
+        "duplicate" => false,
+        _ => infer(value.clone()).is_none(),
+    })
+}
+
+/// The engine chooses the value of this parameter, or takes any value.
+fn is_imposed_parameter(cx: &Context, p: &Param) -> bool {
+    let (Some(name), Some(owner)) = (p.name(), p.syntax().parent().and_then(|l| l.parent())) else {
+        return false;
+    };
+    let is_name = |e: Expr| code(e.syntax()) == name.text();
+    if let Some(signal) = Signal::cast(owner.clone()).and_then(|s| s.name()) {
+        // `received.emit(bytes_to_var(packet))`
+        let position = p.syntax().siblings(Direction::Prev).skip(1);
+        let position = position.filter_map(Param::cast).count();
+        return cx.calls(&["emit"]).any(|call| {
+            receiver_code(&call).is_some_and(|r| strip_self(&r) == signal.text())
+                && call
+                    .arguments()
+                    .nth(position)
+                    .is_some_and(|v| gives_variant(cx, v))
+        });
+    }
+    let is_connected_in_scene = Func::cast(owner.clone())
+        .and_then(|f| f.name())
+        .is_some_and(|f| cx.project.mentions(f.text()).scenes > 0);
+    is_connected_in_scene
+        || is_foreign_callback(cx, &owner)
+        || cx
+            .calls(GENERIC_SETTERS)
+            .map(|call| (call, 1))
+            .chain(cx.calls(EXPORTS).map(|call| (call, 0)))
+            .any(|(call, before_value)| {
+                enclosing_function(call.syntax()).as_ref() == Some(&owner)
+                    && call.arguments().skip(before_value).any(is_name)
+            })
 }
 
 /// The type is accounted for: imposed by the engine, or reported by a more precise rule.
@@ -283,7 +329,14 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
         return true;
     }
     if fault == Fault::Variant
-        && (is_narrowed(holder) || is_nullable(holder) || receives_variant(cx, holder))
+        && (is_narrowed(holder)
+            || is_nullable(holder)
+            || holder.kind() == SyntaxKind::VAR
+                && holder
+                    .children()
+                    .find_map(Expr::cast)
+                    .is_some_and(|v| gives_variant(cx, v))
+            || Param::cast(holder.clone()).is_some_and(|p| is_imposed_parameter(cx, &p)))
     {
         return true;
     }
@@ -418,7 +471,7 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
 mod tests {
     use super::*;
     use crate::rules::typing::dictionary_as_object;
-    use crate::testing::{findings, messages};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn array_reports() {
@@ -496,9 +549,37 @@ mod tests {
         // Testing another name, or comparing with something else than `null`, says nothing.
         let source = "func g(l, e) -> void:\n\tvar a: Variant = l[0]\n\tif a == 1 or e is int or is_instance_valid(e):\n\t\tpass\n\tfor b: Variant in l:\n\t\tprint(b)\n";
         assert_eq!(findings(&EXPLICIT_VARIANT, source), [2, 5]);
-        // Only the last call is not known to return a `Variant`.
-        let calls = "func v() -> Variant:\n\treturn null\nfunc f(o):\n\tvar a: Variant = v()\n\tvar b: Variant = o.segment_intersects_segment(1)\n\tvar c: Variant = o.w()\n";
-        assert_eq!(findings(&EXPLICIT_VARIANT, calls), [6]);
+        // The type of a copy, of a new object or of a project function can be written.
+        let calls = "func v() -> Variant:\n\treturn null\nfunc f(o):\n\tvar a: Variant = v()\n\tvar b: Variant = o.segment_intersects_segment(1)\n\tvar c: Variant = o.w()\n\tvar d: Variant = o.duplicate()\n\tvar e: Variant = City.new()\nfunc w() -> int:\n\treturn 1\n";
+        assert_eq!(findings(&EXPLICIT_VARIANT, calls), [6, 7, 8]);
+        // A handler of a project signal, a callback of a project list, a value emitted by the
+        // project, one it only prints, and the name given to a setter.
+        let source = "signal hit(v: Variant)\nfunc _ready() -> void:\n\thit.connect(on_hit)\n\tl.map(each)\n\thit.emit(3)\n\
+                      func on_hit(v: Variant) -> void:\n\tpass\nfunc each(v: Variant) -> void:\n\tpass\n\
+                      func show(v: Variant) -> void:\n\tprint(v)\n\
+                      func name(v: Variant) -> void:\n\tset_meta(v, 1)\n";
+        assert_eq!(findings(&EXPLICIT_VARIANT, source), [1, 6, 8, 10, 12]);
+    }
+
+    /// The engine chooses the value, or takes any value.
+    #[test]
+    fn variant_stays_quiet_around_the_engine() {
+        for source in [
+            "func f(s, c):\n\tvar a: Variant = JSON.parse_string(s)\n\tvar b: Variant = c.get_value(\"a\", \"b\")\n",
+            "func _ready():\n\tmeta_clicked.connect(on_meta)\nfunc on_meta(m: Variant) -> void:\n\tpass\n",
+            "func _ready():\n\tlabel.connect(\"meta_clicked\", on_meta.bind(1))\nfunc on_meta(m: Variant, i: int) -> void:\n\tpass\n",
+            "func _ready():\n\tlabel.meta_clicked.connect(func(m: Variant): print(m))\n",
+            "func _ready():\n\tDisplayServer.accessibility_update_add_action(e, a, on_action.bind(1))\nfunc on_action(d: Variant, i: int) -> void:\n\tpass\n",
+            "func save(key: String, value: Variant) -> void:\n\tconfig.set_value(\"s\", key, value)\n",
+            "func save(value: Variant) -> void:\n\tfile.store_var(value)\n",
+            "signal got(id: int, message: Variant)\nfunc poll() -> void:\n\tgot.emit(1, bytes_to_var(p))\n",
+        ] {
+            assert_eq!(findings(&EXPLICIT_VARIANT, source), [], "{source}");
+        }
+        let scene = "[connection signal=\"meta_clicked\" from=\"L\" to=\".\" method=\"on_meta\"]\n";
+        let source = "func on_meta(m: Variant) -> void:\n\tpass\n";
+        let files = [("a.gd", source), ("a.tscn", scene)];
+        assert_eq!(project_findings(&EXPLICIT_VARIANT, &files), []);
     }
 
     #[test]

@@ -1360,7 +1360,7 @@ var fights: Array[Fight] = []
 
 ### explicit-variant
 
-`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)`.
+`Variant` turns type checks off: write the real type. No alert when the type really varies: a value tested with `is`, `typeof`, `is_instance_valid` or `== null`, one that can be `null`, or the result of a call that returns a `Variant`, like `d.get(k)`. No alert either when the engine decides: the result of its methods, like `JSON.parse_string`, the parameter of a function connected to one of its signals, like `meta_clicked`, or a value passed on to a method that takes anything, like `set_value`.
 
 ```gdscript
 # Bad
@@ -1397,7 +1397,7 @@ func fight() -> FightResult:
 
 ### parameter-read-by-keys
 
-A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class.
+A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
 ```gdscript
 # Bad

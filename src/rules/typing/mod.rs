@@ -2,15 +2,18 @@
 //! One mistake gives one finding: the most precise rule reports it, the others stay quiet.
 
 use gdsyntax::ast::{
-    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, ReturnStmt, Type, UnaryExpr, UnaryOp,
+    AstNode, CallExpr, DictEntry, DictExpr, Expr, Func, NameRef, ReturnStmt, Type, UnaryExpr,
+    UnaryOp,
 };
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::Rule;
 use crate::context::{
-    Context, called_name, code, enclosing_function, receiver_code, string_value, strip_parens,
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, string_value,
+    strip_parens,
 };
+use crate::project::Kind;
 
 mod annotations;
 mod dictionary_as_object;
@@ -120,6 +123,44 @@ fn enclosing_loose_virtual(node: &SyntaxNode) -> Option<Func> {
     node.ancestors()
         .filter_map(Func::cast)
         .find(is_loose_virtual)
+}
+
+/// The engine or a plugin calls this function and chooses its arguments: it is connected to a
+/// signal the project does not declare, or given to a singleton.
+fn is_foreign_callback(cx: &Context, function: &SyntaxNode) -> bool {
+    let Some(name) = Func::cast(function.clone()).and_then(|f| f.name()) else {
+        return is_given_away(cx, function);
+    };
+    cx.nodes::<NameRef>(SyntaxKind::NAME_REF)
+        .filter(|n| n.name().is_some_and(|token| token.text() == name.text()))
+        .any(|n| is_given_away(cx, n.syntax()))
+}
+
+/// `meta_clicked.connect(f)`, `plugin.connect("paid", f)` or `DisplayServer.add_action(f.bind(1))`.
+fn is_given_away(cx: &Context, callable: &SyntaxNode) -> bool {
+    let Some(parent) = callable.parent() else {
+        return false;
+    };
+    let Some(call) = parent.parent().and_then(CallExpr::cast) else {
+        return false;
+    };
+    if parent.kind() != SyntaxKind::ARG_LIST {
+        return is_call_to(&call, &["bind", "unbind"]) && is_given_away(cx, call.syntax());
+    }
+    let (first, owner) = (call.arguments().next(), receiver_code(&call));
+    let owner = owner.unwrap_or_default();
+    if is_call_to(&call, &["connect"]) {
+        let signal = first
+            .and_then(string_value)
+            .or_else(|| owner.rsplit(' ').next().map(str::to_string));
+        return signal.is_some_and(|s| {
+            let mut declared = cx.project.declarations_of(&s);
+            !declared.any(|(_, d)| d.kind == Kind::Signal)
+        });
+    }
+    owner.starts_with(char::is_uppercase)
+        && !owner.contains(' ')
+        && called_name(&call).is_some_and(|n| !cx.project.declares_function(&n))
 }
 
 /// The type without its arguments: `Dictionary` for `Dictionary[String, int]`.

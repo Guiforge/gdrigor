@@ -4,7 +4,9 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Param, SubscriptExpr};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{enclosing_loose_virtual, is_precise, serialization, type_code, type_name};
+use super::{
+    enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
+};
 use crate::context::{Context, enclosing_function, is_call_to, receiver, start, string_value};
 use crate::rules::{Finding, Rule};
 
@@ -101,6 +103,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let (Some(keys), Some(name)) = (keys_read(cx, &p), p.name()) else {
             continue;
         };
+        if enclosing_function(p.syntax()).is_some_and(|f| is_foreign_callback(cx, &f)) {
+            continue;
+        }
         let name = name.text();
         let quoted: Vec<String> = keys.iter().map(|key| format!("`\"{key}\"`")).collect();
         findings.push(Finding {
@@ -131,6 +136,19 @@ mod tests {
         // A single key, a typed table, a typed object, `Variant.x`, writes, a virtual method.
         let source = "func f(r):\n\tprint(r[\"a\"], r[\"a\"], r[i])\nfunc g(r: Dictionary[String, int]):\n\tprint(r[\"a\"], r[\"b\"])\nfunc h(n: Node):\n\tprint(n.get(\"a\"), n.get(\"b\"))\nfunc i(v):\n\tprint(v.x, v.y)\nfunc j(r: Dictionary):\n\tr[\"a\"] = 1\n\tr[\"b\"] = 2\n\tr.c = 1\n\tr.d = 1\n\tr.clear()\n\tr.merge({})\nfunc _validate_property(p: Dictionary):\n\tprint(p.name, p.usage)\n";
         assert_eq!(findings(&RULE, source), []);
+    }
+
+    #[test]
+    fn handler() {
+        let source = |signal: &str| {
+            format!(
+                "signal bought(d: Dictionary)\nfunc _ready():\n\tshop.{signal}.connect(on_bought)\n\
+                 func on_bought(d: Dictionary):\n\tprint(d.id, d.price)\n"
+            )
+        };
+        assert_eq!(findings(&RULE, &source("bought")), [4]);
+        // A plugin chose this format.
+        assert_eq!(findings(&RULE, &source("purchases_updated")), []);
     }
 
     #[test]
