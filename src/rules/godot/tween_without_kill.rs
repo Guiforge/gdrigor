@@ -46,10 +46,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         ) else {
             continue;
         };
-        // These run only once.
+        // These run only once, and so does what `called_once` finds.
         if f.name()
             .is_some_and(|n| matches!(n.text(), "_ready" | "_init" | "setup"))
-            || called_once(cx, &f)
         {
             continue;
         }
@@ -82,7 +81,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let finished = format!("{name} . finished");
             awaited_in_loop(assignment.syntax(), &finished) || handles(cx, &f, &finished)
         };
-        if creates && !read_before() && !killed() && !over() {
+        if creates && !read_before() && !killed() && !over() && !called_once(cx, &f) {
             report(
                 findings,
                 assignment.syntax(),
