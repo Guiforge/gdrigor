@@ -47,6 +47,7 @@ One rule, one file, named after the rule: `size-zero` lives in `rules/general/si
 ## Rust
 
 - No `unwrap`, `expect`, `panic!`, or indexing outside tests. Clippy refuses them. Return early with `let ... else` or `?`.
+- Lints are `warn` in `Cargo.toml`, so that a newer Rust cannot break `cargo install`; `-D warnings` refuses them.
 - `#[expect(lint, reason = "...")]`, never `#[allow]`. Delete dead code, do not silence it.
 - As private as possible: private, else `pub(super)`, else `pub`.
 - Borrow rather than clone. Allocate only when something must outlive the tree.

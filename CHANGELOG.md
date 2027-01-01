@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `cargo install` no longer fails when a newer Rust finds something to warn about in the code of gdrigor.
+
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.
