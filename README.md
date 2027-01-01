@@ -4,11 +4,11 @@
 
 <h1>gdrigor</h1>
 
-**A strict, fast linter for GDScript.** It reads your whole Godot project, not one file at a time.
+**A strict, fast linter for GDScript, against AI slop.** It reads your whole Godot project, not one file at a time.
 
 [![CI](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml/badge.svg)](https://github.com/Guiforge/gdrigor/actions/workflows/ci.yml) [![Release](https://img.shields.io/github/v/release/Guiforge/gdrigor?color=d9622b)](https://github.com/Guiforge/gdrigor/releases) ![Godot 4](https://img.shields.io/badge/Godot-4-478cbf?logo=godotengine&logoColor=white) ![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT%20%7C%20Apache--2.0-2f5d8a)
 
-[Install](#install) · [Rules](RULES.md) · [Settings](#settings) · [Contribute](CONTRIBUTING.md)
+[Against AI slop](#against-ai-slop) · [Install](#install) · [Rules](RULES.md) · [Settings](#settings) · [Contribute](CONTRIBUTING.md)
 
 </div>
 
@@ -38,6 +38,27 @@ By default, only what misbehaves, crashes, does nothing or misleads:
 With `strict = true`, also what works and could be written better: `Array` and `Dictionary` without types, names, long functions, `size() == 0`, code left in comments.
 
 [All 122 rules](RULES.md), each with a bad and a good example.
+
+## Against AI slop
+
+AI writes GDScript that looks right, runs, and leaves a mess. I know: this linter and my game are written with it. gdrigor does not guess who wrote a line. It looks for what gets left behind, by a machine or by you:
+
+| Left behind | Rules |
+| --- | --- |
+| Helpers written, then forgotten | [`unused-function`](RULES.md#unused-function), [`unused-script`](RULES.md#unused-script), [`unused-constant`](RULES.md#unused-constant) |
+| Names that do not exist | [`missing-node-path`](RULES.md#missing-node-path), [`missing-signal-method`](RULES.md#missing-signal-method), [`missing-res-path`](RULES.md#missing-res-path) |
+| Tests that prove nothing | [`test-without-check`](RULES.md#test-without-check), [`always-true-check`](RULES.md#always-true-check), [`test-never-run`](RULES.md#test-never-run) (once [`check-function`](RULES.md#conventions) is set) |
+| Dictionaries where a type should be | [`untyped-dictionary`](RULES.md#untyped-dictionary) (strict), [`dictionary-as-object`](RULES.md#dictionary-as-object) (optional) |
+| Old code kept in comments, functions that never end | [`commented-out-code`](RULES.md#commented-out-code), [`function-too-long`](RULES.md#function-too-long) (strict) |
+
+If an assistant writes your code, use `strict = true`, install the commit hook, and add this to its instructions (`CLAUDE.md`, `AGENTS.md`...):
+
+```text
+Run `gdrigor` before you say you are done. Fix the code, not the linter:
+no new ignore comment without a real reason, and no change to gdrigor.toml.
+```
+
+It will not tell you whether the game is fun, or whether the code does what you asked. Read it, and play.
 
 ## Install
 
