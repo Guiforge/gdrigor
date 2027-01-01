@@ -90,8 +90,8 @@ pub fn in_text(file: &str, text: &str) -> impl Iterator<Item = Diagnostic> {
     })
 }
 
-/// In the files Godot rewrites: what the scan of the scenes found, then the `.uid` and `.import`
-/// files, which only this rule reads.
+/// In the files that are not scripts: what the scan of the scenes found, then the `.uid` files,
+/// which only this rule reads. A `.import` is not read: Godot alone writes them, thousands of them.
 pub fn in_files(project: &Project) -> Vec<Diagnostic> {
     let judged = |path: &str| !project.settings.excluded(path) && !project.settings.is_test(path);
     let mut found: Vec<Diagnostic> = project
@@ -100,17 +100,13 @@ pub fn in_files(project: &Project) -> Vec<Diagnostic> {
         .filter(|d| judged(&d.file))
         .cloned()
         .collect();
+    let shaders = project.file_paths().values().flatten();
     let beside = project
         .scripts
         .iter()
-        .map(|s| format!("{}.uid", s.path))
-        .chain(project.file_paths().values().flatten().filter_map(|path| {
-            if path.ends_with(".import") {
-                Some(path.clone())
-            } else {
-                path.ends_with(".gdshader").then(|| format!("{path}.uid"))
-            }
-        }));
+        .map(|s| &s.path)
+        .chain(shaders.filter(|path| path.ends_with(".gdshader")))
+        .map(|path| format!("{path}.uid"));
     for path in beside.filter(|path| judged(path)) {
         if let Ok(text) = fs::read_to_string(project.root.join(&path)) {
             found.extend(in_text(&path, &text));

@@ -950,7 +950,7 @@ var path = "res://project.godot"
 
 ### invalid-uid
 
-Godot writes a `uid://` with lowercase letters and digits only. A name typed by hand, such as `uid://drill_effect`, is no uid: Godot cannot read it, so the link only holds by the path beside it, and breaks when the file moves. Copy the real uid from the `.uid` file, or from the header of the scene or resource. The rule reads scripts, scenes, resources, `project.godot`, `.uid` and `.import` files. An id that Godot reads but would not have written is left alone. *Not in tests.*
+Godot writes a `uid://` with lowercase letters and digits only. A name typed by hand, such as `uid://drill_effect`, is no uid: Godot cannot read it, so the link only holds by the path beside it, and breaks when the file moves. Copy the real uid from the `.uid` file, or from the header of the scene or resource. The rule reads scripts, scenes, resources, `project.godot` and `.uid` files. An id that Godot reads but would not have written is left alone. *Not in tests.*
 
 ```gdscript
 # Bad
