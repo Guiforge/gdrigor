@@ -1,7 +1,7 @@
 //! A local variable that nothing reads: what was computed is lost, or a name was mistyped.
 //! Godot warns about it in the editor, but nothing stops the commit.
 
-use gdsyntax::ast::{Assignment, AstNode, Expr, Var};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, called_name, code, receiver, start, strip_parens};
@@ -67,10 +67,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         // The worst of what the calls create, `None` when one of them does something else.
         let made: Option<Vec<_>> = calls.iter().map(|e| creation(cx, e)).collect();
-        let task = calls.iter().find_map(|e| match strip_parens((*e).clone()) {
-            Expr::Call(call) => unawaited_task::task(&call),
-            _ => None,
-        });
+        let task = calls
+            .iter()
+            .find_map(|e| unawaited_task::task(&made_by(e)?));
         let advice = match made.map(|made| made.into_iter().max()) {
             _ if task.is_some() => {
                 let wait = task.map_or("", |(_, wait)| wait);
@@ -115,17 +114,29 @@ enum Made {
     },
 }
 
-/// `None` for any other call, and when an argument calls something.
-fn creation(cx: &Context, value: &Expr) -> Option<Made> {
+/// The call that gives the value, whatever casts it.
+fn made_by(value: &Expr) -> Option<CallExpr> {
     let mut value = strip_parens(value.clone());
     while let Expr::Cast(cast) = &value {
         value = strip_parens(cast.operand()?);
     }
-    let Expr::Call(call) = value else { return None };
+    match value {
+        Expr::Call(call) => Some(call),
+        _ => None,
+    }
+}
+
+/// `None` for any other call, and when an argument calls something.
+fn creation(cx: &Context, value: &Expr) -> Option<Made> {
+    let call = made_by(value)?;
     if call.arguments().any(|a| has_call(a.syntax())) {
         return None;
     }
     let of = receiver(&call)?;
+    // `ClassDB.instantiate("Resource")` makes what frees itself.
+    if code(of.syntax()) == "ClassDB" {
+        return None;
+    }
     match called_name(&call)?.as_str() {
         // `load("a.tscn").instantiate()` only loads besides.
         "instantiate" => Some(Made::Instance),
@@ -171,8 +182,7 @@ fn has_call(value: &SyntaxNode) -> bool {
         _ => {}
     }
     let builds = |name: String| VALUES.contains(&name.as_str());
-    gdsyntax::ast::CallExpr::cast(value.clone())
-        .is_some_and(|c| !called_name(&c).is_some_and(builds))
+    CallExpr::cast(value.clone()).is_some_and(|c| !called_name(&c).is_some_and(builds))
         || value.children().any(|child| has_call(&child))
 }
 
@@ -327,6 +337,10 @@ func g():
                 "wait_for_group_task_completion(id)",
             ),
             (
+                "var id := WorkerThreadPool.add_task(a) as int",
+                "wait_for_task_completion(id)",
+            ),
+            (
                 "var id = 0\n\tid = WorkerThreadPool.add_task(a)",
                 "wait_for_task_completion(id)",
             ),
@@ -337,6 +351,14 @@ func g():
                 "{found:?}"
             );
         }
+    }
+
+    /// `ClassDB` may make a `Resource`, which frees itself.
+    #[test]
+    fn says_nothing_of_what_class_db_makes() {
+        let source = "func f():\n\tvar x = ClassDB.instantiate(\"Resource\")\n";
+        let found = messages(&RULE, source);
+        assert!(found[0].contains("keep the call"), "{found:?}");
     }
 
     #[test]
