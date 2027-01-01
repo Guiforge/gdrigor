@@ -1208,7 +1208,7 @@ func f():
 
 ### use-after-free
 
-`free()` destroys the object at once, so using it later in the same block crashes. Read what you need first, or call `queue_free()`, which waits for the end of the frame. Tests like `is_instance_valid(node)` and `node == null` are fine.
+`free()` destroys the object at once, so using it later in the same block crashes. Read what you need first, or call `queue_free()`, which waits for the end of the frame. Tests like `is_instance_valid(node)` and `node == null` are fine, and so is what runs under `if is_instance_valid(node):`.
 
 ```gdscript
 # Bad

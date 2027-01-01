@@ -1,7 +1,7 @@
 //! After `free()` the object is gone: reading it again fails at run time.
 //! `queue_free()` is fine, the object lives until the end of the frame.
 
-use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ExprStmt};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ExprStmt, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
@@ -48,7 +48,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             if assigned && !plain {
                 break;
             }
-            if let Some(read) = next.descendants().find(|n| reads(n, &path)) {
+            let read = next
+                .descendants()
+                .find(|n| reads(n, &path) && !is_checked(n, &next, &path));
+            if let Some(read) = read {
                 report(
                     findings,
                     &read,
@@ -71,6 +74,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
         }
     }
+}
+
+/// Under `if is_instance_valid(x):`, inside `limit`.
+fn is_checked(read: &SyntaxNode, limit: &SyntaxNode, path: &str) -> bool {
+    let test = format!("is_instance_valid ( {path} )");
+    read.ancestors()
+        .filter(|a| limit.text_range().contains_range(a.text_range()))
+        .filter_map(|a| IfStmt::cast(a)?.condition())
+        .any(|c| code(c.syntax()).contains(&test))
 }
 
 fn is_emit(call: &CallExpr) -> bool {
@@ -104,6 +116,7 @@ mod tests {
             ("n.free()\n\tprint(n.name)", 4),
             ("n.free()\n\tif x:\n\t\tn.queue_free()", 5),
             ("n.free()\n\tadd_child(n)", 4),
+            ("if is_instance_valid(n):\n\t\tn.free()\n\t\tn.show()", 5),
             ("n.free()\n\tprint(n[0])", 4),
             ("n.free()\n\t_rebuild()\n\tn.show()", 5),
             ("n.free()\n\tn = n.duplicate()", 4),
@@ -124,6 +137,7 @@ mod tests {
             "n.free()\n\tn = Node.new()\n\tn.show()",
             "n.free()\n\tprint(is_instance_valid(n), n == null)",
             "n.free()\n\tl.erase(n)",
+            "n.free()\n\tif x and is_instance_valid(n):\n\t\tn.show()",
             "n.free()\n\tif x:\n\t\tn = Node.new()\n\tn.show()",
             "if x:\n\t\tn.free()\n\t\treturn\n\tn.show()",
             "for c in x:\n\t\tc.free()\n\tprint(x.size())",
