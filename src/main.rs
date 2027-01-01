@@ -6,7 +6,7 @@ use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
-use std::io::Write;
+use std::io::{ErrorKind, Write};
 use std::num::NonZero;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -118,6 +118,27 @@ struct Cli {
     format: Format,
 }
 
+/// Writes the output. `false` when it could not: a closed one (`| head`) is not a failure, a full
+/// disk is.
+fn print(mut out: impl Write, text: &str) -> bool {
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            let _ = writeln!(std::io::stderr(), "cannot write the output: {e}");
+            false
+        }
+        _ => true,
+    }
+}
+
+/// The code of a run that only prints.
+fn printed(text: &str) -> ExitCode {
+    if print(std::io::stdout().lock(), text) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(2)
+    }
+}
+
 /// Room for the deepest code gdsyntax accepts: Windows gives the main thread only 1 MB.
 const STACK: usize = 16 * 1024 * 1024;
 
@@ -155,8 +176,7 @@ fn lint() -> ExitCode {
         _ => "",
     };
     if !answer.is_empty() {
-        let _ = writeln!(std::io::stdout(), "{answer}");
-        return ExitCode::SUCCESS;
+        return printed(&format!("{answer}\n"));
     }
     if env::args_os().len() <= 3 && env::args_os().nth(1).is_some_and(|a| a == "--explain") {
         return explain_rule(env::args_os().nth(2).as_deref());
@@ -172,8 +192,7 @@ fn lint() -> ExitCode {
     if cli.show_settings {
         let sources = Sources::read(&cli.folder, cli.settings.clone());
         let text = show_settings::show(&cli.folder, &cli.settings, &sources.paths());
-        let _ = std::io::stdout().lock().write_all(text.as_bytes());
-        return ExitCode::SUCCESS;
+        return printed(&text);
     }
     let mut sources = Sources::read(&cli.folder, cli.settings);
     let mut report = run(&cli.folder, &sources, &cli.active);
@@ -206,9 +225,8 @@ fn lint() -> ExitCode {
             }
         }
     };
-    // A closed output (`| head`) is not a failure.
     let text = output::write(cli.format, &report.diagnostics, path);
-    let _ = std::io::stdout().lock().write_all(text.as_bytes());
+    let is_written = print(std::io::stdout().lock(), &text);
     let mut stderr = std::io::stderr().lock();
     if report.files == 0 {
         let _ = writeln!(stderr, "no `.gd` file in {}", cli.folder.display());
@@ -221,7 +239,7 @@ fn lint() -> ExitCode {
     }
     let millis = started.elapsed().as_millis();
     let _ = stderr.write_all(summary(&report, millis).as_bytes());
-    ExitCode::from(report.code())
+    ExitCode::from(if is_written { report.code() } else { 2 })
 }
 
 /// "1 file", "2 files".
@@ -282,8 +300,7 @@ fn explain_rule(name: Option<&OsStr>) -> ExitCode {
         return ExitCode::from(2);
     };
     if let Some(text) = explain::section(&name) {
-        let _ = writeln!(std::io::stdout(), "{text}");
-        ExitCode::SUCCESS
+        printed(&format!("{text}\n"))
     } else {
         let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{TRY_HELP}");
         ExitCode::from(2)
@@ -365,7 +382,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut settings = match fs::read_to_string(&file) {
         // What is off is not even prepared, such as the fingerprints of `duplicated-block`.
         Ok(text) => Settings::read_with(&text, &disabled)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings {
+        Err(e) if e.kind() == ErrorKind::NotFound => Settings {
             disable: disabled,
             ..Settings::default()
         },
@@ -874,6 +891,22 @@ mod tests {
         let lines: Vec<_> = text.lines().skip(1).collect();
         assert_eq!(lines[..3], ["3 alerts:", "  size-zero: 2", "  in-keys: 1"]);
         assert!(lines[3].contains("--explain RULE") && lines[3].contains("--add-ignores"));
+    }
+
+    #[test]
+    fn only_a_closed_output_is_forgiven() {
+        struct Fails(ErrorKind);
+        impl Write for Fails {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(self.0.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        assert!(print(Fails(ErrorKind::BrokenPipe), "[]\n"));
+        assert!(!print(Fails(ErrorKind::StorageFull), "[]\n"));
+        assert!(print(Vec::new(), "[]\n"));
     }
 
     #[test]
