@@ -103,18 +103,20 @@ fn insert_ignores(source: &str, diagnostics: &[&Diagnostic]) -> String {
     // The rules to silence at each place: offset of the new comment, and its indentation.
     let mut line_rules: BTreeMap<(usize, &str), BTreeSet<&str>> = BTreeMap::new();
     for (rule, offsets) in by_rule {
-        let places: Option<Vec<_>> = offsets.iter().map(|o| place_above(&tree, *o)).collect();
+        // Places are only looked for when they are few: each search reads the file again.
+        let few = !is_long
+            && offsets.len() <= MAX_LINE_IGNORES
+            && !offsets.iter().any(|o| file_offsets.contains(o));
+        let places: Option<Vec<_>> = few
+            .then(|| offsets.iter().map(|o| place_above(&tree, *o)).collect())
+            .flatten();
         match places {
-            Some(places)
-                if !is_long
-                    && offsets.len() <= MAX_LINE_IGNORES
-                    && !offsets.iter().any(|o| file_offsets.contains(o)) =>
-            {
+            Some(places) => {
                 for place in places {
                     line_rules.entry(place).or_default().insert(rule);
                 }
             }
-            _ => file_rules.push(rule),
+            None => file_rules.push(rule),
         }
     }
     let newline = if source.contains("\r\n") {
@@ -408,6 +410,26 @@ mod tests {
         let expected = format!("# gdrigor: ignore-file=size-zero {REASON}\n{source}");
         assert_eq!(insert_at(source, 1, 1), expected);
         assert_eq!(insert_at(source, 2, 1), expected);
+    }
+
+    /// Looking for a place above each finding took minutes, even when only a few are kept.
+    #[test]
+    fn many_findings_do_not_hang() {
+        let source = "func f():\n".to_string() + &"\tpass\n".repeat(20_000);
+        let diagnostics: Vec<_> = (2..20_002)
+            .map(|line| Diagnostic {
+                file: String::new(),
+                line,
+                column: 2,
+                rule: "size-zero",
+                message: String::new(),
+                fix: Vec::new(),
+            })
+            .collect();
+        let started = std::time::Instant::now();
+        let text = insert_ignores(&source, &diagnostics.iter().collect::<Vec<_>>());
+        assert!(text.starts_with("# gdrigor: ignore-file=size-zero"));
+        assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
     }
 
     #[test]

@@ -19,6 +19,8 @@ mod add_ignores;
 mod context;
 mod explain;
 mod fix;
+#[cfg(test)]
+mod fuzz;
 mod index;
 mod output;
 mod project;
@@ -498,9 +500,12 @@ fn work(
             silenced += count;
         }
     }
-    // The program is about to end: freeing a million nodes one by one is wasted time.
-    std::mem::forget(judged);
-    std::mem::forget(trees);
+    // The program is about to end: freeing a million nodes one by one is wasted time. Not in the
+    // tests, where the fuzz pass runs a hundred thousand times in one process.
+    if cfg!(not(test)) {
+        std::mem::forget(judged);
+        std::mem::forget(trees);
+    }
     (diagnostics, silenced)
 }
 
