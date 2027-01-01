@@ -28,10 +28,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         {
             continue;
         }
-        let advice = if !has_namesake && is_only_called_here(cx, name.text()) {
-            "remove it or "
-        } else {
-            ""
+        let advice = || {
+            if !has_namesake && is_only_called_here(cx, name.text()) {
+                "remove it or "
+            } else {
+                ""
+            }
         };
         // In `obj.x`, `x` is not a `NameRef`. Lambdas are part of the body, and a default value
         // (`b = a`) reads a parameter too.
@@ -52,8 +54,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                     findings,
                     param.syntax(),
                     format!(
-                        "parameter `{0}` is never read: {advice}name it `_{0}`",
-                        name.text()
+                        "parameter `{0}` is never read: {1}name it `_{0}`",
+                        name.text(),
+                        advice()
                     ),
                 );
             }

@@ -16,10 +16,12 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let lists = if lists_children(cx) {
-        ", and clear the lists that still hold it"
-    } else {
-        ""
+    let lists = || {
+        if lists_children(cx) {
+            ", and clear the lists that still hold it"
+        } else {
+            ""
+        }
     };
     for call in cx.calls(&["remove_child"]) {
         let Some(removed) = call.arguments().next() else {
@@ -31,7 +33,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 call.syntax(),
                 format!(
                     "child removed, then lost if nothing else holds it: keep it in a variable and \
-                     `queue_free()` it{lists}"
+                     `queue_free()` it{}",
+                    lists()
                 ),
             );
         }
@@ -48,7 +51,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 call.syntax(),
                 format!(
                     "`{name}` removed, then lost if nothing else holds it: add \
-                     `{name}.queue_free()`{lists}"
+                     `{name}.queue_free()`{}",
+                    lists()
                 ),
             );
         }
