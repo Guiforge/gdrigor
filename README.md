@@ -15,7 +15,7 @@
 ```console
 $ gdrigor
 player.gd:4:8: unused-signal: signal never emitted or connected: remove `jumped`
-player.gd:11:14: load-in-process: `load` every frame: use `preload` or keep the resource
+player.gd:11:14: load-in-process: `load` in `_process`, which runs again and again: keep the resource, or `preload` it unless that file loads this one
 player.gd:13:5: size-zero: `size()` compared with zero: write `is_empty()`
 player.gd:25:6: unused-function: function never called: remove `heal`
 ```

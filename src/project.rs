@@ -93,9 +93,10 @@ pub struct Script {
     /// In source order, inner classes included.
     pub declarations: Vec<Declaration>,
     /// Each `X` read as a whole by `X.keys()`, `X.values()`, `X.size()` or `X.find_key(...)`, or
-    /// like a dictionary by `X[name]`, `X.has(name)` or `X.get(name)`, and the names written in exported variables: the editor lists every value of an enum.
+    /// like a dictionary by `X[name]`, `X.has(name)` or `X.get(name)`, and the names written in
+    /// exported variables: the editor lists every value of an enum.
     pub enumerated: Vec<String>,
-    /// Each `X` of `X.erase(...)`, `X.clear()`..., for `await-in-live-iteration`.
+    /// Each `X` of `X.erase(...)`, `X.pop_front()`..., for `await-in-live-iteration`.
     pub shrunk: Vec<String>,
     /// See `missing_res_path::optional_paths`.
     pub optional_paths: Vec<String>,
