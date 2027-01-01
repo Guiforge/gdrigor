@@ -182,11 +182,11 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 
 ## Naming
 
-These nine rules have the same names and accept the same cases as the linter of [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter), by GDQuest. Accented letters are refused. A leading `_` is fine, except for classes, enums and enum members.
+These nine rules have the same names as in the linter of [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter), by GDQuest, and accept a little more: accented letters, and `PascalCase` for a variable or a constant that holds a class. A leading `_` is fine, except for classes and enum members.
 
 ### function-name
 
-Functions are written in `snake_case`, like those of Godot. Lambdas are not checked.
+Functions are written in `snake_case`, like those of Godot. Lambdas are not checked. When a scene connects a signal to the function, change the name there too.
 
 ```gdscript
 # Bad
@@ -221,7 +221,7 @@ signal finished
 
 ### variable-name
 
-Variables are written in `snake_case`. A variable set with `preload(...)` or `load(...)` may also be in `PascalCase`, because it holds a class or a scene.
+Variables are written in `snake_case`. A variable that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, `load(...)`, or a path like `Enums.Direction`.
 
 ```gdscript
 # Bad
@@ -260,7 +260,7 @@ func f(cities):
 
 ### enum-name
 
-Named enums are written in `PascalCase`.
+Named enums are written in `PascalCase`, with or without a leading `_`.
 
 ```gdscript
 # Bad
@@ -282,7 +282,7 @@ enum State { IDLE }
 
 ### constant-name
 
-Constants are written in `CONSTANT_CASE`. A constant set with `preload(...)` may also be in `PascalCase`.
+Constants are written in `CONSTANT_CASE`. A constant that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, or a path like `Enums.Direction`.
 
 ```gdscript
 # Bad

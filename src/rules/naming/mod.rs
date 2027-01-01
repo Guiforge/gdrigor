@@ -1,4 +1,4 @@
-//! The naming rules of the GDQuest linter, with the same names and the same cases.
+//! The naming rules of the GDQuest linter, with the same names and a few more accepted cases.
 
 use gdsyntax::ast::{
     ClassName, Const, Enum, EnumValue, Expr, ForStmt, Func, ParamList, Signal, Var,
@@ -6,7 +6,7 @@ use gdsyntax::ast::{
 use gdsyntax::{SyntaxKind, SyntaxToken};
 
 use super::{Finding, Rule};
-use crate::context::Context;
+use crate::context::{Context, is_call_to};
 
 const FUNCTION: Rule = Rule {
     name: "function-name",
@@ -69,7 +69,12 @@ pub const RULES: &[Rule] = &[
 fn function(cx: &Context, findings: &mut Vec<Finding>) {
     for f in cx.nodes::<Func>(SyntaxKind::FUNC) {
         judge(findings, f.name(), snake, |name| {
-            format!("function `{name}`: name it in snake_case")
+            let scene = if cx.project.mentions(name).scenes > 0 {
+                ", and in the scene that connects it"
+            } else {
+                ""
+            };
+            format!("function `{name}`: name it in snake_case{scene}")
         });
     }
 }
@@ -92,19 +97,10 @@ fn signal(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn variable(cx: &Context, findings: &mut Vec<Finding>) {
     for v in cx.nodes::<Var>(SyntaxKind::VAR) {
-        // A variable holding a script or a scene may be named like a class.
-        let loaded = match v.initializer() {
-            Some(Expr::Preload(_)) => true,
-            Some(Expr::Call(call)) => matches!(
-                call.callee(),
-                Some(Expr::Name(n)) if n.name().is_some_and(|token| token.text() == "load")
-            ),
-            _ => false,
-        };
         judge(
             findings,
             v.name(),
-            |name| snake(name) || loaded && pascal(name),
+            |name| snake(name) || pascal(name) && holds_class(v.initializer()),
             |name| format!("variable `{name}`: name it in snake_case"),
         );
     }
@@ -137,9 +133,12 @@ fn loop_variable(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn enumeration(cx: &Context, findings: &mut Vec<Finding>) {
     for e in cx.nodes::<Enum>(SyntaxKind::ENUM) {
-        judge(findings, e.name(), pascal, |name| {
-            format!("enum `{name}`: name it in PascalCase")
-        });
+        judge(
+            findings,
+            e.name(),
+            |name| pascal(name.trim_start_matches('_')),
+            |name| format!("enum `{name}`: name it in PascalCase"),
+        );
     }
 }
 
@@ -153,12 +152,13 @@ fn enum_member(cx: &Context, findings: &mut Vec<Finding>) {
 
 fn constant(cx: &Context, findings: &mut Vec<Finding>) {
     for c in cx.nodes::<Const>(SyntaxKind::CONST) {
-        // `preload` only, not `load`: GDQuest's choice.
-        let loaded = matches!(c.initializer(), Some(Expr::Preload(_)));
         judge(
             findings,
             c.name(),
-            |name| constant_case(name.trim_start_matches('_')) || loaded && pascal(name),
+            |name| {
+                constant_case(name.trim_start_matches('_'))
+                    || pascal(name) && holds_class(c.initializer())
+            },
             |name| format!("constant `{name}`: name it in CONSTANT_CASE"),
         );
     }
@@ -181,32 +181,41 @@ fn judge(
     }
 }
 
-/// `snake_case`, with or without leading `_`.
+/// The value is a class, an enum or a scene, and a name like `Direction` says so: `preload(...)`,
+/// `load(...)`, or a path such as `Enums.Direction`.
+fn holds_class(value: Option<Expr>) -> bool {
+    let name = match value {
+        Some(Expr::Preload(_)) => return true,
+        Some(Expr::Call(call)) => {
+            return matches!(call.callee(), Some(Expr::Name(_))) && is_call_to(&call, &["load"]);
+        }
+        Some(Expr::Attribute(a)) => a.name(),
+        Some(Expr::Name(n)) => n.name(),
+        _ => None,
+    };
+    // `Vector2.ZERO` is a value.
+    name.is_some_and(|n| pascal(n.text()) && !constant_case(n.text()))
+}
+
+/// `snake_case`, with or without leading `_`. Godot accepts accents and any alphabet.
 fn snake(name: &str) -> bool {
-    let name = name.trim_start_matches('_');
-    name.starts_with(|c: char| c.is_ascii_lowercase())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    name.chars().any(|c| c != '_') && !name.contains(char::is_uppercase)
 }
 
 /// `CONSTANT_CASE`, without leading `_`.
 fn constant_case(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_uppercase())
-        && name
-            .chars()
-            .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_')
+    !name.starts_with('_') && !name.contains(char::is_lowercase)
 }
 
 pub(super) fn pascal(name: &str) -> bool {
-    name.starts_with(|c: char| c.is_ascii_uppercase())
-        && name.chars().all(|c| c.is_ascii_alphanumeric())
+    !name.starts_with(char::is_lowercase) && !name.contains('_')
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, run};
+    use std::path::Path;
 
     /// Each faulty source gives one finding, on the line written before it; each clean one none.
     fn check_cases(rule: &Rule, faulty: &[(usize, &str)], clean: &[&str]) {
@@ -230,15 +239,28 @@ mod tests {
                 (1, "func DoIt():\n\tpass\n"),
                 (1, "func _on_Button_pressed():\n\tpass\n"),
                 (2, "class A:\n\tstatic func doA():\n\t\tpass\n"),
-                (1, "func évaluate():\n\tpass\n"),
+                (1, "func Évaluate():\n\tpass\n"),
             ],
             &[
                 "func do_it2():\n\tpass\n",
                 "func __private():\n\tpass\n",
+                "func évaluate():\n\tpass\n",
                 "func _init():\n\tpass\n",
                 "var f := func Name(): pass\n",
             ],
         );
+    }
+
+    /// The editor does not rename the method of a connection.
+    #[test]
+    fn function_connected_in_a_scene() {
+        let scene =
+            "[connection signal=\"pressed\" from=\"B\" to=\".\" method=\"_on_B_pressed\"]\n";
+        let source = "func _on_B_pressed():\n\tpass\nfunc Other():\n\tpass\n";
+        let files = [("a.gd", source), ("a.tscn", scene)];
+        let (found, _) = run(&[&FUNCTION], &files, Path::new(""));
+        let mentions_scene = found.iter().map(|d| d.message.contains("in the scene"));
+        assert_eq!(mentions_scene.collect::<Vec<_>>(), [true, false]);
     }
 
     #[test]
@@ -279,6 +301,8 @@ mod tests {
                 "var _x2 := 1\n",
                 "var Scene = load(\"a\")\n",
                 "var Scene := preload(\"a\")\n",
+                "var été := 1\n",
+                "var DiffTool = Utils.DiffTool\n",
                 "func f(x):\n\tmatch x:\n\t\tvar Other:\n\t\t\tpass\n",
             ],
         );
@@ -324,8 +348,12 @@ mod tests {
     fn enums() {
         check_cases(
             &ENUM,
-            &[(1, "enum state { A }\n"), (1, "enum STATE_X { A }\n")],
-            &["enum State { a }\n", "enum { a }\n"],
+            &[
+                (1, "enum state { A }\n"),
+                (1, "enum STATE_X { A }\n"),
+                (1, "enum _state { A }\n"),
+            ],
+            &["enum State { a }\n", "enum { a }\n", "enum _State { a }\n"],
         );
     }
 
@@ -349,7 +377,8 @@ mod tests {
             &[
                 (1, "const limit = 1\n"),
                 (1, "const Limit = 1\n"),
-                (1, "const Scene = load(\"a\")\n"),
+                (1, "const Down = Enums.Direction.DOWN\n"),
+                (1, "const direction = Enums.Direction\n"),
                 (1, "const scene = preload(\"a\")\n"),
                 (1, "const Scene = preload(\"a\").CONSTANT\n"),
                 (2, "func f():\n\tconst local = 1\n"),
@@ -359,6 +388,9 @@ mod tests {
                 "const _LIMIT_2 := 1\n",
                 "const Scene = preload(\"a\")\n",
                 "const SCENE := preload(\"a\")\n",
+                "const Direction = Enums.Direction\n",
+                "const Alias = City\n",
+                "const ÉTÉ = 1\n",
             ],
         );
     }
