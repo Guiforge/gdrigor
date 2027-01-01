@@ -1744,7 +1744,7 @@ var b := Place.FOREST
 
 ### only-used-by-tests
 
-*Not in tests.* Only test files use this declaration, so it does nothing in the game. Move it to the tests, or delete both.
+*Not in tests.* Only test files use this declaration, so it does nothing in the game. Move it to the tests, or delete both. A script that only tests extend is test code, and is skipped.
 
 ```gdscript
 # file: test_a.gd

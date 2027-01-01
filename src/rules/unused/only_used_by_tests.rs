@@ -11,6 +11,9 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    if is_base_of_tests(cx) {
+        return;
+    }
     for (d, mentions) in unused_by_game(cx, |_| true) {
         if mentions.test_code > 0 {
             findings.push(Finding {
@@ -22,6 +25,20 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             });
         }
     }
+}
+
+/// Tests extend this script and the game does not: it is test code, wherever it is.
+fn is_base_of_tests(cx: &Context) -> bool {
+    let class_name = cx.tree.file().class_name().and_then(|c| c.name());
+    let file = cx.file.rsplit('/').next();
+    let extends_this = |parent: &str| {
+        class_name.as_ref().is_some_and(|c| c.text() == parent) || parent.rsplit('/').next() == file
+    };
+    let scripts = cx.project.scripts.iter();
+    let mut children = scripts
+        .filter(|s| s.extends.as_deref().is_some_and(extends_this))
+        .peekable();
+    children.peek().is_some() && children.all(|s| s.is_test)
 }
 
 #[cfg(test)]
@@ -39,6 +56,22 @@ mod tests {
             &[("a.gd", game), ("b.gd", other), ("test_a.gd", test)],
         );
         assert_eq!(found, [1, 2, 4].map(|l| ("a.gd".to_string(), l)));
+    }
+
+    /// The base class of the tests is already test code.
+    #[test]
+    fn base_of_tests() {
+        let base = "class_name Base\nfunc helper():\n\tpass\n";
+        for parent in ["Base", "\"res://base.gd\""] {
+            let test = format!("extends {parent}\nfunc _ready():\n\thelper()\n");
+            let files = [("base.gd", base), ("test_a.gd", &test)];
+            assert_eq!(project_findings(&RULE, &files), [], "{parent}");
+            // The game extends it too.
+            let game = format!("extends {parent}\n");
+            let files = [files[0], files[1], ("game.gd", &game)];
+            let helper = ("base.gd".to_string(), 2);
+            assert_eq!(project_findings(&RULE, &files), [helper], "{parent}");
+        }
     }
 
     #[test]

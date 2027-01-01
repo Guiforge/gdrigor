@@ -10,7 +10,7 @@ use gdsyntax::ast::{AstNode, Literal, Member, ParamList, Type, Var, code_tokens}
 use gdsyntax::rowan::TextRange;
 use gdsyntax::{SyntaxKind, SyntaxToken, SyntaxTree};
 
-use crate::context::{code, nodes};
+use crate::context::{code, nodes, string_content};
 use crate::index::{Index, words};
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
@@ -80,6 +80,8 @@ pub struct Script {
     pub path: String,
     /// See `Settings::is_test`.
     pub is_test: bool,
+    /// The class or the path after `extends`.
+    pub extends: Option<String>,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
     /// The strings it compares or looks up, without duplicates. Moved into `Project`.
@@ -136,6 +138,13 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
     Script {
         path: path.to_string(),
         is_test: settings.is_test(path),
+        extends: file.extends().and_then(|e| {
+            let path = e
+                .path()
+                .as_ref()
+                .and_then(|p| string_content(p.text()).map(str::to_string));
+            path.or_else(|| Some(e.names().last()?.text().to_string()))
+        }),
         constants,
         strings,
         enumerated: enumerated(tree.source(), index),
