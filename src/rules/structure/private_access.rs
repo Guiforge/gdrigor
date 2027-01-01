@@ -1,10 +1,12 @@
 //! A `_name` member is only read or called from its own class.
 
-use gdsyntax::ast::{AstNode, AttributeExpr, CallExpr, Class, ClassName, Expr, ForStmt};
-use gdsyntax::ast::{LambdaExpr, ParamList, Type, Var};
+use gdsyntax::ast::{
+    AstNode, AttributeExpr, BinaryExpr, BinaryOp, CallExpr, Class, ClassName, ElifClause, Expr,
+    ForStmt, IfStmt, LambdaExpr, ParamList, Type, Var,
+};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, strip_parens};
+use crate::context::{Context, same_code, strip_parens};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -38,7 +40,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .map(|token| token.text().to_string())
             .chain(file.clone())
             .collect();
-        if is_own_class(&base, access.syntax(), &classes) {
+        if is_own_class(cx, &base, access.syntax(), &classes) {
             continue;
         }
         findings.push(Finding {
@@ -57,13 +59,78 @@ fn name_text(e: &Expr) -> Option<String> {
 }
 
 /// Is `base` one of `classes`, or a value the code says has one of these types?
-fn is_own_class(base: &Expr, from: &SyntaxNode, classes: &[String]) -> bool {
-    let known_type = match name_text(base) {
+fn is_own_class(cx: &Context, base: &Expr, from: &SyntaxNode, classes: &[String]) -> bool {
+    type_of(cx, base, from, classes).is_some_and(|t| classes.contains(&t))
+        || from.ancestors().any(|a| is_tested(&a, base, classes))
+}
+
+/// The type the code shows for a value used at `from`.
+fn type_of(cx: &Context, e: &Expr, from: &SyntaxNode, classes: &[String]) -> Option<String> {
+    let of = |e: Option<Expr>| type_of(cx, &strip_parens(e?), from, classes);
+    match e {
         // Without a declaration, the name is the class itself.
-        Some(name) => declaration(&name, from).unwrap_or(Some(name)),
-        None => written_type(base),
+        Expr::Name(_) => {
+            let name = name_text(e)?;
+            declaration(cx, &name, from, classes).unwrap_or(Some(name))
+        }
+        Expr::SelfExpr(_) => classes.first().cloned(),
+        Expr::Attribute(a) => {
+            let (owner, name) = (of(a.base())?, a.name()?);
+            let field = cx.declarations().iter().find(|d| {
+                // Only the class of the file, the last one, has no parent.
+                d.name == name.text() && d.parent.as_ref().or(classes.last()) == Some(&owner)
+            });
+            field?.declared_type.clone()
+        }
+        Expr::Subscript(s) => element(of(s.base())),
+        _ => written_type(e),
+    }
+}
+
+/// `Inventory` for `Array[Inventory]`.
+fn element(list: Option<String>) -> Option<String> {
+    let list = list?;
+    let element = list.strip_prefix("Array[")?.strip_suffix(']')?;
+    Some(element.to_string())
+}
+
+/// `node` only runs when `base` has one of `classes`: the body of `if base is Inventory:`, or what
+/// follows `base is Inventory and`.
+fn is_tested(node: &SyntaxNode, base: &Expr, classes: &[String]) -> bool {
+    let Some(parent) = node.parent() else {
+        return false;
     };
-    known_type.is_some_and(|t| classes.contains(&t))
+    let condition = match (parent.kind(), node.kind()) {
+        (SyntaxKind::IF_STMT, SyntaxKind::SUITE) => {
+            IfStmt::cast(parent).and_then(|i| i.condition())
+        }
+        (SyntaxKind::ELIF_CLAUSE, SyntaxKind::SUITE) => {
+            ElifClause::cast(parent).and_then(|e| e.condition())
+        }
+        (SyntaxKind::BINARY_EXPR, _) => BinaryExpr::cast(parent)
+            .filter(|b| b.op() == Some(BinaryOp::And))
+            .and_then(|b| b.lhs())
+            .filter(|left| left.syntax() != node),
+        _ => None,
+    };
+    condition.is_some_and(|c| proves(c, base, classes))
+}
+
+fn proves(condition: Expr, base: &Expr, classes: &[String]) -> bool {
+    match strip_parens(condition) {
+        Expr::Binary(b) if b.op() == Some(BinaryOp::And) => [b.lhs(), b.rhs()]
+            .into_iter()
+            .flatten()
+            .any(|side| proves(side, base, classes)),
+        Expr::TypeTest(t) => {
+            !t.is_negated()
+                && t.operand()
+                    .is_some_and(|o| same_code(o.syntax(), base.syntax()))
+                && t.tested_type()
+                    .is_some_and(|t| classes.contains(&type_text(&t)))
+        }
+        _ => false,
+    }
 }
 
 /// The type spelled out by a value: `X.new()` or `v as X`.
@@ -94,7 +161,12 @@ fn type_text(t: &Type) -> String {
     clippy::option_option,
     reason = "found without a type and not found are two answers"
 )]
-fn declaration(name: &str, from: &SyntaxNode) -> Option<Option<String>> {
+fn declaration(
+    cx: &Context,
+    name: &str,
+    from: &SyntaxNode,
+    classes: &[String],
+) -> Option<Option<String>> {
     for ancestor in from.ancestors() {
         let params: Option<ParamList> = match ancestor.kind() {
             SyntaxKind::FUNC => ancestor.children().find_map(ParamList::cast),
@@ -113,7 +185,13 @@ fn declaration(name: &str, from: &SyntaxNode) -> Option<Option<String>> {
                 .variable()
                 .is_some_and(|token| token.text() == name)
         {
-            return Some(for_loop.declared_type().map(|t| type_text(&t)));
+            let declared = for_loop.declared_type().map(|t| type_text(&t));
+            // The list is read before the variable exists.
+            let item = || {
+                let outside = for_loop.syntax().parent()?;
+                element(type_of(cx, &for_loop.iterable()?, &outside, classes))
+            };
+            return Some(declared.or_else(item));
         }
         let variable = ancestor
             .children()
@@ -145,6 +223,51 @@ mod tests {
     fn stays_quiet_in_tests() {
         let source = "func f(a):\n\ta._x()\n";
         assert_eq!(project_findings(&RULE, &[("test_a.gd", source)]), []);
+    }
+
+    #[test]
+    fn stays_quiet_when_the_code_shows_the_class() {
+        for body in [
+            "if other is Me:\n\t\tother._x = 1",
+            "if c:\n\t\tpass\n\telif c and (other is Me):\n\t\tother._x = 1",
+            "return other is Me and c and other._x",
+            "next.next._x = 1",
+            "self.next._x = 1",
+            "for o in l:\n\t\to._x = 1",
+            "for l in l:\n\t\tl._x = 1",
+            "l[0].next._x = 1",
+        ] {
+            let source = format!(
+                "class_name Me\nvar next: Me\nvar l: Array[Me]\nfunc f(other, c):\n\t{body}\n"
+            );
+            assert_eq!(findings(&RULE, &source), [], "{body}");
+        }
+    }
+
+    #[test]
+    fn reports_another_class_or_an_unproven_one() {
+        for body in [
+            "if other is You: other._x = 1",
+            "if other is not Me: other._x = 1",
+            "if other is Me or c: other._x = 1",
+            "if not other is Me: other._x = 1",
+            "if c is Me: other._x = 1",
+            "return other._x and other is Me",
+            "next.you._x = 1",
+            "you.next._x = 1",
+            "for o in m: o._x = 1",
+            "m[0]._x = 1",
+            "for l in l: l.you._x = 1",
+        ] {
+            let source = format!(
+                "class_name Me\nvar next: Me\nvar you: You\nvar l: Array[Me]\nvar m: Array[You]\n\
+                 func f(other, c):\n\t{body}\n"
+            );
+            assert_eq!(findings(&RULE, &source), [7], "{body}");
+        }
+        // The `else` of the test.
+        let source = "class_name Me\nfunc f(o):\n\tif o is Me:\n\t\tpass\n\telse:\n\t\to._x = 1\n";
+        assert_eq!(findings(&RULE, source), [6]);
     }
 
     #[test]
