@@ -8,7 +8,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
+    Context, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -19,13 +19,13 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
-        if receiver_code(&call).as_deref() != Some("FileAccess")
-            || !called_name(&call).is_some_and(|n| n.starts_with("open"))
-        {
-            continue;
-        }
-        if is_unchecked(call.syntax()) {
+    for call in cx.calls(&[
+        "open",
+        "open_compressed",
+        "open_encrypted",
+        "open_encrypted_with_pass",
+    ]) {
+        if receiver_code(&call).as_deref() == Some("FileAccess") && is_unchecked(call.syntax()) {
             report(
                 findings,
                 call.syntax(),

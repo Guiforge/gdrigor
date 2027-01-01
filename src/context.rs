@@ -116,10 +116,14 @@ pub fn bool_value(e: Expr) -> Option<bool> {
 
 /// The code tokens joined by one space, so that layout does not matter when comparing.
 pub fn code(node: &SyntaxNode) -> String {
-    let tokens: Vec<String> = ast::code_tokens(node)
-        .map(|t| t.text().to_string())
-        .collect();
-    tokens.join(" ")
+    let mut code = String::new();
+    for token in ast::code_tokens(node) {
+        if !code.is_empty() {
+            code.push(' ');
+        }
+        code.push_str(token.text());
+    }
+    code
 }
 
 /// `code(a) == code(b)`, without building either text.

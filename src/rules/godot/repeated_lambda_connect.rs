@@ -1,10 +1,10 @@
 //! Each lambda is a new `Callable`: connecting again stacks one more call, without any error.
 
-use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Func, ParamList, Var};
-use gdsyntax::{SyntaxKind, SyntaxNode};
+use gdsyntax::SyntaxNode;
+use gdsyntax::ast::{Assignment, AstNode, Expr, ForStmt, Func, ParamList, Var};
 
 use super::{descendants_of, function};
-use crate::context::{Context, called_name, code, is_call_to, receiver, strip_parens};
+use crate::context::{Context, called_name, code, receiver, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 // Setup functions (`install`, `wire`...) run once per emitter, so only functions whose name says
@@ -48,10 +48,7 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
-        if !is_call_to(&call, &["connect"]) {
-            continue;
-        }
+    for call in cx.calls(&["connect"]) {
         let mut arguments = call.arguments();
         let lambda = arguments
             .next()

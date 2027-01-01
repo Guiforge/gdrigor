@@ -15,17 +15,9 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
-        let Some(method) = called_name(&call) else {
-            continue;
-        };
-        if !matches!(
-            method.as_str(),
-            "call" | "call_deferred" | "callv" | "has_method"
-        ) {
-            continue;
-        }
-        let Some(name) = call.arguments().next().and_then(string_value) else {
+    for call in cx.calls(&["call", "call_deferred", "callv", "has_method"]) {
+        let name = call.arguments().next().and_then(string_value);
+        let (Some(method), Some(name)) = (called_name(&call), name) else {
             continue;
         };
         // Not an identifier: it is an argument of a `Callable`, not a name.

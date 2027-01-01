@@ -14,6 +14,9 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    if !cx.writes("create_tween") {
+        return;
+    }
     let members: Vec<String> = cx
         .nodes::<Var>(SyntaxKind::VAR)
         .filter(|v| {

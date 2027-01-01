@@ -14,10 +14,7 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    for call in cx.nodes::<CallExpr>(SyntaxKind::CALL) {
-        if !is_call_to(&call, &["remove_child"]) {
-            continue;
-        }
+    for call in cx.calls(&["remove_child"]) {
         let removed = match call.arguments().next() {
             Some(e @ Expr::Name(_)) => e,
             Some(e) if drains_children(&call, &e) => {
