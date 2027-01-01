@@ -18,6 +18,7 @@ use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::godot::missing_node_path::{self, NodeEdits};
 use crate::rules::godot::missing_signal_method;
+use crate::rules::quality::duplicated_block::{self, Copied, Window};
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::typing::walked;
 use crate::rules::unused::{built_name, unknown_input_action, unused_script};
@@ -140,6 +141,8 @@ pub struct Script {
     pub links: Vec<Link>,
     pub steps: Vec<NamedRef>,
     pub statics: HashSet<String>,
+    /// See `duplicated_block`.
+    pub windows: Vec<Window>,
 }
 
 pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings) -> Script {
@@ -213,6 +216,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         links,
         steps: call_graph::steps(index),
         statics: call_graph::statics(index),
+        windows: duplicated_block::windows(tree, index, path, settings),
     }
 }
 
@@ -490,6 +494,8 @@ pub struct Project {
     file_paths: OnceLock<HashMap<String, Vec<String>>>,
     pub node_users: OnceLock<missing_node_path::Users>,
     pub missing_methods: OnceLock<Vec<missing_signal_method::Missing>>,
+    /// For `duplicated-block`, by path.
+    pub copies: OnceLock<HashMap<String, Vec<Copied>>>,
 }
 
 /// What is in the project and was not read, though Godot loads it.
@@ -591,6 +597,7 @@ impl Project {
             uids: OnceLock::new(),
             missing_methods: OnceLock::new(),
             node_users: OnceLock::new(),
+            copies: OnceLock::new(),
             godot_file: files
                 .iter()
                 .find(|(path, _)| path == "project.godot")

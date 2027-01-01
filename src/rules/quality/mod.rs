@@ -4,6 +4,7 @@ use super::Rule;
 
 mod collapsible_if;
 mod commented_out_code;
+pub mod duplicated_block;
 mod file_too_long;
 mod functions;
 mod has_then_index;
@@ -22,6 +23,7 @@ pub const RULES: &[Rule] = &[
     file_too_long::RULE,
     identical_elif::RULE,
     commented_out_code::RULE,
+    duplicated_block::RULE,
     inner_class_name::RULE,
     collapsible_if::RULE,
     negated_comparison::RULE,

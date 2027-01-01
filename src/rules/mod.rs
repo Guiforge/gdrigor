@@ -15,7 +15,7 @@ pub mod engine;
 pub mod general;
 pub mod godot;
 mod naming;
-mod quality;
+pub mod quality;
 mod structure;
 pub mod test_code;
 pub mod typing;
@@ -157,6 +157,7 @@ pub const STRICT: &[&str] = &[
     "range-zero-start",
     "identical-elif",
     "commented-out-code",
+    "duplicated-block",
     "collapsible-if",
     "negated-comparison",
     "negated-operator",

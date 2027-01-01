@@ -157,6 +157,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [file-too-long](#file-too-long) | a script of more than 1000 lines |
 | [identical-elif](#identical-elif) | two neighboring branches that do the same thing |
 | [commented-out-code](#commented-out-code) | code left in a comment |
+| [duplicated-block](#duplicated-block) | the same block of code in two places |
 | [inner-class-name](#inner-class-name) | an inner class that is not in `PascalCase` |
 | [collapsible-if](#collapsible-if) | an `if` that only holds an `if` |
 | [negated-comparison](#negated-comparison) | `not (a == b)` |
@@ -1779,6 +1780,46 @@ func f(a, b):
 #world.advance()
 # Good
 # `play_turn` advances the world.
+```
+
+### duplicated-block
+
+*Strict.* The same run of statements, at least 70 tokens and 7 lines long, written twice in the functions of the project: a fix made to one copy is missing from the other. The alert goes on the second place, in the order of the paths, and names the first. Comments and blank lines do not matter, names and values do. Tables at class level, copies between add-ons and the game, and tests are left alone. Share the code in a function, a parent class or a static function. *Not in tests.*
+
+```gdscript
+# Bad
+func power(units):
+	var total := 0
+	for unit in units:
+		if unit.is_alive() and unit.team == team:
+			total += unit.strength * unit.morale
+		elif unit.is_wounded() and unit.team == team:
+			total += unit.strength / 2
+	var bonus := terrain.bonus_for(team)
+	if weather.is_raining():
+		bonus -= 1
+	return total + bonus
+
+func score(units):
+	var total := 0
+	for unit in units:
+		if unit.is_alive() and unit.team == team:
+			total += unit.strength * unit.morale
+		elif unit.is_wounded() and unit.team == team:
+			total += unit.strength / 2
+	var bonus := terrain.bonus_for(team)
+	if weather.is_raining():
+		bonus -= 1
+	return total + bonus
+# Good
+func power(units):
+	var total := 0
+	for unit in units:
+		total += unit.worth(team)
+	return total + terrain.bonus_for(team)
+
+func score(units):
+	return power(units)
 ```
 
 ### inner-class-name
