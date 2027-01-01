@@ -5,6 +5,7 @@ use gdsyntax::ast::{AstNode, Class, DictExpr, Expr, Func, NameRef, Param};
 use gdsyntax::literal::LiteralValue;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
+use super::dictionary_as_object::EXPORTS;
 use super::{is_returned, text_key, type_name};
 use crate::context::{
     Context, called_name, enclosing_function, enclosing_named_function, is_call_to, is_local,
@@ -40,7 +41,7 @@ pub fn is_saved(cx: &Context, d: &DictExpr) -> bool {
     let is_saver = |f: &Func| {
         f.name().is_some_and(|name| {
             let name = name.text().trim_start_matches('_');
-            SAVERS.contains(&name) || name.starts_with("save_")
+            SAVERS.contains(&name) || name.starts_with("save_") || is_result_exported(cx, name)
         })
     };
     let is_text = |value: Expr| match strip_parens(value) {
@@ -51,6 +52,13 @@ pub fn is_saved(cx: &Context, d: &DictExpr) -> bool {
     enclosing_named_function(d.syntax()).is_some_and(|f| is_saver(&f))
         || d.entries().filter_map(|e| e.value()).any(is_text)
         || is_returned(d.syntax()) && parent().is_some_and(|t| t.starts_with("Dictionary"))
+}
+
+/// `JSON.stringify(results())`: what `results` builds is data.
+fn is_result_exported(cx: &Context, function: &str) -> bool {
+    cx.calls(EXPORTS)
+        .flat_map(|export| export.arguments().collect::<Vec<_>>())
+        .any(|e| matches!(strip_parens(e), Expr::Call(call) if is_call_to(&call, &[function])))
 }
 
 /// The method of a parent script that the function around the node overrides.
