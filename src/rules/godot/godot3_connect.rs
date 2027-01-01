@@ -6,7 +6,7 @@
 
 use gdsyntax::ast::{AstNode, CallExpr, Expr};
 
-use crate::context::{Context, called_name, receiver, string_value, strip_parens};
+use crate::context::{Context, called_name, code, receiver, string_value, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -22,34 +22,63 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some((signal, method)) = old_form(cx, &call) else {
             continue;
         };
-        let owner = receiver(&call)
-            .map(|r| format!("{}.", r.syntax().text().to_string().trim()))
-            .unwrap_or_default();
-        // `x.pressed.connect("pressed", self, "f")`, half converted: the signal is already there.
-        let written = format!("{signal}.");
-        let signal = if owner == written || owner.ends_with(&format!(".{written}")) {
-            String::new()
-        } else {
-            written
-        };
         let Some(name) = called_name(&call) else {
             continue;
         };
-        // Without this, following the advice would drop the binds.
-        let binds = if call.arguments().count() > 3 {
-            format!(", with the binds in `{method}.bind(...)`")
-        } else {
-            String::new()
-        };
+        let (dotted, binds) = advice(cx, &call, &name, &signal, &method);
         report(
             findings,
             call.syntax(),
-            format!(
-                "`{name}` as in Godot 3, which fails in Godot 4: write \
-                 `{owner}{signal}{name}({method})`{binds}"
-            ),
+            format!("`{name}` as in Godot 3, which fails in Godot 4: write `{dotted}`{binds}"),
         );
     }
+}
+
+/// The Godot 4 line, and where the binds go: without them it would not do the same.
+fn advice(
+    cx: &Context,
+    call: &CallExpr,
+    name: &str,
+    signal: &str,
+    method: &str,
+) -> (String, String) {
+    // One line, however the receiver is written.
+    let owner = receiver(call)
+        .map(|r| {
+            let text = r.syntax().text().to_string();
+            let lines = text
+                .lines()
+                .map(|l| l.trim().trim_end_matches('\\').trim_end());
+            format!("{}.", lines.collect::<String>())
+        })
+        .unwrap_or_default();
+    let mut extra = call.arguments().skip(3);
+    let binds = match extra.next() {
+        Some(a) if code(a.syntax()) != "[ ]" => {
+            format!(", with the binds in `{method}.bind(...)`")
+        }
+        _ => String::new(),
+    };
+    let flags = extra.next().map_or_else(String::new, |f| {
+        let flags = code(f.syntax()).replace("CONNECT_ONESHOT", "CONNECT_ONE_SHOT");
+        format!(", {flags}")
+    });
+    // A signal made while the game runs only has its string.
+    let mut scripts = cx.project.scripts.iter();
+    if scripts.any(|s| s.user_signals.iter().any(|u| u == signal)) {
+        return (
+            format!("{owner}{name}(\"{signal}\", {method}{flags})"),
+            binds,
+        );
+    }
+    // `x.pressed.connect("pressed", self, "f")`, half converted: the signal is already there.
+    let written = format!("{signal}.");
+    let signal = if owner == written || owner.ends_with(&format!(".{written}")) {
+        String::new()
+    } else {
+        written
+    };
+    (format!("{owner}{signal}{name}({method}{flags})"), binds)
 }
 
 /// The signal and the method of a call written for Godot 3.
@@ -68,7 +97,7 @@ pub(super) fn old_form(cx: &Context, call: &CallExpr) -> Option<(String, String)
         && arguments.count() <= most
         && !cx.project.declares_function(&name)
         // A project still in Godot 3.
-        && !cx.project.godot_file.lines().any(|l| l.trim() == "config_version=4");
+        && !cx.project.godot_file.lines().any(|l| matches!(l.trim(), "config_version=3" | "config_version=4"));
     old.then_some((signal, method))
 }
 
@@ -104,6 +133,42 @@ mod tests {
         assert!(messages(&RULE, source)[0].ends_with("`_go.bind(...)`"));
     }
 
+    /// A signal made while running has no name to write before the dot.
+    #[test]
+    fn keeps_the_string_of_a_user_signal() {
+        let source = "func f():\n\tadd_user_signal(\"hit\")\n\tconnect(\"hit\", self, \"_h\")\n";
+        let message = &messages(&RULE, source)[0];
+        assert!(
+            message.ends_with("write `connect(\"hit\", _h)`"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn keeps_the_flags() {
+        let source = "func f(b):\n\tb.connect(\"pressed\", self, \"_go\", [1], CONNECT_ONESHOT)\n";
+        let message = &messages(&RULE, source)[0];
+        let advice =
+            "`b.pressed.connect(_go, CONNECT_ONE_SHOT)`, with the binds in `_go.bind(...)`";
+        assert!(message.ends_with(advice), "{message}");
+        let source = "func f(b):\n\tb.connect(\"pressed\", self, \"_go\", [], CONNECT_DEFERRED)\n";
+        let message = &messages(&RULE, source)[0];
+        assert!(
+            message.ends_with("`b.pressed.connect(_go, CONNECT_DEFERRED)`"),
+            "{message}"
+        );
+    }
+
+    #[test]
+    fn stays_on_one_line() {
+        let source = "func f(b):\n\t(b\n\t\t.child).connect(\"pressed\", self, \"_go\")\n";
+        let message = &messages(&RULE, source)[0];
+        assert!(
+            !message.contains('\n') && message.contains("(b.child).pressed"),
+            "{message}"
+        );
+    }
+
     #[test]
     fn stays_quiet() {
         for line in [
@@ -126,7 +191,9 @@ mod tests {
         // The project has its own `connect`.
         let own = "func connect(a, b, c):\n\tpass\n";
         assert_eq!(project_findings(&RULE, &[("a.gd", old), ("b.gd", own)]), []);
-        let godot_3 = ("project.godot", "config_version=4\n");
-        assert_eq!(project_findings(&RULE, &[("a.gd", old), godot_3]), []);
+        for version in ["config_version=3\n", "config_version=4\n"] {
+            let godot_3 = ("project.godot", version);
+            assert_eq!(project_findings(&RULE, &[("a.gd", old), godot_3]), []);
+        }
     }
 }
