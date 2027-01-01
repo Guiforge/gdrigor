@@ -19,8 +19,15 @@ pub const RULE: Rule = Rule {
     check,
 };
 
-/// Scripts of these types are run by hand or from the command line, nothing has to mention them.
-const RUN_BY_HAND: [&str; 3] = ["SceneTree", "MainLoop", "EditorScript"];
+/// Scripts of these types are run by hand, from the command line or by a test tool that searches the
+/// folders: nothing has to mention them.
+const RUN_BY_HAND: [&str; 5] = [
+    "SceneTree",
+    "MainLoop",
+    "EditorScript",
+    "GdUnitTestSuite",
+    "GutTest",
+];
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     let project = cx.project;
@@ -202,6 +209,8 @@ mod tests {
     fn stays_quiet() {
         let tool = ("o.gd", "@tool\nextends SceneTree\n");
         assert!(reported(&[tool]).is_empty());
+        let suite = ("checks/rooms.gd", "class_name R\nextends GdUnitTestSuite\n");
+        assert!(reported(&[suite]).is_empty());
         let suite = ("test_a.gd", "extends GutTest\nfunc test_a():\n\tpass\n");
         assert!(reported(&[suite]).is_empty());
         let template = ("script_templates/Node/a.gd", "extends Node\n");
