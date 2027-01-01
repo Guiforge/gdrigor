@@ -52,7 +52,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 offset: start(call.syntax()),
                 message: format!(
-                    "`{name}()` changes nothing: store its result (`x = x.{name}(...)`) or delete the line"
+                    "`{name}()` changes nothing: store its result in a variable or delete the line"
                 ),
             });
         }
@@ -62,12 +62,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
         let source = "func f():\n\ts.strip_edges()\n\ta.b.duplicate()\n\tl.filter(g)\n";
         assert_eq!(findings(&RULE, source), [2, 3, 4]);
+        // `s = s.split(",")` does not compile: the result has another type.
+        let message = &messages(&RULE, "func f(s: String):\n\ts.split(\",\")\n")[0];
+        assert!(message.contains("in a variable"), "{message}");
     }
 
     #[test]
