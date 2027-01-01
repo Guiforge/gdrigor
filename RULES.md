@@ -495,7 +495,7 @@ func f(k, d):
 
 ### strip-characters
 
-`lstrip` and `rstrip` remove characters, not a text: `"res://sprites".lstrip("res://")` gives `"prites"`. Use `trim_prefix` or `trim_suffix`. Only a text that reads as a word, a prefix or a suffix is reported, not a set such as `" \t"`, `"0."` or `"abc"`.
+`lstrip` and `rstrip` remove characters, not a text: `"res://sprites".lstrip("res://")` gives `"prites"`. Use `trim_prefix` or `trim_suffix`. Only a text that is surely a prefix or a suffix is reported: one with `://`, an extension such as `".png"`, or a word with a letter written twice, such as `"Button"`. Sets such as `" \t"`, `"aeiou"` or `"uUlL"` are left alone.
 
 ```gdscript
 # Bad
@@ -508,7 +508,7 @@ func f(path: String):
 
 ### or-literal
 
-`x == 1 or 2` means `(x == 1) or 2`, which is always true. And `name or "anon"` is not a name: in Godot, `or` and `and` give `true` or `false`. A number or a text alone next to them is reported.
+`x == 1 or 2` means `(x == 1) or 2`, which is always true. And `name or "anon"` is not a name: in Godot, `or` and `and` give `true` or `false`. A number or a text alone next to them is reported, except the message of `assert(ok and "why")`.
 
 ```gdscript
 # Bad
@@ -521,15 +521,17 @@ func f(x):
 
 ### find-as-condition
 
-`find` gives a position, or -1. As a condition, -1 is true and 0 is false: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`, or compare the result. `findn`, `rfind` and `rfindn` count too. The rule stays silent if your project declares its own function of that name.
+`find` gives a position, or -1. As a condition, -1 is true and 0 is false: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`, or compare the result. `not s.find("/")` is something else: it is true only when `s` starts with `/`, so write `== 0` to keep that. `findn`, `rfind` and `rfindn` count too. The rule stays silent if your project declares its own function of that name.
 
 ```gdscript
 # Bad
 func f(path: String):
-	return not path.find("/")
+	if path.find("/"):
+		print("folder")
 # Good
 func f(path: String):
-	return "/" in path
+	if "/" in path:
+		print("folder")
 ```
 
 ### modified-while-iterating
@@ -965,7 +967,7 @@ func f():
 
 ### expression-from-data
 
-*Off by default.* *Not in tests.* `Expression` runs the text it parses. It cannot name `OS` by itself, but `str_to_var` in that text can create an object that carries a script. A calculator or a dialogue tool may run what its own user types: this rule is for games that receive texts from a save, the network or another player. Literals, constants, exported variables and texts made of them are safe.
+*Off by default.* *Not in tests.* `Expression` runs the text it parses. It cannot name `OS` by itself, but `str_to_var` in that text can create an object that carries a script. A calculator or a dialogue tool may run what its own user types: this rule is for games that receive texts from a save, the network or another player. Literals, constants, exported variables and texts made of them, such as `TABLE[0]` or `str(5)`, are safe.
 
 ```gdscript
 # Bad
@@ -980,7 +982,7 @@ func f(message):
 
 ### archive-path-traversal
 
-*Not in tests.* A zip can hold a file named `../../save.dat`, and `FileAccess.open` follows the `..`: the file lands outside the folder you chose. Skip such names. No alert in a file that writes `".."` or `../` in a text, or calls `simplify_path`, when the function gives the name to a function of the project, or for `name.get_file()`.
+*Not in tests.* A zip can hold a file named `../../save.dat`, and `FileAccess.open` follows the `..`: the file lands outside the folder you chose. Skip such names. Only the names that `get_files` of a variable known to be a `ZIPReader` gives are followed. No alert in a file that writes `".."` or `../` in a text, or calls `simplify_path`, nor when the function compares the name (`==`, `in`, `has`, `match`), gives it to a function of the project, or writes `name.get_file()`.
 
 ```gdscript
 # Bad
@@ -1776,7 +1778,7 @@ func f(a, b):
 
 ### negated-operator
 
-*Strict.* `not x in y` is `x not in y`, and `not x is T` is `x is not T`: both say what happens, and neither reads as `(not x) in y`. *Fixed by `--fix`.*
+*Strict.* `not x in y` is `x not in y`, and `not x is T` is `x is not T`: both say what happens, and neither reads as `(not x) in y`. `is not` came with Godot 4.3: for a project whose `project.godot` asks for an older version, `not x is T` is left alone. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
