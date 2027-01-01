@@ -601,4 +601,11 @@ mod tests {
         let scene = scene();
         assert_eq!(project_findings(&RULE, &[script, ("a.tscn", &scene)]), []);
     }
+
+    /// A node name cannot hold a `.`: such a string is no proof that code makes the node.
+    #[test]
+    fn a_string_that_cannot_name_a_node_makes_none() {
+        let script = "var file := \"Gone.png\"\nfunc f():\n\t$\"Gone.png\".show()\n";
+        assert_eq!(lines(script, &[]), [3]);
+    }
 }
