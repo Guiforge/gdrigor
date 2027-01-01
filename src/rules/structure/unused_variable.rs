@@ -1,7 +1,7 @@
 //! A local variable that nothing reads: what was computed is lost, or a name was mistyped.
 //! Godot warns about it in the editor, but nothing stops the commit.
 
-use gdsyntax::ast::{Assignment, AstNode, Expr, NameRef, Var};
+use gdsyntax::ast::{Assignment, AstNode, Expr, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use crate::context::{Context, called_name, code, start};
@@ -32,22 +32,23 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         // hides it, in a lambda, also counts as a read: that only keeps the rule quiet.
         let declared = start(var.syntax());
         let mut writes = Vec::new();
-        let read = cx.written_offsets(name).len() > 1
-            && block
-                .descendants()
-                .filter_map(NameRef::cast)
-                .filter(|n| n.name().is_some_and(|t| t.text() == name))
-                .filter(|n| start(n.syntax()) > declared)
-                .any(|n| {
-                    let assignment = n.syntax().parent().and_then(Assignment::cast);
-                    match assignment.filter(|a| is_target(a, n.syntax())) {
-                        Some(a) => {
-                            writes.extend(a.value());
-                            false
-                        }
-                        None => true,
+        // Only where the name is written, not the whole block: some are thousands of lines long.
+        let end = usize::from(block.text_range().end());
+        let read = cx
+            .written_offsets(name)
+            .iter()
+            .filter(|&&at| at > declared && at < end)
+            .filter_map(|&at| cx.name_ref_at(at))
+            .any(|n| {
+                let assignment = n.parent().and_then(Assignment::cast);
+                match assignment.filter(|a| is_target(a, &n)) {
+                    Some(a) => {
+                        writes.extend(a.value());
+                        false
                     }
-                });
+                    None => true,
+                }
+            });
         if read || is_ignored(cx, &var) {
             continue;
         }

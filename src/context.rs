@@ -77,6 +77,13 @@ impl<'a> Context<'a> {
         self.index.names.get(name).map_or(&[], Vec::as_slice)
     }
 
+    /// The `NAME_REF` whose identifier starts here.
+    pub fn name_ref_at(&self, offset: usize) -> Option<SyntaxNode> {
+        let at = u32::try_from(offset).ok()?;
+        let token = self.tree.root().token_at_offset(at.into()).right_biased()?;
+        token.parent().filter(|p| p.kind() == SyntaxKind::NAME_REF)
+    }
+
     /// The calls `name(...)` and `x.name(...)` to one of these names, in source order. Almost free
     /// when the file writes none of them: prefer it to `nodes(SyntaxKind::CALL)`.
     pub fn calls(&self, names: &[&str]) -> impl Iterator<Item = CallExpr> {
