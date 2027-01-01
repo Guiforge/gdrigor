@@ -344,7 +344,7 @@ func f(a):
 
 ### private-access
 
-*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`.
+*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`. A file may also use the private members of its own inner classes.
 
 ```gdscript
 # Bad
@@ -384,15 +384,15 @@ func f():
 
 ### unused-argument
 
-A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed.
+A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed. A function whose body is only `pass` is skipped, and so is one under `@warning_ignore("unused_parameter")`.
 
 ```gdscript
 # Bad
 func f(a):
-	pass
+	print()
 # Good
 func f(_a):
-	pass
+	print()
 ```
 
 ## Common mistakes
@@ -655,7 +655,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. `_init` is skipped, as it often only fills the fields of such a class. So are virtual methods like `_log_error`: Godot chooses their parameters.
 
 ```gdscript
 # Bad
@@ -836,7 +836,7 @@ func _process(_delta):
 
 ### missing-res-path
 
-*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped.
+*Not in tests.* A complete `res://` path points to a file that does not exist, so loading it will fail. Folders, texts with a space, paths built with `+`, `%` or `{}`, existence tests like `file_exists` and files about to be written are skipped. So is a path that the same file tests or writes elsewhere, as in `if ResourceLoader.exists(path):`.
 
 ```gdscript
 # Bad
@@ -919,7 +919,7 @@ func f(path):
 
 `kill()` never emits `finished`, and never reaches a later `tween_callback` either. If it is called while `await tween.finished` waits, the rest of the function never runs. Run what follows where you kill the tween too, or await something else, such as a signal of your own.
 
-A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too.
+A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too. Nor is a `kill()` that comes after `if tween.is_running(): return`: that tween is already over.
 
 ```gdscript
 # Bad
@@ -941,7 +941,7 @@ func g():
 
 ### tween-without-kill
 
-A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere.
+A tween kept in a class variable is created again while the old one may still run. Both then animate at once. Kill the old one first. `_ready`, `_init` and `setup` are skipped, and so is a function that reads the old tween first, or a script that calls `kill` on it anywhere. No alert either when the old tween is surely over: a loop that waits for `tween.finished` at each turn, or a function connected to `tween.finished`.
 
 ```gdscript
 # Bad
@@ -1245,7 +1245,7 @@ func refresh():
 
 ### remove-child-without-free
 
-After `remove_child(node)`, a node that nothing holds stays in memory until the game closes. Call `queue_free()` on it. No alert if the node is used afterwards or stored somewhere, or if the script adds nodes kept in a member, as in `add_child(_pages[i])`: the removed one may be one of them. Those added in `_ready`, `_init` or `_enter_tree` do not count.
+After `remove_child(node)`, a node that nothing holds stays in memory until the game closes. Call `queue_free()` on it. If the script also keeps its children in a list, clear that list too: reading a freed node is an error. No alert if the node is used afterwards or stored somewhere, or if the script adds nodes kept in a member, as in `add_child(_pages[i])`: the removed one may be one of them. Those added in `_ready`, `_init` or `_enter_tree` do not count.
 
 ```gdscript
 # Bad
@@ -1677,6 +1677,8 @@ Nothing calls this function, in the game or in its tests. A function that only c
 
 In a project that calls `load_resource_pack`, the code loaded at run time may call the functions of the autoloads: they are skipped, unless their name starts with `_`.
 
+A script may call a name that it builds: `menu.call("create_menu_" + name)` uses every function that starts with `create_menu_`. Short parts like `get_` are not trusted.
+
 ```gdscript
 # Bad
 func _ready():
@@ -1749,7 +1751,7 @@ var options := Options.new()
 
 ### unused-enum-member
 
-Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()` or `Place.values()`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
+Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()`, `Place.values()` or `Place[name]`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
 
 ```gdscript
 # Bad
@@ -1822,7 +1824,7 @@ func _input(event: InputEvent):
 
 ### unused-script
 
-Nothing refers to this script: not its file name, its `class_name` or its uid, in any script, scene, resource, `.cfg` file or `project.godot`. Delete it with its `.uid`.
+Nothing refers to this script: not its file name, its `class_name` or its uid, in any text file of the project: scripts, scenes, `.json`... `.md`, `.po` and `.pot` files do not count, nor do files above 128 KB. Delete it with its `.uid`.
 
 Scripts that extend `SceneTree`, `MainLoop` or `EditorScript` are skipped, because you run them by hand. So are test files with a `test_...` function, the `script_templates` folder, and samples: the scripts of a folder that the `README.md` next to `project.godot` links to, as in `[samples](extra/samples)`. A computed path, like `"res://ai/%s.gd" % name`, is not seen: ignore the alert and say so in the reason.
 

@@ -67,6 +67,32 @@ impl<'a> Context<'a> {
         self.project.settings.is_test(self.file)
     }
 
+    /// The function or signal at this offset is under `@warning_ignore("...")`, or after
+    /// `@warning_ignore_start("...")`, for this warning of Godot.
+    pub fn is_warning_ignored(&self, warning: &str, offset: usize) -> bool {
+        let mut ignored = false;
+        for a in self.nodes::<ast::Annotation>(SyntaxKind::ANNOTATION_NODE) {
+            if start(a.syntax()) > offset || !code(a.syntax()).contains(warning) {
+                continue;
+            }
+            let name = a.name();
+            match name.as_ref().map(|n| n.text().trim_start_matches('@')) {
+                Some("warning_ignore_start") => ignored = true,
+                Some("warning_ignore_restore") => ignored = false,
+                _ => {
+                    let on = a.syntax().parent().filter(|p| {
+                        matches!(p.kind(), SyntaxKind::FUNC | SyntaxKind::SIGNAL)
+                            && usize::from(p.text_range().end()) > offset
+                    });
+                    if on.is_some() {
+                        return true;
+                    }
+                }
+            }
+        }
+        ignored
+    }
+
     /// Where to report a problem with the whole file: an ignore comment always fits above.
     pub fn file_start(&self) -> usize {
         start(self.tree.root())

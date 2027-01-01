@@ -67,6 +67,8 @@ struct Sources {
     files: Vec<SourceFile>,
     /// The text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
     scenes: Vec<String>,
+    /// The other files, except translations and prose, which name a script without using it.
+    others: Vec<PathBuf>,
     unreadable: Vec<Diagnostic>,
     settings: Settings,
 }
@@ -283,6 +285,12 @@ impl Sources {
                         .push(String::from_utf8_lossy(&bytes).into_owned()),
                     Err(e) => self.add_unreadable(root, &path, &e),
                 }
+            } else if !path
+                .extension()
+                // A `.uid` names its own script.
+                .is_some_and(|e| ["md", "po", "pot", "uid"].iter().any(|s| e == *s))
+            {
+                self.others.push(path);
             }
         }
     }
@@ -352,6 +360,7 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
         let project = Arc::new(Project::new(
             scripts,
             &sources.scenes,
+            sources.others.clone(),
             folder.to_path_buf(),
             sources.settings.clone(),
         ));

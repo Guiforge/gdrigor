@@ -5,6 +5,7 @@ use super::Rule;
 use crate::context::Context;
 use crate::project::{Declaration, Kind, Mentions};
 
+pub mod built_name;
 mod incomplete_enum_match;
 mod never_mentioned;
 mod only_used_by_tests;
@@ -87,6 +88,7 @@ fn unused_by_game<'a>(
             Kind::Function => {
                 VIRTUAL_METHODS.lines().any(|v| v == d.name)
                     || cx.is_test() && called_by_test_framework(&d.name)
+                    || built_name::may_call(project, &d.name)
             }
             // A script loaded by its path is used, even if nobody writes its `class_name`.
             // GUT finds the inner classes of a test by their `Test` prefix.

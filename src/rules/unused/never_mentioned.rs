@@ -2,11 +2,8 @@
 
 use std::cell::LazyCell;
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{Annotation, AstNode, Signal};
-
 use super::{is_enum_type, is_script_class, unused_by_game, unused_script};
-use crate::context::{Context, code, start};
+use crate::context::Context;
 use crate::project::{Declaration, Kind};
 use crate::rules::{Finding, Rule};
 
@@ -60,7 +57,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
         let silent = match kind {
             Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
-            Kind::Signal => is_warning_ignored(cx, d.offset),
+            Kind::Signal => cx.is_warning_ignored("unused_signal", d.offset),
             Kind::EnumMember => is_a_number(cx, d),
             _ => false,
         };
@@ -107,29 +104,6 @@ fn renumbers(cx: &Context, d: &Declaration) -> bool {
             .is_some_and(|n| n.kind == d.kind && n.parent == d.parent && n.value.is_none())
 }
 
-/// Under `@warning_ignore("unused_signal")`, or after `@warning_ignore_start("unused_signal")`.
-fn is_warning_ignored(cx: &Context, signal: usize) -> bool {
-    let is_on_signal = |a: &Annotation| {
-        let on = a.syntax().parent().and_then(Signal::cast);
-        on.and_then(|s| s.name())
-            .is_some_and(|n| usize::from(n.text_range().start()) == signal)
-    };
-    let mut ignored = false;
-    for a in cx.nodes::<Annotation>(SyntaxKind::ANNOTATION_NODE) {
-        if start(a.syntax()) > signal || !code(a.syntax()).contains("unused_signal") {
-            continue;
-        }
-        let name = a.name();
-        match name.as_ref().map(|n| n.text().trim_start_matches('@')) {
-            Some("warning_ignore_start") => ignored = true,
-            Some("warning_ignore_restore") => ignored = false,
-            _ if is_on_signal(&a) => return true,
-            _ => {}
-        }
-    }
-    ignored
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -156,6 +130,19 @@ mod tests {
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n\n\
                       func _process(_d):\n\tpass\n\nfunc _init():\n\tpass\n\nfunc _lost():\n\tpass\n";
         assert_eq!(findings(&FUNCTION, source), [10]);
+        // These texts do not name this function, or would name half of them.
+        for usage in [
+            "print(\"create_menu_\" + n)",
+            "o.call(\"menu_\" + n)",
+            "o.call(f)\n\tvar g = \"create_menu_\" + n",
+            "o.call(\"_\" + n)",
+            "o.call(\"get_\" + n)",
+        ] {
+            let usage = format!("func _ready():\n\t{usage}\n");
+            let source = "func create_menu_file():\n\tpass\nfunc get_file():\n\tpass\n";
+            let found = project_findings(&FUNCTION, &[("a.gd", source), ("b.gd", &usage)]);
+            assert_eq!(found.len(), 2, "{usage}");
+        }
         // `QUIT` keeps its number.
         let menu =
             "enum Menu { OPEN,\nSEPARATOR,\nQUIT = 9,\nLAST }\nvar x := [Menu.OPEN, Menu.QUIT]\n";
@@ -207,6 +194,13 @@ mod tests {
         ];
         assert_eq!(project_findings(&ENUM_MEMBER, &files), []);
 
+        // So does an enum read by name, like a dictionary.
+        for used in ["A.Place[name]", "A.Place.has(name)", "Place.get(name)"] {
+            let usage = format!("var x := {used}\n");
+            let files = [("a.gd", "enum Place { HERE, THERE }\n"), ("b.gd", &usage)];
+            assert_eq!(project_findings(&ENUM_MEMBER, &files), [], "{used}");
+        }
+
         // The editor lists every value of an exported enum, and scenes store the number.
         let places = ("a.gd", "class_name A\nenum Place { HERE, THERE }\n");
         for exported in [
@@ -242,6 +236,21 @@ mod tests {
             project_findings(&FUNCTION, &[("base.gd", base), ("child.gd", child)]),
             []
         );
+
+        // A name built at run time.
+        for usage in [
+            "o.call(\"create_menu_\" + n)",
+            "if o.has_method(\"create_menu_%s\" % n): pass",
+            "o.call(n + \"_menu_file\")",
+            "var f = \"create_menu_\" + n + \"_x\"\n\to.call(f)",
+        ] {
+            let usage = format!("func _ready():\n\t{usage}\n");
+            let files = [
+                ("a.gd", "func create_menu_file():\n\tpass\n"),
+                ("b.gd", &usage),
+            ];
+            assert_eq!(project_findings(&FUNCTION, &files), [], "{usage}");
+        }
 
         let loaded_by_path = [
             ("view/title.gd", "class_name Title\n"),
