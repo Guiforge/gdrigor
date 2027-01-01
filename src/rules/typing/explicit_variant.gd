@@ -93,6 +93,7 @@ func _ready() -> void:
 	# The project chooses it.
 	hit.connect(on_hit)
 	hit.emit(3)
+	list.map(each)
 	City.all.map(each)
 	City.visit(each)
 
