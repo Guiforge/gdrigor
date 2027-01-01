@@ -1,0 +1,58 @@
+name: Monthly
+
+# What breaks without a commit: a new stable Rust, a flaw found in a dependency, and the cases
+# the fuzzer has not tried yet.
+on:
+  schedule:
+    - cron: "23 5 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  newest-rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --component clippy && rustup default stable
+      - run: cargo clippy --locked --all-targets -- -D warnings
+      - run: cargo test --locked
+
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - run: cargo test --release --locked --no-run
+      # New cases at each run. By blocks, because a stack overflow kills the tests before they can
+      # say which case: the block is still known.
+      - name: Fuzz for ten minutes
+        run: |
+          from=$((GITHUB_RUN_NUMBER * 10000000))
+          SECONDS=0
+          while [ "$SECONDS" -lt 600 ]; do
+            if ! FUZZ_FROM=$from FUZZ_CASES=500 cargo test --release --locked damaged_projects -- --nocapture; then
+              echo "::error::run again with FUZZ_FROM=$from FUZZ_CASES=500 cargo test --release damaged_projects -- --nocapture"
+              exit 1
+            fi
+            from=$((from + 500))
+          done
+
+  advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      # From the Rust security working group, built here: no third party action.
+      - run: cargo install --locked cargo-audit
+      - run: cargo audit
