@@ -94,6 +94,35 @@ Ten rules wait for a setting of their own, such as your palette or your banned w
 - **Only a linter.** To format your code, use [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter). To check types, trust Godot.
 - **Exit codes.** 0: all is well. 1: it found something. 2: it could not do its job.
 
+## How it is built
+
+Small on purpose: Rust, and one direct dependency.
+
+```text
+src/
+├── main.rs          command line, files, threads, output
+├── project.rs       what every script declares and uses
+├── index.rs         one walk over each script, shared by all rules
+├── context.rs       what a rule receives
+├── settings.rs      gdrigor.toml
+├── suppression.rs   the ignore comments
+└── rules/           the rules, grouped by family, with their tests
+    ├── unused/      code that nothing uses
+    ├── godot/       traps of the engine
+    ├── typing/      loose types
+    ├── general/     slips and clutter
+    └── ...          naming, structure, quality, conventions, test_code
+```
+
+It reads all the scripts first, then runs the rules knowing the whole project. To add a rule, start with [CODE.md](CODE.md).
+
 ## Thanks
 
-To [gdsyntax](https://crates.io/crates/gdsyntax), the parser under all this, and to [GDQuest](https://github.com/GDQuest/GDScript-formatter), whose linter inspired the first sixteen rules. [gdstrict](https://github.com/mrf/gdstrict) is worth a look too.
+**It stands on**
+- [gdsyntax](https://github.com/q-rault/gdsyntax), which parses GDScript, built on [rowan](https://github.com/rust-analyzer/rowan) from rust-analyzer.
+
+**It learned from**
+- [Ruff](https://github.com/astral-sh/ruff), the model: one fast program, a way to adopt it on old code, and alerts for useless ignores.
+- [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter) by GDQuest, whose linter inspired the first sixteen rules.
+- [gdstrict](https://github.com/mrf/gdstrict) and [godot-gdscript-linter](https://github.com/graydwarf/godot-gdscript-linter), two other linters for GDScript, worth a look too.
+- [Biome](https://github.com/biomejs/biome) and [Oxc](https://github.com/oxc-project/oxc), references for fast linters in Rust.
