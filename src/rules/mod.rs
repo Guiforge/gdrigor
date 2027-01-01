@@ -30,7 +30,7 @@ pub struct Finding {
     pub message: String,
 }
 
-/// Where the code of the node starts.
+/// Records a problem where the code of the node starts.
 pub fn report(findings: &mut Vec<Finding>, node: &SyntaxNode, message: impl Into<String>) {
     findings.push(Finding {
         offset: start(node),
