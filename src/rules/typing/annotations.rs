@@ -355,6 +355,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
                 message.push_str("; if the source is untyped, copy it with `assign()`");
             } else if holder.kind() != SyntaxKind::CONST {
                 message.push_str(&inferred.map(|t| or_fractions(&t)).unwrap_or_default());
+                if matches!(wanted, Fault::Array | Fault::Dictionary) {
+                    message.push_str(refuses_untyped(&holder));
+                }
             }
             message
         };
@@ -362,6 +365,16 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
     }
     if matches!(wanted, Fault::Array | Fault::Dictionary) {
         check_untyped_literals(cx, findings, wanted);
+    }
+}
+
+/// Once typed, a parameter or a member refuses an untyped value at run time (checked in 4.8).
+fn refuses_untyped(holder: &SyntaxNode) -> &'static str {
+    let is_member = holder.kind() == SyntaxKind::VAR && enclosing_function(holder).is_none();
+    if is_member || holder.kind() == SyntaxKind::PARAM {
+        "; type what it receives too, or copy it with `assign()`"
+    } else {
+        ""
     }
 }
 
@@ -399,9 +412,10 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
             Some(t) if holder.kind() == SyntaxKind::CONST => format!("write `: {t} =`"),
             Some(t) => format!("write `: {t} =`{}", or_fractions(&t)),
         };
+        let receives = refuses_untyped(&holder);
         findings.push(Finding {
             offset,
-            message: format!("literal stored as an untyped `{container}`: {advice}"),
+            message: format!("literal stored as an untyped `{container}`: {advice}{receives}"),
         });
     }
 }
@@ -440,6 +454,10 @@ mod tests {
     fn nested_container() {
         let source = "var a: Array[Dictionary]\nvar b: Array[Array]\nvar c: Dictionary[String, Array]\nvar d: Array[City]\nvar e: Dictionary[Array, int]\n";
         assert_eq!(findings(&NESTED_CONTAINER, source), [1, 2, 3, 5]);
+        // One class replaces them all: once per file is enough.
+        let repeated =
+            "func f(a: Array[Array]) -> Array[Array]:\n\treturn a\nvar b: Array[Dictionary]\n";
+        assert_eq!(findings(&NESTED_CONTAINER, repeated), [1, 3]);
         assert_eq!(findings(&UNTYPED_ARRAY, source), []);
         let imposed = "func _get_property_list() -> Array[Dictionary]:\n\tvar l: Array[Dictionary] = []\n\treturn l\n";
         assert_eq!(findings(&NESTED_CONTAINER, imposed), []);
@@ -454,10 +472,6 @@ mod tests {
         assert_marked(&EXPLICIT_VARIANT, include_str!("explicit_variant.gd"));
     }
 
-        // One class replaces them all: once per file is enough.
-        let repeated =
-            "func f(a: Array[Array]) -> Array[Array]:\n\treturn a\nvar b: Array[Dictionary]\n";
-        assert_eq!(findings(&NESTED_CONTAINER, repeated), [1, 3]);
     #[test]
     fn variant_returned_by_an_override() {
         let base = "class_name Base\nfunc f() -> Variant:\n\treturn 1\n";
@@ -480,6 +494,20 @@ mod tests {
         assert!(a.ends_with("copy it with `assign()`"), "{a}");
         assert!(b.contains("write `Array[int]`"), "{b}");
         assert!(c.contains("`as Array[T]` crashes"), "{c}");
+        // A typed parameter or member refuses an untyped value at run time.
+        for source in [
+            "func f(a: Array):\n\tpass\n",
+            "func f(a = [1]):\n\tpass\n",
+            "var a: Array\n",
+            "var a := [1]\n",
+        ] {
+            let message = messages(&UNTYPED_ARRAY, source).remove(0);
+            assert!(message.contains("type what it receives too"), "{message}");
+        }
+        for source in ["func f():\n\tvar a: Array\n", "const A := [1]\n"] {
+            let message = messages(&UNTYPED_ARRAY, source).remove(0);
+            assert!(!message.contains("receives"), "{message}");
+        }
         let d = messages(
             &UNTYPED_DICTIONARY,
             "func f(o):\n\tprint(o as Dictionary)\n",
