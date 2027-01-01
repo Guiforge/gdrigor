@@ -5,6 +5,7 @@
 - `string-signal-connect`, `ignored-result` and `dictionary-as-object` read the type of a name from the declaration in scope, not from the first namesake of the file.
 - `extends "base.gd"`, a relative path, is followed to find the function a method overrides: fewer false alarms of `too-many-arguments`, `call-by-literal-name`, `parameter-read-by-keys` and the rules of serialization.
 - The untyped rules stay quiet on more signatures the engine imposes (`_surface_get_arrays`, `_get_diff`, `_set_format`...) and on more engine methods that return a `Dictionary` or an `Array` (`Time.get_date_dict_from_unix_time`, `get_collision_result`...).
+- `cargo install` no longer fails when a newer Rust finds something to warn about in the code of gdrigor.
 
 ## 0.10.0
 

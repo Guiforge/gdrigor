@@ -93,4 +93,13 @@ mod tests {
                       \tvar _g = o[\"x\"] if \"x\" in o else 0\n";
         assert_eq!(findings(&RULE, source), []);
     }
+
+    /// `-k` is a cheap default, `not k` is work that `get` would always do.
+    #[test]
+    fn only_a_minus_keeps_the_default_cheap() {
+        let minus = "func f():\n\tvar _a = d[k] if d.has(k) else - 1\n";
+        assert_eq!(findings(&RULE, minus), [2]);
+        let not = "func f():\n\tvar _a = d[k] if d.has(k) else not true\n";
+        assert_eq!(findings(&RULE, not), []);
+    }
 }

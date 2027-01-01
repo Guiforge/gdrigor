@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Shows the alerts that appear and disappear between two gdrigor programs on public projects:
+# Shows the alerts that appear and disappear between two gdrigor programs on public projects,
+# without and with `--strict`, then checks that a second `--fix` of NEW changes nothing:
 #   tests/corpus.sh OLD NEW [FOLDER]
 # FOLDER keeps the projects from one run to the next. They are strangers' code: they are only
-# read, never run, never opened in Godot.
+# read, never run, never opened in Godot, and `--fix` only ever writes in a copy.
 set -euo pipefail
 export LC_ALL=C GIT_LFS_SKIP_SMUDGE=1
 
@@ -11,10 +12,46 @@ new=$(realpath "$2")
 corpus=${3:-${XDG_CACHE_HOME:-$HOME/.cache}/gdrigor-corpus}
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-: > "$work/old"
-: > "$work/new"
-: > "$work/crashes"
+: > "$work/faults"
 
+# An older program may lack an option: its usage, asked for or printed on an error, says so.
+accepts() {
+  local usage
+  usage=$("$1" --help 2>&1 < /dev/null || true)
+  grep -q -- "$2" <<< "$usage"
+}
+modes=(plain)
+strict=()
+if accepts "$new" --strict; then strict=(--strict); fi
+if accepts "$old" --strict && accepts "$new" --strict; then
+  modes+=(strict)
+else
+  echo "--strict is not compared: one of the programs does not have it" >&2
+fi
+fixes=true
+accepts "$new" --fix || { fixes=false; echo "NEW has no --fix: not checked" >&2; }
+for mode in "${modes[@]}"; do : > "$work/old-$mode"; : > "$work/new-$mode"; done
+
+# A copy to write in. Without the links, which may lead out of it.
+copy() {
+  rm -rf "$2"
+  mkdir "$2"
+  tar -C "$1" --exclude=./.git -cf - . | tar -C "$2" -xf -
+  find "$2" -type l -delete
+}
+
+# run PROGRAM LABEL ARGUMENTS: the alerts go to $work/out.
+run() {
+  local program=$1 label=$2 code=0
+  shift 2
+  "$program" "$@" < /dev/null > "$work/out" 2> /dev/null || code=$?
+  # 1: alerts. 2: a file it cannot read, which the output says. Anything else is a crash.
+  [ "$code" -le 2 ] || echo "$label: exit code $code" >> "$work/faults"
+}
+
+sums() { (cd "$work/fix" && find . -type f -exec cksum {} + | sort); }
+
+fixed=0
 while read -r name commit; do
   folder=$corpus/${name//\//_}
   if [ "$(git --git-dir="$folder/.git" rev-parse HEAD 2>/dev/null)" != "$commit" ]; then
@@ -24,16 +61,39 @@ while read -r name commit; do
     git -C "$folder" -c core.hooksPath=/dev/null checkout -qf "$commit"
   fi
   cd "$folder"
+  projects=$(find . -name project.godot -not -path './.git/*' | sort)
+  if [ -z "$projects" ]; then
+    if [ -z "$(find . -name '*.gd' -not -path './.git/*' -print -quit)" ]; then
+      echo "$name: no .gd file, nothing to compare" >&2
+      continue
+    fi
+    echo "$name: no project.godot, compared as one project in a copy that has one" >&2
+    copy "$folder" "$work/whole"
+    cd "$work/whole"
+    touch project.godot
+    projects=./project.godot
+  fi
   while read -r project; do
-    for side in old new; do
-      program=${!side}
-      code=0
-      "$program" "$(dirname "$project")" < /dev/null > "$work/out" 2> /dev/null || code=$?
-      # 1: alerts. 2: a file it cannot read, which the output says. Anything else is a crash.
-      [ "$code" -le 2 ] || echo "$name $project: $side program exits with $code" >> "$work/crashes"
-      sed "s|^|$name |" "$work/out" >> "$work/$side"
+    for mode in "${modes[@]}"; do
+      flag=()
+      [ "$mode" = plain ] || flag=(--strict)
+      for side in old new; do
+        # `${flag[@]+...}`: the bash of macOS refuses to expand an empty list.
+        run "${!side}" "$name $project: $side program, $mode" "$(dirname "$project")" ${flag[@]+"${flag[@]}"}
+        sed "s|^|$name |" "$work/out" >> "$work/$side-$mode"
+      done
     done
-  done < <(find . -name project.godot -not -path './.git/*' | sort)
+    if "$fixes"; then
+      copy "$(dirname "$project")" "$work/fix"
+      sums > "$work/before"
+      run "$new" "$name $project: first --fix" "$work/fix" --fix ${strict[@]+"${strict[@]}"}
+      sums > "$work/once"
+      run "$new" "$name $project: second --fix" "$work/fix" --fix ${strict[@]+"${strict[@]}"}
+      sums | cmp -s - "$work/once" ||
+        echo "$name $project: a second --fix changes files" >> "$work/faults"
+      fixed=$((fixed + $(comm -13 "$work/before" "$work/once" | wc -l)))
+    fi
+  done <<< "$projects"
 done <<'PROJECTS'
 bitbrain/beehave fe589153fa780a3f88989578ceb5f539afffb7c2
 bitbrain/pandora 89cf4156d63f6d9766f892decbaa6dcbcd67246f
@@ -59,12 +119,16 @@ russmatney/dino 3d6b9ca6e31f563e1129f8178dedb4a4c6082f2a
 TheDuckCow/godot-road-generator 7cbefde04e57a84499c5d8ba636c9cb4fd7d22c0
 PROJECTS
 
-for side in old new; do sort "$work/$side" -o "$work/$side"; done
-comm -23 "$work/old" "$work/new" | sed 's/^/- /' > "$work/diff"
-comm -13 "$work/old" "$work/new" | sed 's/^/+ /' >> "$work/diff"
-cat "$work/diff"
-echo "$(wc -l < "$work/old") alerts before, $(wc -l < "$work/new") after"
-# How many gone (-) and new (+) for each rule.
-awk -F': ' '{ print substr($0, 1, 1), $2 }' "$work/diff" | sort | uniq -c
-cat "$work/crashes"
-[ ! -s "$work/crashes" ]
+for mode in "${modes[@]}"; do
+  echo "== $mode"
+  for side in old new; do sort "$work/$side-$mode" -o "$work/$side-$mode"; done
+  comm -23 "$work/old-$mode" "$work/new-$mode" | sed 's/^/- /' > "$work/diff"
+  comm -13 "$work/old-$mode" "$work/new-$mode" | sed 's/^/+ /' >> "$work/diff"
+  cat "$work/diff"
+  echo "$(wc -l < "$work/old-$mode") alerts before, $(wc -l < "$work/new-$mode") after"
+  # How many gone (-) and new (+) for each rule.
+  awk -F': ' '{ print substr($0, 1, 1), $2 }' "$work/diff" | sort | uniq -c
+done
+! "$fixes" || echo "$fixed files rewritten by --fix, in copies"
+cat "$work/faults"
+[ ! -s "$work/faults" ]

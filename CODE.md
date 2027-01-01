@@ -47,6 +47,7 @@ One rule, one file, named after the rule: `size-zero` lives in `rules/general/si
 ## Rust
 
 - No `unwrap`, `expect`, `panic!`, or indexing outside tests. Clippy refuses them. Return early with `let ... else` or `?`.
+- Lints are `warn` in `Cargo.toml`, so that a newer Rust cannot break `cargo install`; `-D warnings` refuses them.
 - `#[expect(lint, reason = "...")]`, never `#[allow]`. Delete dead code, do not silence it.
 - As private as possible: private, else `pub(super)`, else `pub`.
 - Borrow rather than clone. Allocate only when something must outlive the tree.
@@ -85,4 +86,8 @@ After touching a fix, `cargo test godot_prints -- --ignored` runs `src/fix_godot
 
 After a new Godot 4, `tests/engine_data.sh` rewrites what the rules know of the engine (`GODOT=` picks the program). Read the diff.
 
-`tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, and shows the alerts that appear and disappear. Read every one of them.
+`tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, without and with `--strict`, and shows the alerts that appear and disappear. Read every one of them. It also fails if a second `--fix` changes something.
+
+By hand, if you have them installed, to find what no test would notice: `cargo mutants` (changes the code, the tests should fail) and `cargo llvm-cov` (lines no test runs).
+
+The tag `vX.Y.Z` is refused unless `Cargo.toml`, `CHANGELOG.md` and `README.md` all say that version. GitHub stops the monthly run after 60 days without a commit: start it again from the Actions tab.

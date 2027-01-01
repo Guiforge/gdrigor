@@ -198,4 +198,11 @@ mod tests {
         assert_eq!(findings(&RULE, &format!("{timer}{object}")), [2]);
         assert_eq!(findings(&RULE, &format!("{object}{timer}")), [4]);
     }
+
+    #[test]
+    fn stays_quiet_when_the_name_is_not_a_signal_of_the_class() {
+        let source = "class_name A\nsignal other\nvar done := 1\nfunc f(a: A):\n\
+                      \ta.connect(\"done\", f)\n\ta.connect(\"gone\", f)\n";
+        assert_eq!(findings(&RULE, source), []);
+    }
 }
