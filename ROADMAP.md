@@ -15,6 +15,17 @@ Version 0.5, each one measured on real projects first:
 - **`repeated-string` inside one file**: today it needs three files. Three tests on the same word in one script deserve a constant too. Text shown to the player does not count.
 - **`repeated-expression`**: the same calculation with a number, such as `WIDTH - 28.0`, three times in a function. Not numbers alone: two things that are both `0.8` are mostly a coincidence, and sharing a constant would tie them together.
 
+## Then, data from elsewhere
+
+Version 0.6. Few real cases were found in public projects: these prevent rare but serious mistakes.
+
+- **`objects-from-file`** also covers `JSON.to_native(x, true)` and `allow_object_decoding = true`: both can run code from a received file.
+- **`expression-from-data`**: `Expression.execute` on a text that is not written in the script can run any code.
+- **`archive-path-traversal`**: a file from a zip written without refusing `..` can land outside its folder.
+- **`typed-array-from-map`** also covers `var a: Array[int] = [1] if x else []` and `d.get(k, [])`: the untyped array stops the game.
+- **`strip-characters`**: `lstrip("res://")` removes letters, not a prefix. Use `trim_prefix`.
+- **`or-literal`**: `x == 1 or 2` is always true.
+
 ## Later
 
 - **Godot's own types**: nodes, methods, signals. It lets `missing-signal-method` check every name.
