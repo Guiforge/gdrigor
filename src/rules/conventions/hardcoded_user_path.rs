@@ -84,6 +84,8 @@ mod tests {
         let source = "func f():\n\tif SaveData.root() != \"user://\":\n\t\tpass\n\
                       \tvar a = c.begins_with(\"user://tests/\")\n\tprint(\"user://x\")\n\
                       \timage.save_png(env)\n\tvar b = SaveData.root() + \"a.cfg\"\n\
+                      \tvar e = path.trim_prefix(\"user://tests/\")\n\
+                      \tvar g = \"user://a.sav\" not in saves\n\
                       \tvar d = ProjectSettings.globalize_path(\"user://\")\n";
         assert_eq!(findings(&RULE, source), [0; 0]);
         let definition =

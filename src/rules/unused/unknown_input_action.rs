@@ -89,29 +89,42 @@ mod tests {
     use crate::testing::run;
     use std::fs;
 
-    #[test]
-    fn reports() {
-        let root = std::env::temp_dir().join(format!("gdrigor-action-{}", std::process::id()));
+    /// The lines reported in `a.gd`, in a project with the actions `jump` and `a b`.
+    fn lines(name: &str, source: &str, other: &str) -> Vec<usize> {
+        let root = std::env::temp_dir().join(format!("gdrigor-{name}-{}", std::process::id()));
         fs::create_dir_all(&root).unwrap();
         fs::write(
             root.join("project.godot"),
             "[input]\n\njump={\n\"deadzone\": 0.5\n}\n\"a b\"={\n}\n\n[other]\nfake={\n}\n",
         )
         .unwrap();
-        let lines = |files: &[(&str, &str)]| {
-            let (found, _) = run(&[&RULE], files, &root);
-            found.iter().map(|d| d.line).collect::<Vec<_>>()
-        };
-        let source = "func f(e):\n\te.is_action_pressed(\"jump\")\n\te.is_action(&\"jumpp\")\n\
-                      \tInput.get_axis(\"fake\", \"a b\")\n\tInput.is_action_pressed(\"ui_cancel\")\n\
-                      \tother.get_vector(\"x\", \"y\", \"z\", \"t\")\n\te.is_action(action)\n";
-        assert_eq!(lines(&[("a.gd", source)]), [3, 4]);
-        let added = "func g():\n\tInputMap.add_action(\"jumpp\")\n";
-        assert_eq!(lines(&[("a.gd", source), ("b.gd", added)]), [4]);
-        let computed = "func g(n):\n\tInputMap.add_action(n)\n";
-        assert_eq!(lines(&[("a.gd", source), ("b.gd", computed)]), []);
-        let own = "func is_action(a):\n\tpass\n";
-        assert_eq!(lines(&[("a.gd", source), ("b.gd", own)]), [4]);
+        let (found, _) = run(&[&RULE], &[("a.gd", source), ("b.gd", other)], &root);
         fs::remove_dir_all(&root).unwrap();
+        found.iter().map(|d| d.line).collect()
+    }
+
+    const TYPO: &str = "func f(e):\n\te.is_action(&\"jumpp\")\n";
+
+    #[test]
+    fn reports() {
+        let source = "func f(e):\n\te.is_action(&\"jumpp\")\n\tInput.get_axis(\"fake\", \"a b\")\n";
+        assert_eq!(lines("action", source, ""), [2, 3]);
+        let other = "func g():\n\tInputMap.add_action(\"jumpo\")\n";
+        assert_eq!(lines("action-other", TYPO, other), [2]);
+    }
+
+    #[test]
+    fn stays_quiet() {
+        let source = "func f(e):\n\te.is_action_pressed(\"jump\")\n\te.is_action(\"a b\")\n\
+                      \tInput.is_action_pressed(\"ui_cancel\")\n\
+                      \tother.get_vector(\"x\", \"y\", \"z\", \"t\")\n\te.is_action(action)\n";
+        assert_eq!(lines("action-quiet", source, ""), []);
+        for other in [
+            "func g():\n\tInputMap.add_action(\"jumpp\")\n",
+            "func g(n):\n\tInputMap.add_action(n)\n",
+            "func is_action(a):\n\tpass\n",
+        ] {
+            assert_eq!(lines("action-added", TYPO, other), [], "{other}");
+        }
     }
 }

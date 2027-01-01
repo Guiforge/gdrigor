@@ -129,6 +129,12 @@ func f():
 	var a := l.map(g)
 "#,
             r#"func f():
+	var a: Array[int] = map(g)
+"#,
+            r#"func f():
+	var a: Array[int] = grid.map(g, 2)
+"#,
+            r#"func f():
 	var a: Array[int] = []
 	a.assign(l.map(g))
 "#,

@@ -90,6 +90,10 @@ mod tests {
                 "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n\tt = create_tween()\n",
                 3,
             ),
+            (
+                "var t: Tween\nfunc f():\n\tt = create_tween()\n\tt.kill()\n\tawait t.finished\n",
+                5,
+            ),
             // The lambda kills the new tween as well.
             (
                 "var t: Tween\nfunc f():\n\tx.connect(func(): t.kill())\n\tt = create_tween()\n\tawait t.finished\n",
