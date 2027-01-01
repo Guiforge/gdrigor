@@ -56,6 +56,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [duplicate-condition](#duplicate-condition) | the same condition twice in an `if`/`elif` chain |
 | [in-keys](#in-keys) | `k in d.keys()` |
 | [strip-characters](#strip-characters) | `lstrip` or `rstrip` given a prefix or a suffix |
+| [or-literal](#or-literal) | a value alone next to `or` or `and` |
 | [modified-while-iterating](#modified-while-iterating) | removing from a list while looping over it |
 | [ignored-result](#ignored-result) | a computed result that is thrown away |
 | [map-for-side-effect](#map-for-side-effect) | `map()` used as a loop |
@@ -499,6 +500,19 @@ func f(path: String):
 # Good
 func f(path: String):
 	return path.trim_prefix("res://")
+```
+
+### or-literal
+
+`x == 1 or 2` means `(x == 1) or 2`, which is always true. And `name or "anon"` is not a name: in Godot, `or` and `and` give `true` or `false`. A number or a text alone next to them is reported.
+
+```gdscript
+# Bad
+func f(x):
+	return x == 1 or 2
+# Good
+func f(x):
+	return x in [1, 2]
 ```
 
 ### modified-while-iterating

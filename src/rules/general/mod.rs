@@ -19,6 +19,7 @@ mod modified_while_iterating;
 mod nan_comparison;
 pub(super) mod needless_bool;
 mod non_strict_sort_comparator;
+mod or_literal;
 mod range_zero_start;
 pub mod repeated_string;
 mod self_assignment;
@@ -33,6 +34,7 @@ pub const RULES: &[Rule] = &[
     duplicate_condition::RULE,
     in_keys::RULE,
     strip_characters::RULE,
+    or_literal::RULE,
     modified_while_iterating::RULE,
     ignored_result::RULE,
     map_for_side_effect::RULE,
