@@ -914,7 +914,9 @@ func f(path):
 
 ### await-killable-tween
 
-A killed tween never emits `finished`. If `kill()` is called on it elsewhere, `await tween.finished` waits forever. Chain the next step with `tween_callback`.
+`kill()` never emits `finished`, and never reaches a later `tween_callback` either. If it is called while `await tween.finished` waits, the rest of the function never runs. Run what follows where you kill the tween too, or await something else, such as a signal of your own.
+
+A `kill()` followed by a new tween in the same function is fine: it stops the old one.
 
 ```gdscript
 # Bad
@@ -924,11 +926,14 @@ func f():
 func g():
 	tween.kill()
 # Good
+signal move_ended
 var tween: Tween
 func f():
-	tween.tween_callback(next_step)
+	tween.finished.connect(move_ended.emit)
+	await move_ended
 func g():
 	tween.kill()
+	move_ended.emit()
 ```
 
 ### tween-without-kill
