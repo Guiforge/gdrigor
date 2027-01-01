@@ -27,6 +27,17 @@ Version 0.6. Few real cases were found in public projects: these prevent rare bu
 
 Version 0.7: **`duplicated-block`**, strict, for the same block of code in two scripts. A rough search found 61 pairs of files in 6 of 12 projects.
 
+## Then, settings
+
+Version 0.8. `gdrigor.toml` already has `strict`, `enable`, `disable`, `exclude` and `tests`, refuses names it does not know, and the version of Godot comes from `project.godot`. What is missing, compared with Ruff:
+
+- **Families**: `disable = ["naming"]` instead of nine rules one by one, and the same in `enable`.
+- **Ignores by folder**: `"levels/*" = ["function-too-long"]`, without turning the rule off everywhere.
+- **Limits**: the longest function, file and list of parameters you accept.
+- **`godot-version`**: only to check against another version than the one in `project.godot`, such as the oldest one an add-on supports.
+- **`gdrigor --show-settings`**: which rules run, and why.
+- **One page** that lists every setting, with a complete example.
+
 ## Later
 
 - **Godot's own types**: nodes, methods, signals. It lets `missing-signal-method` check every name.
