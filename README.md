@@ -89,4 +89,4 @@ My game, 523 scripts and 192,000 lines, takes about 0.3 s with every rule, on a 
 
 To [gdsyntax](https://crates.io/crates/gdsyntax), the parser under all this, and to [GDQuest](https://github.com/GDQuest/GDScript-formatter), whose linter gave the first sixteen rules. Also worth a look: [gdstrict](https://github.com/mrf/gdstrict), a formatter and linter that asks Godot itself to check types.
 
-To change something, read [CODE.md](CODE.md) first. Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you prefer.
+False alarm? Want to help? See [CONTRIBUTING.md](CONTRIBUTING.md). Licensed under [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), as you prefer.
