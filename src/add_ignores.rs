@@ -6,23 +6,25 @@ use std::io::Write;
 use std::path::Path;
 use std::{fs, io};
 
-use gdsyntax::rowan::NodeOrToken;
-use gdsyntax::{Position, SyntaxKind, SyntaxTree};
+use gdsyntax::rowan::TextRange;
+use gdsyntax::{Position, SyntaxKind, SyntaxToken, SyntaxTree};
 
 use crate::context::{Context, start};
 use crate::index::Index;
 use crate::project::Project;
 use crate::rules::{self, Diagnostic, Rule, UNUSED_IGNORE};
 use crate::settings::Settings;
-use crate::suppression::{file_list_end, first_function, statement_lines};
+use crate::suppression::{file_list_end, statement_lines};
 use crate::{Report, Sources, run};
 
 const REASON: &str = "(existing, to fix)";
-/// Above this, one comment per finding would drown the file.
-const MAX_LINE_IGNORES: usize = 3;
-/// A longer file is already too big: it does not grow by a single line, and only gets an
-/// `ignore-file` at the end of an existing line.
-const LONG_FILE: usize = 5000;
+/// Their alert is about the script as a whole: only an `ignore-file` says so.
+const FILE_RULES: [&str; 4] = [
+    "file-too-long",
+    "missing-uid",
+    "undocumented-script",
+    "unused-script",
+];
 
 /// Writes the comments and returns the files left alone, with the reason. `report` then describes
 /// the files on disk.
@@ -103,65 +105,57 @@ pub fn add_ignores(
 /// The text with a comment for each diagnostic.
 fn insert_ignores(source: &str, diagnostics: &[&Diagnostic]) -> String {
     let tree = gdsyntax::parse(source);
-    let mut by_rule: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+    // A finding of a `FILE_RULES` rule at one of these offsets is about the whole file.
+    let file_offsets = [0, start(tree.root())];
+    let mut file_rules = BTreeSet::new();
+    // The rules to silence at each place.
+    let mut line_rules: BTreeMap<Place, BTreeSet<&str>> = BTreeMap::new();
     for d in diagnostics {
         let position = Position {
             line: d.line,
             column: d.column,
         };
         let offset = tree.offset(position).unwrap_or_default();
-        by_rule.entry(d.rule).or_default().push(offset);
-    }
-    // A finding at one of these offsets is about the whole file.
-    let file_offsets = [0, start(tree.root())];
-    let is_long = tree.line_count() > LONG_FILE;
-    let mut file_rules = Vec::new();
-    // The rules to silence at each place: offset of the new comment, and its indentation.
-    let mut line_rules: BTreeMap<(usize, &str), BTreeSet<&str>> = BTreeMap::new();
-    for (rule, offsets) in by_rule {
-        // Places are only looked for when they are few: each search reads the file again.
-        let few = !is_long
-            && offsets.len() <= MAX_LINE_IGNORES
-            && !offsets.iter().any(|o| file_offsets.contains(o));
-        let places: Option<Vec<_>> = few
-            .then(|| offsets.iter().map(|o| place_above(&tree, *o)).collect())
-            .flatten();
-        match places {
-            Some(places) => {
-                for place in places {
-                    line_rules.entry(place).or_default().insert(rule);
-                }
-            }
-            None => file_rules.push(rule),
+        if FILE_RULES.contains(&d.rule) && file_offsets.contains(&offset) {
+            file_rules.insert(d.rule);
+        } else if let Some(place) = place(&tree, offset) {
+            line_rules.entry(place).or_default().insert(d.rule);
         }
+        // Without a place, the alert stays and the file is left as it is.
     }
     let newline = if source.contains("\r\n") {
         "\r\n"
     } else {
         "\n"
     };
+    let join = |rules: BTreeSet<&str>| rules.into_iter().collect::<Vec<_>>().join(",");
     let mut insertions = Vec::new();
     if !file_rules.is_empty() {
-        let rules = file_rules.join(",");
-        insertions.push(file_insertion(&tree, is_long, &rules, newline));
+        insertions.push(file_insertion(&tree, &join(file_rules), newline));
     }
-    insertions.extend(line_rules.into_iter().map(|((offset, indent), rules)| {
-        let rules = rules.into_iter().collect::<Vec<_>>().join(",");
-        let comment = format!("{indent}# gdrigor: ignore={rules} {REASON}{newline}");
-        (offset, comment)
-    }));
-    // Inserted from the end, so that the other offsets stay right. At the same offset, the
-    // `ignore-file` goes in last, so it ends up on top.
+    let above_or_after = line_rules.into_iter().map(|(place, rules)| {
+        let comment = format!("# gdrigor: ignore={} {REASON}", join(rules));
+        match place.indent {
+            Some(indent) => (place.offset, format!("{indent}{comment}{newline}")),
+            None => (place.offset, format!(" {comment}")),
+        }
+    });
+    insertions.extend(above_or_after);
+    // At the same offset, the `ignore-file` goes first: the sort keeps the order.
     insertions.sort_by_key(|(offset, _)| *offset);
-    let mut text = source.to_string();
-    for (offset, insertion) in insertions.iter().rev() {
-        text.insert_str(*offset, insertion);
+    let mut text = String::new();
+    let mut copied = 0;
+    for (offset, insertion) in insertions {
+        text.push_str(source.get(copied..offset).unwrap_or_default());
+        text.push_str(&insertion);
+        copied = offset;
     }
+    text.push_str(source.get(copied..).unwrap_or_default());
     text
 }
 
 /// Where and what to write to silence these rules in the whole file.
-fn file_insertion(tree: &SyntaxTree, is_long: bool, rules: &str, newline: &str) -> (usize, String) {
+fn file_insertion(tree: &SyntaxTree, rules: &str, newline: &str) -> (usize, String) {
     let index = Index::new(tree);
     let project = Project::new(Vec::new(), &[], Vec::new(), "".into(), Settings::default());
     let cx = Context::new(tree, &index, "", &project);
@@ -170,9 +164,6 @@ fn file_insertion(tree: &SyntaxTree, is_long: bool, rules: &str, newline: &str) 
         return (offset, format!(",{rules}"));
     }
     let comment = format!("# gdrigor: ignore-file={rules} {REASON}");
-    if is_long && let Some(offset) = free_line_end(&cx) {
-        return (offset, format!(" {comment}"));
-    }
     (after_bom(tree), format!("{comment}{newline}"))
 }
 
@@ -181,30 +172,50 @@ fn after_bom(tree: &SyntaxTree) -> usize {
     tree.source().len() - tree.source().trim_start_matches('\u{feff}').len()
 }
 
-/// The end of the first line of code without a comment, above the first function.
-fn free_line_end(cx: &Context) -> Option<usize> {
-    let limit = first_function(cx);
-    cx.tree
-        .root()
-        .descendants_with_tokens()
-        .filter_map(NodeOrToken::into_token)
-        .take_while(|t| usize::from(t.text_range().start()) < limit)
-        .filter(|t| t.kind() == SyntaxKind::NEWLINE)
-        .find(|t| {
-            t.prev_token().is_some_and(|before| {
-                !before.kind().is_trivia() && before.kind() != SyntaxKind::SEMICOLON
-            })
-        })
-        .map(|t| t.text_range().start().into())
+/// A new ignore comment: on its own line with this indentation, or at the end of a line.
+#[derive(PartialEq, Eq, PartialOrd, Ord)]
+struct Place<'a> {
+    offset: usize,
+    indent: Option<&'a str>,
 }
 
-/// Where to write a comment for this finding, and the indentation of its line. `None` when a
-/// comment there would cut a string or a line continued with `\`.
-fn place_above(tree: &SyntaxTree, offset: usize) -> Option<(usize, &str)> {
-    let line = statement_lines(tree, offset)
-        .first()
-        .copied()
-        .unwrap_or_else(|| tree.position(offset).line);
+/// Where a comment silences the finding at `offset`: above its statement, else at the end of one
+/// of its lines.
+fn place(tree: &SyntaxTree, offset: usize) -> Option<Place<'_>> {
+    let mut lines = statement_lines(tree, offset);
+    lines.push(tree.position(offset).line);
+    let above = lines.iter().find_map(|line| place_above(tree, *line));
+    above.or_else(|| lines.iter().find_map(|line| place_after(tree, *line)))
+}
+
+/// The end of the line, unless it ends in a string, a comment or `\`.
+fn place_after(tree: &SyntaxTree, line: usize) -> Option<Place<'_>> {
+    let offset = tree.line_range(line)?.end;
+    let last = token_at(tree, offset.checked_sub(1)?)?;
+    let is_code = !matches!(
+        last.kind(),
+        SyntaxKind::COMMENT | SyntaxKind::DOC_COMMENT | SyntaxKind::LINE_CONTINUATION
+    );
+    // A string that goes on to the next line also holds the byte after this one.
+    (is_code && usize::from(last.text_range().end()) <= offset).then_some(Place {
+        offset,
+        indent: None,
+    })
+}
+
+/// The token that holds this byte.
+fn token_at(tree: &SyntaxTree, offset: usize) -> Option<SyntaxToken> {
+    // Not `token_at_offset`, which visits every statement of a block to find one.
+    let range = TextRange::at(u32::try_from(offset).ok()?.into(), 1.into());
+    let root = tree.root();
+    root.text_range()
+        .contains_range(range)
+        .then(|| root.covering_element(range).into_token())?
+}
+
+/// Above the line, with its indentation. `None` when a comment there would cut a string or a line
+/// continued with `\`.
+fn place_above(tree: &SyntaxTree, line: usize) -> Option<Place<'_>> {
     let text = tree.line_text(line)?;
     let indent = text.get(..text.len() - text.trim_start().len())?;
     // Documentation, `# fmt: off` and GDQuest's ignore comments belong to the line below them: go
@@ -225,19 +236,23 @@ fn place_above(tree: &SyntaxTree, offset: usize) -> Option<(usize, &str)> {
         .unwrap_or(line);
     let place = tree.line_range(top)?.start;
     let Some(before) = place.checked_sub(1) else {
-        return Some((after_bom(tree), indent));
+        let offset = after_bom(tree);
+        return Some(Place {
+            offset,
+            indent: Some(indent),
+        });
     };
-    let line_break = tree
-        .root()
-        .token_at_offset(u32::try_from(before).ok()?.into())
-        .right_biased()?;
+    let line_break = token_at(tree, before)?;
     let is_free = matches!(
         line_break.kind(),
         SyntaxKind::NEWLINE | SyntaxKind::LINE_BREAK
     ) && line_break
         .prev_token()
         .is_none_or(|t| t.kind() != SyntaxKind::LINE_CONTINUATION);
-    is_free.then_some((place, indent))
+    is_free.then_some(Place {
+        offset: place,
+        indent: Some(indent),
+    })
 }
 
 /// Both texts have the same tree, comments and layout aside.
@@ -285,6 +300,7 @@ pub fn replace_file(path: &Path, original: &str, new: &str) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::testing;
 
     /// Silences `size-zero` and `in-keys` in a real folder. Returns the text written, the refusals
     /// and the report. A second run must change nothing.
@@ -379,56 +395,68 @@ mod tests {
         );
     }
 
+    /// An `ignore-file` would also hide tomorrow's faults.
     #[test]
-    fn more_than_three_findings() {
-        let body = "\nfunc f():\n".to_string() + &"\tg(l.size() == 0)\n".repeat(4);
-        assert_silenced(
-            "file",
-            &format!("\u{feff}extends Node\r\n{body}"),
-            &format!(
-                "\u{feff}# gdrigor: ignore-file=size-zero (existing, to fix)\r\nextends Node\r\n{body}"
-            ),
+    fn one_comment_for_each_line_however_many() {
+        let comment = format!("\t# gdrigor: ignore=size-zero {REASON}\r\n");
+        let line = "\tg(l.size() == 0)\r\n";
+        let head = "\u{feff}extends Node\r\n\r\nfunc f():\r\n";
+        let expected = head.to_string() + &(comment + line).repeat(4);
+        assert_silenced("many", &(head.to_string() + &line.repeat(4)), &expected);
+        let added = format!("{expected}{line}");
+        let (text, refusals, report) = run_on_disk("added", &added);
+        // The new one is silenced only by running again, with its own comment.
+        assert!(refusals.is_empty() && report.diagnostics.is_empty());
+        assert_eq!(text.matches("ignore=size-zero").count(), 5);
+        let (left, _) = testing::run(
+            &rules::all()
+                .filter(|r| r.name == "size-zero")
+                .collect::<Vec<_>>(),
+            &[("a.gd", &added)],
+            "".as_ref(),
         );
-        // An existing `ignore-file` gets the new rule and keeps its reason.
-        assert_silenced(
-            "extend",
-            &format!(
-                "extends Node # gdrigor: ignore-file=in-keys (wanted)\nvar k := a in d.keys()\n{body}"
-            ),
-            &format!(
-                "extends Node # gdrigor: ignore-file=in-keys,size-zero (wanted)\nvar k := a in d.keys()\n{body}"
-            ),
-        );
+        assert_eq!(left.iter().map(|d| d.line).collect::<Vec<_>>(), [12]);
     }
 
-    #[test]
-    fn long_file_does_not_grow() {
-        let rest = "\n".repeat(LONG_FILE) + "func f():\n\tg(l.size() == 0)\n";
-        assert_silenced(
-            "long",
-            &format!("# é\nclass_name A # the class\nextends Node\n{rest}"),
-            &format!(
-                "# é\nclass_name A # the class\nextends Node # gdrigor: ignore-file=size-zero (existing, to fix)\n{rest}"
-            ),
-        );
-    }
-
+    /// No comment fits above: the line starts inside a string, or follows a `\`.
     #[test]
     fn never_inside_a_string_or_a_continued_line() {
-        // The line of the statement starts inside a string, or follows a `\`.
-        for (name, source) in [
-            (
-                "string",
-                "func f():\n\tvar s = \"\"\"a\n# b\n\"\"\"; g(l.size() == 0)\n",
+        let comment = format!("# gdrigor: ignore=size-zero {REASON}");
+        assert_silenced(
+            "string",
+            "func f():\n\tvar s = \"\"\"a\n# b\n\"\"\"; g(l.size() == 0)\n",
+            &format!("func f():\n\tvar s = \"\"\"a\n# b\n\"\"\"; g(l.size() == 0) {comment}\n"),
+        );
+        let continued = "var m := { \"a\": 1, \\\n\t\"b\": func(): return l.size() == 0 }\n";
+        assert_silenced("continued", continued, &format!("{comment}\n{continued}"));
+    }
+
+    #[test]
+    fn a_script_alert_silences_the_file() {
+        let diagnostic = |rule| Diagnostic {
+            file: String::new(),
+            line: 1,
+            column: 1,
+            rule,
+            message: String::new(),
+            fix: Vec::new(),
+        };
+        let both = [diagnostic("unused-script"), diagnostic("missing-uid")];
+        let both: Vec<_> = both.iter().collect();
+        assert_eq!(
+            insert_ignores("# é\nextends Node\n", &both),
+            format!(
+                "# gdrigor: ignore-file=missing-uid,unused-script {REASON}\n# é\nextends Node\n"
+            )
+        );
+        // An existing `ignore-file` gets the new rule and keeps its reason.
+        assert_eq!(
+            insert_ignores(
+                "extends Node # gdrigor: ignore-file=in-keys (wanted)\n",
+                &[&diagnostic("unused-script")]
             ),
-            (
-                "continued",
-                "var m := { \"a\": 1, \\\n\t\"b\": func(): return l.size() == 0 }\n",
-            ),
-        ] {
-            let expected = format!("# gdrigor: ignore-file=size-zero (existing, to fix)\n{source}");
-            assert_silenced(name, source, &expected);
-        }
+            "extends Node # gdrigor: ignore-file=in-keys,unused-script (wanted)\n"
+        );
     }
 
     fn insert_at(source: &str, line: usize, column: usize) -> String {
@@ -444,14 +472,14 @@ mod tests {
     }
 
     #[test]
-    fn finding_on_the_whole_file() {
+    fn finding_on_the_first_line() {
         let source = "# é\nextends Node\nvar a\n";
-        let expected = format!("# gdrigor: ignore-file=size-zero {REASON}\n{source}");
-        assert_eq!(insert_at(source, 1, 1), expected);
+        // Not a rule about the script: its comment goes above the line, whatever the column.
+        let expected = format!("# é\n# gdrigor: ignore=size-zero {REASON}\nextends Node\nvar a\n");
         assert_eq!(insert_at(source, 2, 1), expected);
     }
 
-    /// Looking for a place above each finding took minutes, even when only a few are kept.
+    /// Looking for a place above each finding took minutes.
     #[test]
     fn many_findings_do_not_hang() {
         let source = "func f():\n".to_string() + &"\tpass\n".repeat(20_000);
@@ -467,7 +495,7 @@ mod tests {
             .collect();
         let started = std::time::Instant::now();
         let text = insert_ignores(&source, &diagnostics.iter().collect::<Vec<_>>());
-        assert!(text.starts_with("# gdrigor: ignore-file=size-zero"));
+        assert_eq!(text.matches("ignore=size-zero").count(), 20_000);
         assert!(started.elapsed().as_secs() < 10, "{:?}", started.elapsed());
     }
 

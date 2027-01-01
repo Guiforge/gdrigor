@@ -117,7 +117,7 @@ Expect a long list of alerts. Silence today's, commit, and only new mistakes sho
 gdrigor --add-ignores
 ```
 
-It only writes comments. Remove them little by little, one rule or one file at a time. You can also write your own, always with a reason:
+It only writes comments, one for each statement, so a new mistake shows up even next to an old one. Only an alert about a whole script, such as `unused-script`, gets an `ignore-file=`. Remove them little by little, one rule or one file at a time. You can also write your own, always with a reason:
 
 ```gdscript
 var empty := items.size() == 0 # gdrigor: ignore=size-zero (shown in the tutorial)

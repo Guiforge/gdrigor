@@ -1,5 +1,8 @@
 # Changelog
 
+## Unreleased
+
+- `--add-ignores` writes a comment for each line, however many there are, so a new fault is reported. Only an alert about a whole script, such as `unused-script`, still gets `ignore-file=`. Those already written keep working.
 ## 0.10.0
 
 - New rule `await-in-callback`: an `await` in the lambda of `filter`, `any`, `all`, `reduce`, `sort_custom` or `bsearch_custom`, which do not wait for it.
