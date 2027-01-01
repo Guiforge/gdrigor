@@ -63,7 +63,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [identical-branches](#identical-branches) | an `if` and an `else` that do the same thing |
 | [range-zero-start](#range-zero-start) | `range(0, n)` |
 | [repeated-string](#repeated-string) | the same word tested in three files |
-| [too-many-arguments](#too-many-arguments) | more than six parameters |
+| [too-many-arguments](#too-many-arguments) | more than six required parameters |
 
 **Conventions**
 
@@ -655,7 +655,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
+With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. Virtual methods like `_log_error` are skipped: Godot chooses their parameters.
 
 ```gdscript
 # Bad
