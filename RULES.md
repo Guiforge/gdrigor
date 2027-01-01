@@ -1245,7 +1245,7 @@ func refresh():
 
 ### remove-child-without-free
 
-After `remove_child(node)`, a node that nothing holds stays in memory until the game closes. Call `queue_free()` on it. No alert if the node is used afterwards or stored somewhere, or if the script adds nodes kept in a member, as in `add_child(_pages[i])`: the removed one may be one of them. Those added in `_ready`, `_init` or `_enter_tree` do not count.
+After `remove_child(node)`, a node that nothing holds stays in memory until the game closes. Call `queue_free()` on it. If the script also keeps its children in a list, clear that list too: reading a freed node is an error. No alert if the node is used afterwards or stored somewhere, or if the script adds nodes kept in a member, as in `add_child(_pages[i])`: the removed one may be one of them. Those added in `_ready`, `_init` or `_enter_tree` do not count.
 
 ```gdscript
 # Bad

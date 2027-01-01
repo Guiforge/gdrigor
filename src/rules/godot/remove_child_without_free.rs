@@ -16,6 +16,11 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    let lists = if lists_children(cx) {
+        ", and clear the lists that still hold it"
+    } else {
+        ""
+    };
     for call in cx.calls(&["remove_child"]) {
         let Some(removed) = call.arguments().next() else {
             continue;
@@ -24,8 +29,10 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             report(
                 findings,
                 call.syntax(),
-                "child removed, then lost if nothing else holds it: keep it in a variable and \
-                 `queue_free()` it",
+                format!(
+                    "child removed, then lost if nothing else holds it: keep it in a variable and \
+                     `queue_free()` it{lists}"
+                ),
             );
         }
         let (Expr::Name(_), Some(f)) = (&removed, enclosing_named_function(call.syntax())) else {
@@ -41,11 +48,30 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
                 call.syntax(),
                 format!(
                     "`{name}` removed, then lost if nothing else holds it: add \
-                     `{name}.queue_free()`"
+                     `{name}.queue_free()`{lists}"
                 ),
             );
         }
     }
+}
+
+/// `_rects = [rect]` or `_rects.append(rect)`, then `add_child(rect)`: reading a freed node in that
+/// list is an error.
+fn lists_children(cx: &Context) -> bool {
+    cx.calls(&["add_child"]).any(|call| {
+        let (Some(added @ Expr::Name(_)), Some(f)) = (
+            call.arguments().next(),
+            enclosing_named_function(call.syntax()),
+        ) else {
+            return false;
+        };
+        let name = code(added.syntax());
+        descendants_of::<Assignment>(f.syntax())
+            .any(|a| a.value().is_some_and(|v| holds(&v, &name)))
+            || descendants_of::<CallExpr>(f.syntax()).any(|c| {
+                is_call_to(&c, &["append", "push_back"]) && c.arguments().any(|a| holds(&a, &name))
+            })
+    })
 }
 
 /// `add_child(_pages[i])` or `for p in _pages: add_child(p)`: the script keeps nodes in a member and
@@ -180,7 +206,7 @@ fn taken_or_created(e: &Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn reports() {
@@ -216,6 +242,23 @@ mod tests {
                 "var _timer\nfunc {start}():\n\tadd_child(_timer)\nfunc f():\n\tfor c in get_children():\n\t\tremove_child(c)\n"
             );
             assert_eq!(findings(&RULE, &source), [6], "{source}");
+        }
+    }
+
+    #[test]
+    fn warns_about_the_lists() {
+        for (add, warns) in [
+            ("_rects = [c]\n\tadd_child(c)", true),
+            ("_rects.append(c)\n\tadd_child(c)", true),
+            ("add_child(c)", false),
+            ("_rects = [c]", false),
+        ] {
+            let source = format!(
+                "func clear():\n\tfor c in get_children():\n\t\tremove_child(c)\nfunc f():\n\tvar c := Node.new()\n\t{add}\n"
+            );
+            let found = messages(&RULE, &source);
+            assert_eq!(found.len(), 1, "{source}");
+            assert_eq!(found[0].contains("clear the lists"), warns, "{source}");
         }
     }
 
