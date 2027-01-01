@@ -14,7 +14,7 @@ A file that a tool wrote is read but never judged either. It must say so in comm
 
 *Fixed by `--fix`.* marks a rule whose alerts `gdrigor --fix` can correct. It leaves to you those where the code might behave differently, or lose a comment.
 
-*Off by default.* marks a rule that runs only when it is listed in `enable`. *Needs `key`.* marks a rule that stays silent until that key is set.
+By default, only rules about code that misbehaves, crashes, does nothing or misleads run. *Strict.* marks a rule about code that works and could be written better: it runs with `strict = true`, with the `--strict` option, or when it is listed in `enable`. *Off by default.* marks a rule that runs only when it is listed in `enable`, even with `strict = true`. `disable` wins over both. *Needs `key`.* marks a rule that stays silent until that key is set.
 
 `read-error` is not a rule: the file could not be read or parsed. It cannot be disabled or ignored.
 
@@ -194,7 +194,7 @@ A new name can break, without an error, code that reaches a member by its name. 
 
 ### function-name
 
-Functions are written in `snake_case`, like those of Godot. Lambdas are not checked. When a scene connects a signal to the function, change the name there too.
+*Strict.* Functions are written in `snake_case`, like those of Godot. Lambdas are not checked. When a scene connects a signal to the function, change the name there too.
 
 ```gdscript
 # Bad
@@ -207,7 +207,7 @@ func do_it():
 
 ### class-name
 
-The name after `class_name` is written in `PascalCase`, so that it does not look like a variable. Inner classes have their own rule, [inner-class-name](#inner-class-name).
+*Strict.* The name after `class_name` is written in `PascalCase`, so that it does not look like a variable. Inner classes have their own rule, [inner-class-name](#inner-class-name).
 
 ```gdscript
 # Bad
@@ -218,7 +218,7 @@ class_name MyCity
 
 ### signal-name
 
-Signals are written in `snake_case`.
+*Strict.* Signals are written in `snake_case`.
 
 ```gdscript
 # Bad
@@ -229,7 +229,7 @@ signal finished
 
 ### variable-name
 
-Variables are written in `snake_case`. A variable that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, `load(...)`, or a path like `Enums.Direction`.
+*Strict.* Variables are written in `snake_case`. A variable that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, `load(...)`, or a path like `Enums.Direction`.
 
 ```gdscript
 # Bad
@@ -240,7 +240,7 @@ var my_city = 1
 
 ### function-argument-name
 
-Function arguments are written in `snake_case`. Arguments of `_init`, lambdas and signals are not checked, nor is `...rest`.
+*Strict.* Function arguments are written in `snake_case`. Arguments of `_init`, lambdas and signals are not checked, nor is `...rest`.
 
 ```gdscript
 # Bad
@@ -253,7 +253,7 @@ func f(city):
 
 ### loop-variable-name
 
-The variable of a `for` is written in `snake_case`. A name made only of `_`, like `__`, is fine here and in every naming rule.
+*Strict.* The variable of a `for` is written in `snake_case`. A name made only of `_`, like `__`, is fine here and in every naming rule.
 
 ```gdscript
 # Bad
@@ -268,7 +268,7 @@ func f(cities):
 
 ### enum-name
 
-Named enums are written in `PascalCase`, with or without a leading `_`.
+*Strict.* Named enums are written in `PascalCase`, with or without a leading `_`.
 
 ```gdscript
 # Bad
@@ -279,7 +279,7 @@ enum State { IDLE }
 
 ### enum-member-name
 
-Enum members are written in `CONSTANT_CASE`.
+*Strict.* Enum members are written in `CONSTANT_CASE`.
 
 ```gdscript
 # Bad
@@ -290,7 +290,7 @@ enum State { IDLE }
 
 ### constant-name
 
-Constants are written in `CONSTANT_CASE`. A constant that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, or a path like `Enums.Direction`.
+*Strict.* Constants are written in `CONSTANT_CASE`. A constant that holds a class, an enum or a scene may also be in `PascalCase`: `preload(...)`, or a path like `Enums.Direction`.
 
 ```gdscript
 # Bad
@@ -318,7 +318,7 @@ func f(x, y):
 
 ### duplicated-load
 
-*Not in tests.* The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. No alert when all of them are in one array or dictionary, like a table of sounds. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
+*Strict. Not in tests.* The same path is given twice to `load` or `preload` in one file. Renaming the file then means fixing several lines. Keep the resource in a constant. No alert when all of them are in one array or dictionary, like a table of sounds. If that file loads this one too, like a menu and a level that lead to each other, two `preload` would break both: keep only the path in the constant, and call `load(PATH)`.
 
 ```gdscript
 # Bad
@@ -334,7 +334,7 @@ func f():
 
 ### no-else-return
 
-After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`. A chain of three returning branches or more is left alone: it reads like a `match`.
+*Strict.* After a `return`, `else` and `elif` only add indentation. Remove the `else`, or turn the `elif` into an `if`. An alert appears only when every branch above ends with `return`. A chain of three returning branches or more is left alone: it reads like a `match`.
 
 ```gdscript
 # Bad
@@ -352,7 +352,7 @@ func f(a):
 
 ### private-access
 
-*Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`. A file may also use the private members of its own inner classes. A call like `util._connect(a, b)` is fine too when `_connect` is `static`: the `_` only avoids the name of a method of `Object`, such as `connect`, `emit_signal` or `set_meta`.
+*Strict. Not in tests.* A member that starts with `_` is private to its class, and using it from elsewhere breaks when that class changes. Call a public method, or drop the `_`. Another object of the same class is fine when the code shows its type: `other: City`, `City.new()`, `other as City`, an item of an `Array[City]`, or the inside of `if other is City:`. A file may also use the private members of its own inner classes. A call like `util._connect(a, b)` is fine too when `_connect` is `static`: the `_` only avoids the name of a method of `Object`, such as `connect`, `emit_signal` or `set_meta`.
 
 ```gdscript
 # Bad
@@ -378,7 +378,7 @@ func f(a):
 
 ### unnecessary-pass
 
-`pass` fills an empty block. Next to another statement, or a second `pass`, it is useless: delete it. The `pass` at the end of a lambda, before a `,` or a `\`, is not reported: Godot needs it to find the end.
+*Strict.* `pass` fills an empty block. Next to another statement, or a second `pass`, it is useless: delete it. The `pass` at the end of a lambda, before a `,` or a `\`, is not reported: Godot needs it to find the end.
 
 ```gdscript
 # Bad
@@ -392,7 +392,7 @@ func f():
 
 ### unused-argument
 
-A parameter that is never read misleads whoever calls the function. Rename it `_name`, or remove it if you write every call: the message says so when it is sure. An override or a function given to `connect` needs all its parameters. A function whose body is only `pass` is skipped. So is one that only returns a constant when another function has the same name, as in a base class, and one under `@warning_ignore("unused_parameter")`.
+*Strict.* A parameter that is never read misleads whoever calls the function. Rename it `_name`, or remove it if you write every call: the message says so when it is sure. An override or a function given to `connect` needs all its parameters. A function whose body is only `pass` is skipped. So is one that only returns a constant when another function has the same name, as in a base class, and one under `@warning_ignore("unused_parameter")`.
 
 ```gdscript
 # Bad
@@ -407,7 +407,7 @@ func f(_a):
 
 ### size-zero
 
-`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine. Nothing is reported when your project declares a `size()` of its own. *Fixed by `--fix`.* It assumes `size()` is the one of an array, a dictionary or a packed array.
+*Strict.* `size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine. Nothing is reported when your project declares a `size()` of its own. *Fixed by `--fix`.* It assumes `size()` is the one of an array, a dictionary or a packed array.
 
 ```gdscript
 # Bad
@@ -474,7 +474,7 @@ func f(a):
 
 ### in-keys
 
-`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own. *Fixed by `--fix`.* Not in the value of a `:=`.
+*Strict.* `k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own. *Fixed by `--fix`.* Not in the value of a `:=`.
 
 ```gdscript
 # Bad
@@ -515,7 +515,7 @@ func f(s: String):
 
 ### map-for-side-effect
 
-`map()` alone on its line builds an array and throws it away. Write a `for` loop. The rule stays silent if your project declares its own `map` function.
+*Strict.* `map()` alone on its line builds an array and throws it away. Write a `for` loop. The rule stays silent if your project declares its own `map` function.
 
 ```gdscript
 # Bad
@@ -583,7 +583,7 @@ func f(x):
 
 ### collapsible-else-if
 
-An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead. No alert if a comment labels the `else`, on its line or just above, or if the `if` side also holds only an `if`: the two cases then read side by side.
+*Strict.* An `else` that only holds an `if` is an `elif` with extra indentation. When every branch above ends with `return`, [no-else-return](#no-else-return) reports it instead. No alert if a comment labels the `else`, on its line or just above, or if the `if` side also holds only an `if`: the two cases then read side by side.
 
 ```gdscript
 # Bad
@@ -603,7 +603,7 @@ func f(a, b):
 
 ### needless-bool
 
-`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not (...)` around it: without the parentheses, `not a and b` means `(not a) and b`. No alert when the condition may not be a boolean. *Fixed by `--fix`.* Not when the condition is a call, nor for the value of a `:=`.
+*Strict.* `true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not (...)` around it: without the parentheses, `not a and b` means `(not a) and b`. No alert when the condition may not be a boolean. *Fixed by `--fix`.* Not when the condition is a call, nor for the value of a `:=`.
 
 ```gdscript
 # Bad
@@ -629,7 +629,7 @@ func f(c, x, y):
 
 ### range-zero-start
 
-`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed. Next to a `range(a, b)` in the same function, it lines up with the other start and is not reported. *Fixed by `--fix`.*
+*Strict.* `range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed. Next to a `range(a, b)` in the same function, it lines up with the other start and is not reported. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -663,7 +663,7 @@ func f(kind):
 
 ### too-many-arguments
 
-With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. `_init` is skipped, as it often only fills the fields of such a class. So are virtual methods like `_log_error`, functions connected to a signal in the same file or in a scene, and functions that override one of the project: their parameters are chosen elsewhere.
+*Strict.* With more than six parameters, nobody can read a call. Group the ones that belong together in a small class. Those with a default value do not count. `_init` is skipped, as it often only fills the fields of such a class. So are virtual methods like `_log_error`, functions connected to a signal in the same file or in a scene, and functions that override one of the project: their parameters are chosen elsewhere.
 
 ```gdscript
 # Bad
@@ -999,7 +999,7 @@ func _process(_delta):
 
 ### load-in-process
 
-`load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`. A computed path, like `load(queue.pop_front())`, is skipped: it may change each time.
+*Strict.* `load` or `find_child` in `_process`, `_physics_process` or `_draw` repeats the same work on every frame. Do it once and keep the result. Two files cannot `preload` each other: in one of them, `load` in `_ready`. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`. A computed path, like `load(queue.pop_front())`, is skipped: it may change each time.
 
 ```gdscript
 # Bad
@@ -1056,7 +1056,7 @@ func f(items):
 
 ### string-signal-connect
 
-A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner. Only on `self`, and on a variable or a class whose written type has the signal: else the dotted form would be checked no earlier. Signals made with `add_user_signal` are skipped: only a string can name them.
+*Strict.* A signal named by a string, as in `connect("pressed", ...)` or `emit_signal("finished")`, is only checked when the line runs. Write `button.pressed.connect(...)` and Godot can check it sooner. Only on `self`, and on a variable or a class whose written type has the signal: else the dotted form would be checked no earlier. Signals made with `add_user_signal` are skipped: only a string can name them.
 
 ```gdscript
 # Bad
@@ -1069,7 +1069,7 @@ func f(button: Button):
 
 ### fragile-node-path
 
-A node path with `..`, or one that starts at `/root/`, breaks as soon as the scene tree changes. Use an `@export` or a signal. Paths to autoloads are fine.
+*Strict.* A node path with `..`, or one that starts at `/root/`, breaks as soon as the scene tree changes. Use an `@export` or a signal. Paths to autoloads are fine.
 
 ```gdscript
 # Bad
@@ -1110,7 +1110,7 @@ func f():
 
 ### allocation-in-draw
 
-A `StyleBox`, a font or a texture is created in `_process` or `_physics_process`, then thrown away on every frame. Create it once and keep it. In `_draw`, which only runs after `queue_redraw()`, only a loop that creates one at each turn is reported. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
+*Strict.* A `StyleBox`, a font or a texture is created in `_process` or `_physics_process`, then thrown away on every frame. Create it once and keep it. In `_draw`, which only runs after `queue_redraw()`, only a loop that creates one at each turn is reported. It is fine under an `if` that tests that the value is missing, or `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad
@@ -1146,7 +1146,7 @@ func f():
 
 ### regex-in-loop
 
-*Not in tests.* A fixed pattern is compiled inside a loop, or on every frame. Compile it once, before.
+*Strict. Not in tests.* A fixed pattern is compiled inside a loop, or on every frame. Compile it once, before.
 
 ```gdscript
 # Bad
@@ -1190,7 +1190,7 @@ func f():
 
 ### misplaced-doc-comment
 
-Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. When a sentence goes on in a `#` comment, write `##` there. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine. So is a banner, a block with a line that starts with `###`, or whose text starts or ends with three `#`, `-`, `=`, `*` or `~`, like `## vars ######` or `## ---- input ----`.
+*Strict.* Godot attaches a `##` block only to the declaration on the next line. If a blank line, a `#` comment or an `@export_group` comes between them, or if the block sits between an annotation and its declaration, the documentation is lost. Move it right above the declaration and its annotations. When a sentence goes on in a `#` comment, write `##` there. If it is the title of a section, write `#`. The first block of the file documents the script and is always fine. So is a banner, a block with a line that starts with `###`, or whose text starts or ends with three `#`, `-`, `=`, `*` or `~`, like `## vars ######` or `## ---- input ----`.
 
 To ignore an alert, put the ignore comment above the `##` block, never below it.
 
@@ -1372,7 +1372,7 @@ static func from_dict(data: Dictionary) -> Team:
 
 ### untyped-array
 
-An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal. A written `Array[Variant]` or `Dictionary[Variant, Variant]` is a choice, and is fine. `...rest: Array` is fine, since Godot does not let you type it, and so is `for row: Array in rows`: a typed `row` would refuse the untyped arrays of the list. The same goes for a `Dictionary`.
+*Strict.* An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal. A written `Array[Variant]` or `Dictionary[Variant, Variant]` is a choice, and is fine. `...rest: Array` is fine, since Godot does not let you type it, and so is `for row: Array in rows`: a typed `row` would refuse the untyped arrays of the list. The same goes for a `Dictionary`.
 
 For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
 
@@ -1391,7 +1391,7 @@ var ranks: Array[int] = [1, 2]
 
 ### untyped-dictionary
 
-A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet. So is the parameter of a method called on an object, like `state.enter(ctx)`, when another script has a method of that name that takes as many arguments: changing one of them alone may break the call.
+*Strict.* A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet. So is the parameter of a method called on an object, like `state.enter(ctx)`, when another script has a method of that name that takes as many arguments: changing one of them alone may break the call.
 
 Godot has typed dictionaries since 4.4: no rule asks for them when `config/features` in `project.godot` names an older version.
 
@@ -1415,7 +1415,7 @@ var city: City
 
 ### untyped-nested-container
 
-In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are. So is what a function that saves data builds, such as `to_dict`.
+*Strict.* In `Array[Array]`, `Array[Dictionary]` or `Dictionary[K, Array]`, the inner content has no type, and Godot refuses `Array[Array[int]]`. Write a small class for the element, or use a packed array like `PackedInt32Array`. Each type is reported once per file, since the same class replaces it everywhere. Results of engine methods like `intersect_shape` are fine, also when a function returns them as they are. So is what a function that saves data builds, such as `to_dict`.
 
 ```gdscript
 # Bad
@@ -1450,7 +1450,7 @@ func loot() -> Loot:
 
 ### tuple-return
 
-With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. An array used as a sort key, in a function named `...sort_key...` or whose result is compared with `<` in the same file, is fine: a class does not compare value by value. Virtual methods are skipped, since Godot chooses what they return, and so is `to_pretty`: the logger that calls it chose the format. So is a function whose result is stored in a dictionary, like `{"range": bounds()}`: it is often saved with it.
+*Strict.* With `return [a, b]`, the caller must remember what each position means. Return a small class. The rule covers two to four values. If it is a real list, declare it: `-> Array[int]`. An array used as a sort key, in a function named `...sort_key...` or whose result is compared with `<` in the same file, is fine: a class does not compare value by value. Virtual methods are skipped, since Godot chooses what they return, and so is `to_pretty`: the logger that calls it chose the format. So is a function whose result is stored in a dictionary, like `{"range": bounds()}`: it is often saved with it.
 
 ```gdscript
 # Bad
@@ -1478,7 +1478,7 @@ func f(result: FightResult):
 
 ### dictionary-as-object
 
-*Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `rpc`, `rpc_id`, `format`, `JSON.stringify` and `store_var` through a variable, a list or the function that builds it, also when it first goes into another one with `append` or `=`: the engine chose that format. In a file that calls `stringify` or `store_var`, what a function returns as a `Dictionary` is fine as well. In a list of similar objects, only the first one is reported.
+*Strict. Not in tests.* A dictionary literal with two fixed text keys or more is an object in disguise. Write a small class, or declare a precise type if it is a real table: `Dictionary[String, int]`. Constants and keys that could not be field names, like `"2"` or `"a b"`, are fine. So is a dictionary given to a function that your project does not declare, like `text.format({...})`, or to `rpc`, `rpc_id`, `format`, `JSON.stringify` and `store_var` through a variable, a list or the function that builds it, also when it first goes into another one with `append` or `=`: the engine chose that format. In a file that calls `stringify` or `store_var`, what a function returns as a `Dictionary` is fine as well. In a list of similar objects, only the first one is reported.
 
 Saved data is fine too: what a function named `serialize`, `to_dict`, `get_config` or `save_...` writes, and any dictionary with a `var_to_str(...)` value. So is one whose keys are read in a loop, here or by the function it is given to, like `for key in params: material.set_shader_parameter(key, params[key])`. A function that declares its parameter as a `Dictionary`, or calls `has` or `erase` on it, accepts nothing else: change that parameter first. When the code does not show which function is called, every function of that name must do so. Only a table whose type can be written is still reported there. And a function that returns a `Dictionary` may add optional keys to it under an `if`.
 
@@ -1491,7 +1491,7 @@ var offer := Offer.new(1, "peace")
 
 ### int-constants-as-enum
 
-Three constants or more in a row count 0, 1, 2. As an enum, they become a type that Godot checks. If other files read them (`Map.SEA`), leave the enum without a name, `enum {SEA, PLAIN, FOREST}`, or write `Map.Terrain.SEA` there. Keep the same values, as save files may contain them, and do not reuse the name of a Godot class.
+*Strict.* Three constants or more in a row count 0, 1, 2. As an enum, they become a type that Godot checks. If other files read them (`Map.SEA`), leave the enum without a name, `enum {SEA, PLAIN, FOREST}`, or write `Map.Terrain.SEA` there. Keep the same values, as save files may contain them, and do not reuse the name of a Godot class.
 
 ```gdscript
 # Bad
@@ -1521,7 +1521,7 @@ The first three rules look at each function and each lambda on its own, and repo
 
 ### function-too-long
 
-A function has more than 80 lines, blank ones aside, and no longer fits on a screen. Move parts of it into functions with clear names. The inside of a multi-line array or dictionary does not count, unless it contains a lambda.
+*Strict.* A function has more than 80 lines, blank ones aside, and no longer fits on a screen. Move parts of it into functions with clear names. The inside of a multi-line array or dictionary does not count, unless it contains a lambda.
 
 ```gdscript excerpt
 # Bad
@@ -1536,7 +1536,7 @@ func play_turn():
 
 ### too-complex
 
-A function has a cyclomatic complexity above 15, so it has too many cases to test. The count starts at 1 and adds 1 for each `if`, `elif`, `for` and `while`, and for each `match` branch after the first. `and`, `or` and ternaries do not count. Split the function, or replace branches with a table.
+*Strict.* A function has a cyclomatic complexity above 15, so it has too many cases to test. The count starts at 1 and adds 1 for each `if`, `elif`, `for` and `while`, and for each `match` branch after the first. `and`, `or` and ternaries do not count. Split the function, or replace branches with a table.
 
 ```gdscript excerpt
 # Bad
@@ -1555,7 +1555,7 @@ func price(item):
 
 ### deep-nesting
 
-More than four `if`, `for`, `while` or `match` blocks sit inside one another. Leave early with `return` or `continue`, or extract a function. There is one alert per function, and it names the deepest line.
+*Strict.* More than four `if`, `for`, `while` or `match` blocks sit inside one another. Leave early with `return` or `continue`, or extract a function. There is one alert per function, and it names the deepest line.
 
 ```gdscript
 # Bad
@@ -1578,7 +1578,7 @@ func f():
 
 ### file-too-long
 
-A script of more than 1000 lines mixes several topics. Move one of them to another script. To ignore this alert, use `ignore-file`.
+*Strict.* A script of more than 1000 lines mixes several topics. Move one of them to another script. To ignore this alert, use `ignore-file`.
 
 ```gdscript excerpt
 # Bad
@@ -1589,7 +1589,7 @@ A script of more than 1000 lines mixes several topics. Move one of them to anoth
 
 ### identical-elif
 
-Two neighboring branches of an `if`/`elif` have the same body. Join their conditions with `or`. If you keep them apart on purpose, a comment in one of the branches is enough to silence the rule. Branches that only hold `pass` or `return null` are fine.
+*Strict.* Two neighboring branches of an `if`/`elif` have the same body. Join their conditions with `or`. If you keep them apart on purpose, a comment in one of the branches is enough to silence the rule. Branches that only hold `pass` or `return null` are fine.
 
 ```gdscript
 # Bad
@@ -1606,7 +1606,7 @@ func f(a, b):
 
 ### commented-out-code
 
-Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence like `Usage:` is fine, and so is a formula like `x = 1` or `f(x) = 3 * x`, and so is code offered as a choice, with a line saying `uncomment`, `alternative` or `or`. Comments at the end of a line, `##` and `#region` are skipped.
+*Strict.* Code in a comment goes stale because nobody runs it. Delete it: git remembers. A block is reported only when all of it is code, so an example introduced by a sentence like `Usage:` is fine, and so is a formula like `x = 1` or `f(x) = 3 * x`, and so is code offered as a choice, with a line saying `uncomment`, `alternative` or `or`. Comments at the end of a line, `##` and `#region` are skipped.
 
 ```gdscript
 # Bad
@@ -1617,7 +1617,7 @@ Code in a comment goes stale because nobody runs it. Delete it: git remembers. A
 
 ### inner-class-name
 
-Inner classes, declared with `class`, are written in `PascalCase`. A leading `_` is fine.
+*Strict.* Inner classes, declared with `class`, are written in `PascalCase`. A leading `_` is fine.
 
 ```gdscript
 # Bad
@@ -1630,7 +1630,7 @@ class MyCity:
 
 ### collapsible-if
 
-An `if` that only holds another `if` is easier to read as one, with `and`. Put parentheses around an `or` or a ternary. No alert if one of them has an `else` or an `elif`, or if there is a comment between the two.
+*Strict.* An `if` that only holds another `if` is easier to read as one, with `and`. Put parentheses around an `or` or a ternary. No alert if one of them has an `else` or an `elif`, or if there is a comment between the two.
 
 ```gdscript
 # Bad
@@ -1646,7 +1646,7 @@ func f(a, b):
 
 ### negated-comparison
 
-`not (a == b)` is `a != b`, and `not (a != b)` is `a == b`. `<` and `>` are not reported, because with `NAN` the opposite comparison is not the negation.
+*Strict.* `not (a == b)` is `a != b`, and `not (a != b)` is `a == b`. `<` and `>` are not reported, because with `NAN` the opposite comparison is not the negation.
 
 ```gdscript
 # Bad
@@ -1659,7 +1659,7 @@ func f(a, b):
 
 ### non-augmented-assignment
 
-`a = a + 1` is `a += 1`. The same goes for `-`, `*`, `/` and `%`. Only numbers are reported: on an array, `+=` changes the original instead of making a copy. *Fixed by `--fix`.*
+*Strict.* `a = a + 1` is `a += 1`. The same goes for `-`, `*`, `/` and `%`. Only numbers are reported: on an array, `+=` changes the original instead of making a copy. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -1672,7 +1672,7 @@ func f():
 
 ### has-then-index
 
-`d[k] if d.has(k) else x` looks the key up twice. Use `d.get(k, x)`. It returns a `Variant`, so write the type on the left instead of `:=`. Only defaults that are a literal or a name are reported, because `get` always evaluates its default.
+*Strict.* `d[k] if d.has(k) else x` looks the key up twice. Use `d.get(k, x)`. It returns a `Variant`, so write the type on the left instead of `:=`. Only defaults that are a literal or a name are reported, because `get` always evaluates its default.
 
 ```gdscript
 # Bad
@@ -1687,7 +1687,7 @@ func f(d: Dictionary[String, int]):
 
 ### nested-ternary
 
-A ternary directly inside another is hard to read. Use an `if`, a `match`, or a variable in between. A ternary passed to a call or stored in a table does not count.
+*Strict.* A ternary directly inside another is hard to read. Use an `if`, a `match`, or a variable in between. A ternary passed to a call or stored in a table does not count.
 
 ```gdscript
 # Bad
@@ -1833,7 +1833,7 @@ var current := LIMIT
 
 ### incomplete-enum-match
 
-A `match` on an enum forgets some values and has no `_:` branch. For those values nothing happens, or the function returns `null`, and Godot does not say so. This often follows the addition of a value to the enum.
+*Strict.* A `match` on an enum forgets some values and has no `_:` branch. For those values nothing happens, or the function returns `null`, and Godot does not say so. This often follows the addition of a value to the enum.
 
 A `match` that returns nothing is only reported when it handles more values than it forgets: one that handles few may not care about the others.
 
@@ -1952,7 +1952,7 @@ func retreat(army):
 
 ### duplicate-check-name
 
-*Needs `check-function`.* Two checks in the same file have the same name. When one fails, the log does not say which. Give the second a name that tells them apart.
+*Strict.* *Needs `check-function`.* Two checks in the same file have the same name. When one fails, the log does not say which. Give the second a name that tells them apart.
 
 ```gdscript test
 # Bad

@@ -12,6 +12,7 @@ use crate::rules::{Diagnostic, Rule, check};
 use crate::settings::Settings;
 
 pub const SETTINGS: &str = r#"
+strict = true
 enable = ["global-random", "unseeded-rng", "button-without-focus-none", "undocumented-script"]
 tests = ["test_*", "bench*", "tool_*", "*screenshot*"]
 check-function = "check"

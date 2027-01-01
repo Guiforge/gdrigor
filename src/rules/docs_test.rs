@@ -1,7 +1,7 @@
 //! `RULES.md` follows the code: one `### name` heading and one line in the summary per rule, and
 //! examples that tell the truth.
 
-use super::{INVALID_IGNORE, UNUSED_IGNORE, all, names};
+use super::{INVALID_IGNORE, OPT_IN, STRICT, UNUSED_IGNORE, all, names};
 use crate::testing::run;
 
 const DOC: &str = include_str!("../../RULES.md");
@@ -28,6 +28,19 @@ fn every_rule_has_a_heading_and_a_summary_line() {
         summary, rules,
         "left: the summary of RULES.md, right: the rules"
     );
+}
+
+#[test]
+fn the_documentation_marks_the_rules_that_are_off() {
+    let marked = |mark: &str| {
+        let sections = DOC.split("\n### ").skip(1);
+        sorted(sections.filter_map(|section| {
+            let (name, rest) = section.split_once('\n')?;
+            rest.trim_start().starts_with(mark).then_some(name)
+        }))
+    };
+    assert_eq!(marked("*Strict"), sorted(STRICT.iter().copied()));
+    assert_eq!(marked("*Off by default"), sorted(OPT_IN.iter().copied()));
 }
 
 /// The rules reported, all active, on an example written in a real folder. The example is

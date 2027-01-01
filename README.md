@@ -25,15 +25,17 @@ player.gd:25:6: unused-function: function never called: remove `heal`
 
 ## What it catches
 
+By default, only what misbehaves, crashes, does nothing or misleads:
+
 | | For example |
 | --- | --- |
 | **Dead code** | scripts, functions and signals that nothing uses, scenes included |
 | **Broken scenes** | a signal connected to a missing method, a `$Path` that no scene has |
 | **Godot traps** | a file used before checking that it opened, a node removed but never freed |
-| **Loose types** | `Array` and `Dictionary` without types, dictionaries used as objects |
 | **Slips** | `x == x`, a format string with a missing value, a list changed while looping over it |
-| **Clutter** | `size() == 0`, nested `if`s, code left in comments |
 | **Empty tests** | tests that never run, or that check nothing |
+
+With `strict = true`, also what works and could be written better: `Array` and `Dictionary` without types, dictionaries used as objects, names, long functions, `size() == 0`, code left in comments.
 
 [All 114 rules](RULES.md), each with a bad and a good example.
 
@@ -65,7 +67,7 @@ gdrigor path/to/project
 gdrigor --fix
 ```
 
-It corrects what has only one safe answer, such as `size() == 0`, `a = a + 1` or a useless ignore, and reports the rest. [RULES.md](RULES.md) marks the rules it fixes. Commit first, and read the diff.
+It corrects what has only one safe answer, such as a useless ignore or, with `--strict`, `size() == 0` and `a = a + 1`, and reports the rest. [RULES.md](RULES.md) marks the rules it fixes. Commit first, and read the diff.
 
 To know why an alert is there, `gdrigor --explain size-zero` prints its rule.
 
@@ -74,6 +76,8 @@ To know why an alert is there, `gdrigor --explain size-zero` prints its rule.
 `gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. `--format json` is there for your own tools.
 
 ## Adopt it on an old project
+
+Start with the default rules, fix what they find, then add `strict = true` to `gdrigor.toml` when you want a style too. `gdrigor --strict` shows what that would report.
 
 Expect a long list of alerts. Silence today's, commit, and only new mistakes show up:
 
@@ -94,8 +98,9 @@ var empty := items.size() == 0 # gdrigor: ignore=size-zero (shown in the tutoria
 None are needed. To change something, write a `gdrigor.toml` next to `project.godot`:
 
 ```toml
-disable = ["nested-ternary"]
-enable = ["global-random"]  # one of the eleven rules that are off by default
+strict = true               # also typing, naming, style and size, off by default
+disable = ["nested-ternary"]  # wins over the rest
+enable = ["global-random"]  # one of the twelve optional rules, or one strict rule alone
 exclude = ["addons"]        # read, but never judged
 ```
 

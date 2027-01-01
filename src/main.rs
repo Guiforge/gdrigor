@@ -1,4 +1,4 @@
-//! `gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]
+//! `gdrigor [FOLDER] [--strict] [--disable rule,rule] [--fix | --add-ignores [rule,rule]]
 //! [--format text|github|json]`: always the whole
 //! project. `--explain RULE` only prints what a rule is about.
 
@@ -38,7 +38,7 @@ use project::{Project, Script, Unread};
 use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
+const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,rule] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --version | --help";
 
 struct Report {
     files: usize,
@@ -194,6 +194,7 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut args = args.peekable();
     let mut folder = None;
     let mut disabled = Vec::new();
+    let mut strict = false;
     let mut add_ignores = None;
     let mut fix = false;
     let mut format = Format::default();
@@ -201,6 +202,8 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         if arg == "--disable" {
             let list = args.next().ok_or("`--disable` needs rule names")?;
             disabled.extend(rule_names(&list)?);
+        } else if arg == "--strict" {
+            strict = true;
         } else if arg == "--format" {
             let name = args.next().and_then(|name| name.into_string().ok());
             format = name
@@ -232,11 +235,12 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
         return Err(format!("no project.godot in {}", folder.display()));
     }
     let file = folder.join(settings::FILE_NAME);
-    let settings = match fs::read_to_string(&file) {
+    let mut settings = match fs::read_to_string(&file) {
         Ok(text) => Settings::read(&text)?,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings::default(),
         Err(e) => return Err(format!("{}: {e}", file.display())),
     };
+    settings.strict |= strict;
     // A typo would silently turn a rule off.
     let mut scripts = settings.names.iter().chain(&settings.palette);
     if let Some(script) = scripts.find(|s| s.starts_with('.') || !folder.join(s).is_file()) {
@@ -657,11 +661,13 @@ mod tests {
         assert!(parse_arguments(&[root, "--fix"]).unwrap().fix);
         let cli = parse_arguments(&["--format", "json", root]).unwrap();
         assert!(matches!(cli.format, Format::Json));
-        let default = rules::names().count() - rules::OPT_IN.len();
+        let default = rules::names().count() - rules::OPT_IN.len() - rules::STRICT.len();
+        let strict = parse_arguments(&[root, "--strict"]).unwrap();
+        assert_eq!(strict.active.len(), default + rules::STRICT.len());
         for (args, count) in [
             (&[root, "--add-ignores"][..], default),
             (&["--add-ignores", root], default),
-            (&["--add-ignores", two, root], 2),
+            (&["--strict", "--add-ignores", two, root], 2),
         ] {
             let cli = parse_arguments(args).unwrap();
             assert!(cli.add_ignores, "{args:?}");

@@ -116,7 +116,65 @@ pub const FAMILIES: &[&[Rule]] = &[
     test_code::RULES,
 ];
 
-/// Matters of style or design: off unless `enable` names them.
+/// Rules about code that works and could be written better: off unless `strict = true`, or `enable`
+/// names them. The others report code that misbehaves, crashes, does nothing or misleads.
+pub const STRICT: &[&str] = &[
+    // Naming.
+    "function-name",
+    "class-name",
+    "signal-name",
+    "variable-name",
+    "function-argument-name",
+    "loop-variable-name",
+    "enum-name",
+    "enum-member-name",
+    "constant-name",
+    "inner-class-name",
+    // Typing and shape.
+    "untyped-array",
+    "untyped-dictionary",
+    "untyped-nested-container",
+    "tuple-return",
+    "dictionary-as-object",
+    "int-constants-as-enum",
+    "incomplete-enum-match",
+    // Size.
+    "function-too-long",
+    "too-complex",
+    "deep-nesting",
+    "file-too-long",
+    "too-many-arguments",
+    // Code that works and could read better.
+    "duplicated-load",
+    "no-else-return",
+    "private-access",
+    "unnecessary-pass",
+    "unused-argument",
+    "size-zero",
+    "in-keys",
+    "map-for-side-effect",
+    "collapsible-else-if",
+    "needless-bool",
+    "range-zero-start",
+    "identical-elif",
+    "commented-out-code",
+    "collapsible-if",
+    "negated-comparison",
+    "non-augmented-assignment",
+    "has-then-index",
+    "nested-ternary",
+    "duplicate-check-name",
+    // Godot habits.
+    "load-in-process",
+    "allocation-in-draw",
+    "regex-in-loop",
+    "string-signal-connect",
+    "fragile-node-path",
+    "misplaced-doc-comment",
+];
+
+/// Rules that depend on the game, or are wrong too often: off unless `enable` names them, even with
+/// `strict = true`.
 pub const OPT_IN: &[&str] = &[
     // Of six alerts read on real projects, none was useful.
     "dictionary-return",
@@ -273,6 +331,11 @@ mod tests {
     #[test]
     fn opt_in_rules_exist() {
         assert!(OPT_IN.iter().all(|rule| names().any(|n| n == *rule)));
+        assert!(
+            STRICT
+                .iter()
+                .all(|rule| names().any(|n| n == *rule) && !OPT_IN.contains(rule))
+        );
     }
 
     #[test]

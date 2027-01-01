@@ -4,6 +4,14 @@
 
 No new rule: this version is about being right and being solid.
 
+**Changed defaults.** Only the rules about code that misbehaves, crashes, does nothing or misleads run now. Typing, naming, style and size rules are *strict*. To keep them, add this line to `gdrigor.toml`, next to `project.godot`:
+
+```toml
+strict = true
+```
+
+Or pass `--strict` once, or list the ones you want in `enable`. Ignore comments for the rules that no longer run stay silent. `RULES.md` marks each strict rule. `dictionary-return`, `tween-without-kill` and `parameter-read-by-keys` are optional: list them in `enable` even with `strict = true`.
+
 Fewer wrong alerts:
 
 - Files that say a tool wrote them and that nobody should edit them get no alert at all.

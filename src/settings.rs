@@ -9,7 +9,9 @@ pub const FILE_NAME: &str = "gdrigor.toml";
 pub struct Settings {
     /// Rules turned off.
     pub disable: Vec<String>,
-    /// Optional rules turned on, see `rules::OPT_IN`.
+    /// Turns on all of `rules::STRICT`.
+    pub strict: bool,
+    /// Strict or optional rules turned on, see `rules::STRICT` and `rules::OPT_IN`.
     pub enable: Vec<String>,
     /// Folders read but not judged: what they declare counts, their mistakes do not.
     pub exclude: Vec<String>,
@@ -36,6 +38,7 @@ impl Default for Settings {
         let list = |names: &[&str]| names.iter().map(ToString::to_string).collect();
         Self {
             disable: Vec::new(),
+            strict: false,
             enable: Vec::new(),
             exclude: list(&["addons"]),
             tests: list(&["test_*", "*_test.gd", "test/*", "tests/*"]),
@@ -81,9 +84,11 @@ impl Settings {
                     }
                     settings.disable = l;
                 }
+                ("strict", Value::Bool(b)) => settings.strict = b,
                 ("enable", Value::List(l)) => {
-                    if let Some(n) = l.iter().find(|n| !rules::OPT_IN.contains(&n.as_str())) {
-                        return fail(&format!("`{n}` is not an optional rule"));
+                    let is_off = |n: &str| rules::STRICT.contains(&n) || rules::OPT_IN.contains(&n);
+                    if let Some(n) = l.iter().find(|n| !is_off(n)) {
+                        return fail(&format!("`{n}` is neither a strict nor an optional rule"));
                     }
                     settings.enable = l;
                 }
@@ -112,8 +117,8 @@ impl Settings {
                 ("user-root", Value::Text(t)) => settings.user_root = Some(t),
                 ("min-font-size", Value::Integer(n)) => settings.min_font_size = Some(n),
                 (
-                    "disable" | "enable" | "exclude" | "tests" | "names" | "check-function"
-                    | "palette" | "spacings" | "user-root" | "min-font-size",
+                    "disable" | "strict" | "enable" | "exclude" | "tests" | "names"
+                    | "check-function" | "palette" | "spacings" | "user-root" | "min-font-size",
                     _,
                 ) => return fail(&format!("wrong type of value for `{key}`")),
                 _ => return fail(&format!("unknown setting `{key}`")),
@@ -123,8 +128,10 @@ impl Settings {
     }
 
     pub fn is_enabled(&self, rule: &str) -> bool {
+        let is_asked = || self.enable.iter().any(|n| n == rule);
         !self.disable.iter().any(|n| n == rule)
-            && (!rules::OPT_IN.contains(&rule) || self.enable.iter().any(|n| n == rule))
+            && (!rules::OPT_IN.contains(&rule) || is_asked())
+            && (!rules::STRICT.contains(&rule) || self.strict || is_asked())
     }
 
     /// A test or a tool: a file the player never runs.
@@ -160,6 +167,7 @@ fn matches(pattern: &str, name: &str) -> bool {
 enum Value {
     Text(String),
     Integer(i64),
+    Bool(bool),
     List(Vec<String>),
 }
 
@@ -175,7 +183,7 @@ enum Token {
     Symbol(char),
 }
 
-// shortcut: only the TOML needed here (plain strings, integers, lists of strings, sections),
+// shortcut: only the TOML needed here (plain strings, integers, booleans, lists of strings, sections),
 // use the `toml` crate when a setting needs more.
 fn entries(text: &str) -> Result<Vec<(usize, Entry)>, String> {
     let mut tokens = tokens(text)?.into_iter();
@@ -183,7 +191,7 @@ fn entries(text: &str) -> Result<Vec<(usize, Entry)>, String> {
     while let Some((line, token)) = tokens.next() {
         let error = || {
             format!(
-                "{FILE_NAME}, line {line}: expected `key = \"text\"`, `key = 14`, \
+                "{FILE_NAME}, line {line}: expected `key = \"text\"`, `key = 14`, `key = true`, \
                  `key = [\"a\", \"b\"]` or `[section]`"
             )
         };
@@ -201,6 +209,7 @@ fn entries(text: &str) -> Result<Vec<(usize, Entry)>, String> {
                 }
                 let value = match tokens.next().map(|t| t.1) {
                     Some(Token::Text(t)) => Value::Text(t),
+                    Some(Token::Word(w)) if w == "true" || w == "false" => Value::Bool(w == "true"),
                     Some(Token::Word(n)) => Value::Integer(n.parse().map_err(|_| error())?),
                     Some(Token::Symbol('[')) => {
                         let mut list = Vec::new();
@@ -280,10 +289,29 @@ mod tests {
     use super::*;
 
     #[test]
+    fn strict_rules_wait_to_be_asked() {
+        let on = |text: &str| {
+            let settings = Settings::read(text).unwrap();
+            ["comparison-with-itself", "size-zero", "global-random"].map(|r| settings.is_enabled(r))
+        };
+        assert_eq!(on(""), [true, false, false]);
+        assert_eq!(on("strict = true\n"), [true, true, false]);
+        assert_eq!(
+            on("strict = false\nenable = [\"size-zero\"]\n"),
+            [true, true, false]
+        );
+        assert_eq!(
+            on("strict = true\ndisable = [\"size-zero\"]\n"),
+            [true, false, false]
+        );
+        assert!(Settings::read("strict = 1\n").is_err());
+    }
+
+    #[test]
     fn reads_every_form() {
         let settings = Settings::read(
             "# Settings\ndisable = [\"size-zero\", # no\n\t\"in-keys\",\n]\nenable = [\"global-random\"]\n\
-             exclude = []\r\ncheck-function = \"check\"\nmin-font-size = 14\n\n[banned-words]\n\
+             strict = true\nexclude = []\r\ncheck-function = \"check\"\nmin-font-size = 14\n\n[banned-words]\n\
              debug = \"details\"\n\"Übersicht\" = \"overview\"\n",
         )
         .unwrap();
@@ -317,7 +345,7 @@ mod tests {
         for (text, line) in [
             ("\ndisabel = []", 2),
             ("disable = [\"unknown\"]", 1),
-            ("enable = [\"size-zero\"]", 1),
+            ("enable = [\"comparison-with-itself\"]", 1),
             ("disable = \"size-zero\"", 1),
             ("exclude = [\"ven*\"]", 1),
             ("tests = [\"tests/\"]", 1),
