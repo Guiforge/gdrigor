@@ -4,6 +4,7 @@
 
 - New rule `godot3-connect`: `connect("pressed", self, "_on_pressed")` is Godot 3, and connects nothing in Godot 4.
 - New rule `thread-not-joined`: a `Thread` in a local variable that is started and never waited for.
+- `unused-variable` no longer says to keep the call of `var t := Timer.new()`, which would leave a node that nothing frees.
 
 ## 0.8.0
 

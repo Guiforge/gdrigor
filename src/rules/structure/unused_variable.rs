@@ -4,9 +4,10 @@
 use gdsyntax::ast::{Assignment, AstNode, Expr, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use crate::context::{Context, called_name, code, start};
+use crate::context::{Context, called_name, code, receiver, start, strip_parens};
+use crate::project::{Declaration, Kind};
 use crate::rules::general::null_check_on_value::VALUES;
-use crate::rules::{Finding, Rule, report};
+use crate::rules::{Finding, Rule, engine, report};
 
 pub const RULE: Rule = Rule {
     name: "unused-variable",
@@ -53,25 +54,97 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         let value = var.syntax().children().find_map(Expr::cast);
-        let calls = value.iter().chain(&writes).any(|e| has_call(e.syntax()));
+        let calls: Vec<_> = value
+            .iter()
+            .chain(&writes)
+            .filter(|e| has_call(e.syntax()))
+            .collect();
         let and_writes = if writes.is_empty() {
             ""
         } else {
             " and what writes it"
         };
-        let advice = if calls {
-            format!(
+        // The worst of what the calls create, `None` when one of them does something else.
+        let made: Option<Vec<_>> = calls.iter().map(|e| creation(cx, e)).collect();
+        let advice = match made.map(|made| made.into_iter().max()) {
+            // No call at all, or only objects that free themselves and do nothing.
+            Some(None | Some(Made::Freed)) => format!("remove it{and_writes}"),
+            Some(Some(Made::Unknown)) => format!(
+                "use it, or remove it{and_writes} unless creating it does something needed: a node \
+                 that nothing uses is never freed"
+            ),
+            Some(Some(Made::Orphan { runs_init })) => {
+                let unless = if runs_init {
+                    " unless `_init` does something needed"
+                } else {
+                    ""
+                };
+                format!("what it holds is never freed: use it, or remove it{and_writes}{unless}")
+            }
+            None => format!(
                 "remove `var {name} =`{and_writes} but keep the call, or name it `_{name}` if the \
                  result must stay alive"
-            )
-        } else {
-            format!("remove it{and_writes}")
+            ),
         };
         report(
             findings,
             var.syntax(),
             format!("local variable `{name}` is never read: {advice}"),
         );
+    }
+}
+
+/// What `X.new()` or `scene.instantiate()` makes, from the least to the most to say.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Made {
+    Freed,
+    Unknown,
+    /// Not `RefCounted`: it stays in memory until `free()`.
+    Orphan {
+        runs_init: bool,
+    },
+}
+
+/// `None` for any other call, and when an argument calls something.
+fn creation(cx: &Context, value: &Expr) -> Option<Made> {
+    let mut value = strip_parens(value.clone());
+    while let Expr::Cast(cast) = &value {
+        value = strip_parens(cast.operand()?);
+    }
+    let Expr::Call(call) = value else { return None };
+    if call.arguments().any(|a| has_call(a.syntax())) {
+        return None;
+    }
+    let of = receiver(&call)?;
+    match called_name(&call)?.as_str() {
+        // `load("a.tscn").instantiate()` only loads besides.
+        "instantiate" => Some(Made::Unknown),
+        "new" => match &of {
+            Expr::Name(n) => class_made(cx, n.name()?.text()),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn class_made(cx: &Context, class: &str) -> Option<Made> {
+    let mut scripts = cx.project.scripts.iter();
+    let script = scripts.find(|s| s.class_name.as_deref() == Some(class));
+    let (base, runs_init) = match script {
+        Some(script) => {
+            let (chain, base) = engine::lineage(cx.project, script);
+            let init = |d: &Declaration| d.kind == Kind::Function && d.name == "_init";
+            let runs_init = chain.iter().any(|s| s.declarations.iter().any(init));
+            // A script without `extends` is `RefCounted`.
+            (base.unwrap_or("RefCounted"), runs_init)
+        }
+        None => (class, false),
+    };
+    match engine::is_a(base, "RefCounted") {
+        Some(false) => Some(Made::Orphan { runs_init }),
+        // A constructor of the project may do anything: keep the call.
+        Some(true) => script.is_none().then_some(Made::Freed),
+        None => Some(Made::Unknown),
     }
 }
 
@@ -103,7 +176,7 @@ fn is_ignored(cx: &Context, var: &Var) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{assert_marked, messages};
+    use crate::testing::{assert_marked, messages, run};
 
     /// The cases Godot 4.8 reports with `UNUSED_VARIABLE`.
     #[test]
@@ -168,6 +241,56 @@ func g():
 \tvar x = 1
 ";
         assert_marked(&RULE, source);
+    }
+
+    /// Keeping only the call would leave a node that nothing frees.
+    #[test]
+    fn does_not_keep_an_orphan() {
+        let classes = [
+            ("enemy.gd", "class_name Enemy\nextends Node2D\n"),
+            (
+                "boss.gd",
+                "class_name Boss\nextends Enemy\nfunc _init():\n\tpass\n",
+            ),
+            ("data.gd", "class_name Data\nfunc _init():\n\tpass\n"),
+        ];
+        let message = |value: &str| {
+            let source = format!("func f(scene, a):\n\tvar x = {value}\n");
+            let mut files = vec![("a.gd", source.as_str())];
+            files.extend(classes);
+            let (found, _) = run(&[&RULE], &files, "".as_ref());
+            found
+                .into_iter()
+                .next()
+                .map(|d| d.message)
+                .unwrap_or_default()
+        };
+        for value in [
+            "Timer.new()",
+            "Object.new()",
+            "Node.new() as Node",
+            "Enemy.new(a)",
+        ] {
+            let found = message(value);
+            assert!(found.ends_with("use it, or remove it"), "{value}: {found}");
+            assert!(found.contains("never freed"), "{value}: {found}");
+        }
+        assert!(message("Boss.new()").ends_with("unless `_init` does something needed"));
+        for value in [
+            "scene.instantiate()",
+            "load(a).instantiate()",
+            "a.B.instantiate()",
+        ] {
+            let found = message(value);
+            assert!(found.contains("unless creating it"), "{value}: {found}");
+        }
+        assert!(message("RandomNumberGenerator.new()").ends_with("never read: remove it"));
+        // A constructor of the project, an unknown class, a call in the arguments.
+        assert!(message("Unknown.new()").contains("unless creating it"));
+        for value in ["Data.new()", "Timer.new(a.make())", "a.b.new()"] {
+            let found = message(value);
+            assert!(found.contains("keep the call"), "{value}: {found}");
+        }
     }
 
     /// The call is in the lambda, which nothing runs.

@@ -415,7 +415,7 @@ func f(_a):
 
 ### unused-variable
 
-A local variable that nothing reads. Either what it holds was meant to be used, or the line is left over. Writing to it (`x = 1`, `x += 1`) is not reading it, like Godot's `UNUSED_VARIABLE` warning, which only shows in the editor. Changing what it holds, as in `x.append(1)`, counts as reading. Name it `_x` to say it is on purpose. When its value comes from a call, keep the call.
+A local variable that nothing reads. Either what it holds was meant to be used, or the line is left over. Writing to it (`x = 1`, `x += 1`) is not reading it, like Godot's `UNUSED_VARIABLE` warning, which only shows in the editor. Changing what it holds, as in `x.append(1)`, counts as reading. Name it `_x` to say it is on purpose. When its value comes from a call, keep the call. Not for `Timer.new()` or `scene.instantiate()`: a node that is created and dropped stays in memory, so use it or remove the whole line.
 
 ```gdscript
 # Bad

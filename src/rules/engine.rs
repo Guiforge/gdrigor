@@ -13,6 +13,21 @@ fn class(name: &str) -> Option<(&'static str, std::str::SplitWhitespace<'static>
     })
 }
 
+/// Whether a class of the engine is `ancestor` or extends it, `None` when the engine has no such
+/// class.
+pub fn is_a(mut name: &str, ancestor: &str) -> Option<bool> {
+    let (mut parent, _) = class(name)?;
+    loop {
+        if name == ancestor {
+            return Some(true);
+        }
+        let Some((next, _)) = class(parent) else {
+            return Some(parent == ancestor);
+        };
+        (name, parent) = (parent, next);
+    }
+}
+
 /// A signal, or a virtual method, which starts with `_`.
 pub fn has_member(mut name: &str, member: &str) -> bool {
     while let Some((parent, mut members)) = class(name) {
