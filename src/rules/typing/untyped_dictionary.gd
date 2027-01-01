@@ -4,7 +4,7 @@ var typed: Dictionary[String, int] = {}
 
 func types() -> void:
 	var literal := {} # reported
-	var anything: Dictionary[Variant, Variant] = {} # reported
+	var anything: Dictionary[Variant, Variant] = {}
 	var any_key: Dictionary[Variant, int] = {} # reported
 
 

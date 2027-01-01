@@ -57,6 +57,16 @@ const ENGINE_METHODS: &[&str] = &[
     "surface_get_arrays",
 ];
 
+/// Engine methods whose result is a bare `Array`.
+const ENGINE_ARRAYS: &[&str] = &[
+    "get_bound_arguments",
+    "get_connections",
+    "get_stack",
+    "keys",
+    "map",
+    "values",
+];
+
 macro_rules! rule {
     ($constant:ident, $name:literal, $fault:ident) => {
         pub const $constant: Rule = Rule {
@@ -83,7 +93,8 @@ fn classify(t: &Type) -> Option<Fault> {
         "Variant" => Some(Fault::Variant),
         "Array" => match args.first() {
             None => Some(Fault::Array),
-            Some(a) if a == "Variant" => Some(Fault::Array),
+            // `Array[Variant]` is written on purpose.
+            Some(a) if a == "Variant" => None,
             Some(a) if is_container(a) => Some(Fault::NestedContainer),
             Some(_) => None,
         },
@@ -97,6 +108,7 @@ fn classify(t: &Type) -> Option<Fault> {
                     (k == "Variant").then_some(Fault::Dictionary)
                 }
             }
+            [_, _] => None,
             _ => Some(Fault::Dictionary),
         },
         _ => None,
@@ -181,6 +193,10 @@ fn inferred_type(cx: &Context, value: Option<Expr>) -> Option<String> {
 /// The value comes from an engine method, and no project function shares its name.
 fn is_from_engine(cx: &Context, value: Expr) -> bool {
     match strip_parens(value) {
+        // `get_stack()[0]` is a dictionary.
+        Expr::Subscript(s) => {
+            matches!(s.base(), Some(Expr::Call(c)) if is_call_to(&c, &["get_stack"]))
+        }
         Expr::Call(call) => called_name(&call).is_some_and(|n| {
             ENGINE_METHODS.contains(&n.as_str()) && cx.project.return_type(&n).is_none()
         }),
@@ -192,6 +208,12 @@ fn is_from_engine(cx: &Context, value: Expr) -> bool {
         }
         _ => false,
     }
+}
+
+fn is_engine_array(cx: &Context, value: &Expr) -> bool {
+    matches!(value, Expr::Call(call) if called_name(call).is_some_and(|n| {
+        ENGINE_ARRAYS.contains(&n.as_str()) && cx.project.return_type(&n).is_none()
+    }))
 }
 
 /// Under `if data is Dictionary:`, the value was a `Variant`, such as parsed JSON: nothing says
@@ -360,6 +382,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
                     .is_some_and(|f| is_loose_virtual(&f))
                 || !is_array && keys_read(cx, &p).is_some()
                 || is_callback_parameter(holder)
+                || is_array && is_called_by_javascript(cx, holder)
         }),
         SyntaxKind::RETURN_TYPE => holder
             .parent()
@@ -376,10 +399,30 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
                 || fault == Fault::NestedContainer && is_in_saver(cx, holder)
                 || value_of(holder).is_some_and(|v| match v {
                     Expr::Dict(d) => !is_array && is_object(cx, &d),
-                    v => is_type_tested(&v) || is_from_engine(cx, v),
+                    v => {
+                        is_type_tested(&v)
+                            || is_array && is_engine_array(cx, &v)
+                            || is_from_engine(cx, v)
+                    }
                 })
         }
     }
+}
+
+/// `JavaScriptBridge.create_callback(f)`: JavaScript gives `f` a bare `Array`.
+fn is_called_by_javascript(cx: &Context, parameter: &SyntaxNode) -> bool {
+    let Some(function) = enclosing_function(parameter) else {
+        return false;
+    };
+    let name = Func::cast(function.clone()).and_then(|f| f.name());
+    cx.calls(&["create_callback"])
+        .filter_map(|c| c.arguments().next())
+        .any(|a| {
+            a.syntax() == &function
+                || name
+                    .as_ref()
+                    .is_some_and(|n| strip_self(&code(a.syntax())) == n.text())
+        })
 }
 
 /// See `is_covered`, for what the function or lambda `f` returns.
@@ -388,7 +431,7 @@ fn is_covered_return(cx: &Context, f: &SyntaxNode, is_array: bool, may_be_data: 
         || returns_any(f, |e| match e {
             Expr::Dict(d) => !is_array && (is_object(cx, &d) || writes_own_fields(cx, &d)),
             Expr::Array(a) => is_array && returns::is_tuple(cx, &a),
-            e => is_from_engine(cx, e),
+            e => is_array && is_engine_array(cx, &e) || is_from_engine(cx, e),
         })
         // `"duels": duels.map(func(d: Duel) -> Dictionary: return d.to_data())`
         || may_be_data
@@ -631,7 +674,7 @@ mod tests {
         for (body, advised) in [
             ("var l = []\n\treturn l", true),
             ("var l := []\n\treturn l", false),
-            ("return o.keys()", false),
+            ("return o.foo()", false),
         ] {
             let source = format!("func f(o) -> Array:\n\t{body}\n");
             let message = messages(&UNTYPED_ARRAY, &source).remove(0);
@@ -686,5 +729,30 @@ mod tests {
         assert_eq!(findings(&returns::DICTIONARY_RETURN, source), [2]);
         assert_eq!(findings(&returns::TUPLE_RETURN, source), [4]);
         assert_eq!(findings(&dictionary_as_object::RULE, source), []);
+    }
+
+    #[test]
+    fn stays_quiet_on_what_cannot_or_would_not_be_typed() {
+        for source in [
+            "var a: Array[Variant]\nvar b: Dictionary[Variant, Variant]\n",
+            "var cb := JavaScriptBridge.create_callback(_on_js)\nfunc _on_js(args: Array):\n\tprint(args)\n",
+            "var cb := JavaScriptBridge.create_callback(func(args: Array): print(args))\n",
+            "func f(d: Dictionary[int, int]):\n\tvar k: Array = d.keys()\n\tvar s: Array = get_stack()\n\tprint(k, s)\n",
+        ] {
+            for rule in [&UNTYPED_ARRAY, &UNTYPED_DICTIONARY] {
+                assert_eq!(findings(rule, source), [], "{source}");
+            }
+        }
+    }
+
+    #[test]
+    fn reports_the_untyped_next_to_them() {
+        for source in [
+            "var a: Array\n",
+            "var cb := JavaScriptBridge.create_callback(_on_js)\nfunc _on_js(_a):\n\tpass\nfunc g(args: Array):\n\tprint(args)\n",
+            "func f(l: Array[int]):\n\tvar k: Array = l.duplicate()\n\tprint(k)\n",
+        ] {
+            assert_eq!(findings(&UNTYPED_ARRAY, source).len(), 1, "{source}");
+        }
     }
 }

@@ -44,8 +44,6 @@ const GIVEN_BACK: &[&str] = &[
     "new",
     "push_back",
     "push_front",
-    "rpc",
-    "rpc_id",
     "set",
     "set_deferred",
     "set_meta",
@@ -55,8 +53,12 @@ const GIVEN_BACK: &[&str] = &[
 
 /// Calls that turn a dictionary into data.
 pub const EXPORTS: &[&str] = &[
+    // What the network or `String` reads is data.
+    "format",
     "put_var",
     "query_string_from_dict",
+    "rpc",
+    "rpc_id",
     "store_var",
     "stringify",
     "var_to_bytes",
@@ -300,7 +302,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             findings,
             d.syntax(),
             format!(
-                "dictionary with fixed keys ({}): write a small class ({}){table}",
+                "dictionary with fixed keys ({}): write a small class ({}, and a field for any key \
+                 added later){table}",
                 names.join(", "),
                 fields.join(", ")
             ),
@@ -605,5 +608,47 @@ func f(v, bare: Dictionary) -> void:
         let unknown = format!("func f(r):\n\tr.apply({literal})\n");
         assert_eq!(lines(&unknown, &[]), 0);
         assert_eq!(lines(&unknown, &[("c.gd", reader)]), 1);
+    }
+
+    #[test]
+    fn stays_quiet_on_data_that_leaves_the_game() {
+        for source in [
+            "func f(p):\n\tp.rpc({\"a\": 1, \"b\": 2})\n",
+            "func f(p):\n\tp.rpc_id(1, {\"a\": 1, \"b\": 2})\n",
+            "func f(p):\n\tvar d := {\"a\": 1, \"b\": 2}\n\tp.rpc(d)\n",
+            "func f():\n\tvar d := {\"a\": 1, \"b\": 2}\n\tprint(\"{a}\".format(d))\n",
+        ] {
+            assert_eq!(findings(&RULE, source), [], "{source}");
+        }
+    }
+
+    #[test]
+    fn does_not_claim_to_list_every_field() {
+        let source = "func f(p):\n\tp.keep({\"a\": 1, \"b\": 2})\n\nfunc keep(d):\n\tpass\n";
+        let found = messages(&RULE, source);
+        assert!(found[0].contains("any key added later"), "{found:?}");
+    }
+
+    #[test]
+    fn stays_quiet_when_the_dictionary_is_inferred_or_inherited() {
+        let machine = (
+            "machine.gd",
+            "func transit(n, ctx: Dictionary = {}):\n\tpass\n",
+        );
+        let state = (
+            "state.gd",
+            "class_name State\nvar m\nfunc transit(n, arg := {}):\n\tm.transit(n, arg)\n",
+        );
+        let attack = (
+            "attack.gd",
+            "extends State\nfunc f():\n\ttransit(\"a\", {\"x\": 1, \"y\": \"b\"})\n",
+        );
+        assert_eq!(project_findings(&RULE, &[machine, state, attack]), []);
+        let keeps = (
+            "state.gd",
+            "class_name State\nfunc transit(n, arg = null):\n\tpass\n",
+        );
+        let found = project_findings(&RULE, &[machine, keeps, attack]);
+        assert_eq!(found, [("attack.gd".to_string(), 3)]);
     }
 }

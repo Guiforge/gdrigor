@@ -7,7 +7,7 @@ func types(list: Array) -> Array: # reported # reported
 	var literal := [] # reported
 	for item: Array in list:
 		pass
-	var cast: Array[Variant] = literal as Array # reported # reported
+	var cast: Array[Variant] = literal as Array # reported
 	return list
 
 

@@ -15,6 +15,7 @@ use crate::context::{
 };
 use crate::index::Index;
 use crate::project::{Kind, Script};
+use crate::rules::engine;
 
 /// Which of the two sets of `walked_parameters` of a script to read.
 pub type Parameters = fn(&Script) -> &HashSet<(String, usize)>;
@@ -30,8 +31,13 @@ pub fn walked_parameters(index: &Index, only_loops: bool) -> HashSet<(String, us
     let asked = nodes::<CallExpr>(index, SyntaxKind::CALL)
         .filter(|call| is_call_to(call, &["has", "erase"]))
         .filter_map(|call| parameter(receiver(&call)?.syntax()));
+    // `arg := {}` declares it too.
+    let is_inferred = |p: &Param| {
+        matches!(p.default_value(), Some(Expr::Dict(_)))
+            && p.syntax().text().to_string().contains(":=")
+    };
     let declared = nodes::<Param>(index, SyntaxKind::PARAM)
-        .filter(|p| p.declared_type().is_some_and(is_dictionary))
+        .filter(|p| p.declared_type().is_some_and(is_dictionary) || is_inferred(p))
         .filter_map(|p| parameter(p.syntax()));
     let mut walked: HashSet<_> = nodes::<ForStmt>(index, SyntaxKind::FOR_STMT)
         .filter_map(|f| parameter(walked_value(&f)?.syntax()))
@@ -123,7 +129,11 @@ fn is_given_to_walker(cx: &Context, node: &SyntaxNode, parameters: Parameters) -
             all.any(|d| d.kind == Kind::Function && d.name == name)
         };
         // The callee, if the code shows it. Else all its namesakes must walk.
-        if let Some(script) = known_callee(cx, &call).filter(|script| declares(script)) {
+        let known = known_callee(cx, &call).and_then(|script| {
+            let (chain, _) = engine::lineage(cx.project, script);
+            chain.into_iter().find(|s| declares(s))
+        });
+        if let Some(script) = known {
             return walks(script);
         }
         let scripts = cx.project.scripts.iter().filter(|s| !s.is_test);

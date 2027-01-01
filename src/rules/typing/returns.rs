@@ -1,7 +1,7 @@
 //! A function that returns several things returns a class, not a bag: a misspelled key or a wrong
 //! index only fails at run time.
 
-use gdsyntax::ast::{ArrayExpr, AstNode, DictEntry, Expr, ReturnStmt};
+use gdsyntax::ast::{ArrayExpr, AstNode, BinaryExpr, BinaryOp, DictEntry, Expr, ReturnStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::serialization::is_saved;
@@ -65,7 +65,8 @@ fn check_dictionary(cx: &Context, findings: &mut Vec<Finding>) {
             findings,
             statement.syntax(),
             format!(
-                "dictionary returned as an object: write a small typed class ({})",
+                "dictionary returned as an object: write a small typed class ({}, and any field \
+                 added later)",
                 fields.join(", ")
             ),
         );
@@ -83,6 +84,7 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
         if enclosing_named_function(statement.syntax()).is_some_and(|f| has_imposed_signature(&f))
             || is_format_of_a_caller(&statement)
             || is_stored(cx, &statement)
+            || is_sort_key(cx, &statement)
         {
             continue;
         }
@@ -99,6 +101,27 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
             ),
         );
     }
+}
+
+/// `[y, x]` compared with `<`: arrays compare value by value, a class does not.
+fn is_sort_key(cx: &Context, statement: &ReturnStmt) -> bool {
+    let function = enclosing_named_function(statement.syntax()).and_then(|f| f.name());
+    function.is_some_and(|name| {
+        let name = name.text();
+        let is_ours = |e: Option<Expr>| matches!(e.map(strip_parens), Some(Expr::Call(c)) if is_call_to(&c, &[name]));
+        name.contains("sort_key")
+            || cx.nodes::<BinaryExpr>(SyntaxKind::BINARY_EXPR).any(|b| {
+                matches!(
+                    b.op(),
+                    Some(
+                        BinaryOp::Less
+                            | BinaryOp::Greater
+                            | BinaryOp::LessEqual
+                            | BinaryOp::GreaterEqual
+                    )
+                ) && (is_ours(b.lhs()) || is_ours(b.rhs()))
+            })
+    })
 }
 
 /// The engine, or a library such as a logger, calls this function and expects this shape.
@@ -196,5 +219,18 @@ mod tests {
         assert_eq!(findings(&TUPLE_RETURN, source), [2]);
         let source = "func to_entry():\n\treturn {\"a\": x, \"b\": 1}\n";
         assert_eq!(findings(&DICTIONARY_RETURN, source), [2]);
+    }
+
+    #[test]
+    fn stays_quiet_on_sort_keys() {
+        for source in [
+            "func _sort_key(a):\n\treturn [a.x, a.y]\n",
+            "func rank(a):\n\treturn [a.x, a.y]\nfunc f(a, b):\n\treturn rank(a) < rank(b)\n",
+        ] {
+            assert_eq!(findings(&TUPLE_RETURN, source), [], "{source}");
+        }
+        let source =
+            "func rank(a):\n\treturn [a.x, a.y]\nfunc f(a, b):\n\treturn rank(a) == rank(b)\n";
+        assert_eq!(findings(&TUPLE_RETURN, source), [2]);
     }
 }
