@@ -58,6 +58,20 @@ cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.1.0
 gdrigor path/to/project
 ```
 
+## Fix the easy ones
+
+```sh
+gdrigor --fix
+```
+
+It corrects what has only one safe answer, such as `size() == 0`, `a = a + 1` or a useless ignore, and reports the rest. [RULES.md](RULES.md) marks the rules it fixes. Commit first, and read the diff.
+
+To know why an alert is there, `gdrigor --explain size-zero` prints its rule.
+
+## Use it on GitHub
+
+`gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. `--format json` is there for your own tools.
+
 ## Adopt it on an old project
 
 Expect a long list of alerts. Silence today's, commit, and only new mistakes show up:
@@ -94,6 +108,15 @@ Ten rules wait for a setting of their own, such as your palette or your banned w
 - **Only a linter.** To format your code, use [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter). To check types, trust Godot.
 - **Exit codes.** 0: all is well. 1: it found something. 2: it could not do its job.
 
+## Roadmap
+
+1. Fewer false alarms, before anything else.
+2. Then knowing Godot's own types: nodes, methods, signals.
+3. Then nodes or objects that may be gone after an `await`.
+4. Later, and only if people ask: editor support.
+
+Not planned: a formatter, a cache.
+
 ## How it is built
 
 Small on purpose: Rust, and one direct dependency.
@@ -106,6 +129,9 @@ src/
 ├── context.rs       what a rule receives
 ├── settings.rs      gdrigor.toml
 ├── suppression.rs   the ignore comments
+├── fix.rs           --fix
+├── explain.rs       --explain
+├── output.rs        --format
 └── rules/           the rules, grouped by family, with their tests
     ├── unused/      code that nothing uses
     ├── godot/       traps of the engine

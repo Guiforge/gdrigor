@@ -20,6 +20,9 @@ For humans and AI agents alike. Short on purpose: read all of it once.
 | `context.rs` | what a rule receives, and helpers shared by rules |
 | `suppression.rs` | `# gdrigor: ignore=` comments |
 | `add_ignores.rs` | `--add-ignores` |
+| `fix.rs` | `--fix` |
+| `explain.rs` | `--explain`, from `RULES.md` |
+| `output.rs` | `--format`: text, GitHub annotations, JSON |
 | `testing.rs` | helpers for the tests of rules |
 | `rules/<family>/` | the rules |
 
@@ -34,6 +37,7 @@ One rule, one file, named after the rule: `size-zero` lives in `rules/general/si
 - **The file starts with a `//!` line** that says why the pattern hurts.
 - **Test both sides**: one test named `reports`, one named `stays_quiet`. Every false alarm you fix becomes a line in `stays_quiet`. A long sample goes in a `.gd` file next to the rule, with `# reported` on each line to report, for `testing::assert_marked`.
 - **Register it** in the `mod.rs` of its family: a `mod` line, and a line in `RULES`. Without them, the file is not even compiled.
+- **Fix it only if nothing can change**: `report_fix` instead of `report`. The code must behave the same, whatever the types turn out to be. In doubt, no fix. Add a case to the tests of `fix.rs`, and *Fixed by `--fix`* to `RULES.md`.
 - **Document it in `RULES.md`**: a line in the summary, and a section with a `# Bad` and a `# Good` example. A test plays these examples, so they cannot lie. Update the number of rules in `README.md`.
 - **Run it on a real project and read every result.** If fewer than half are useful, tighten the rule or drop it.
 - A matter of taste goes in `OPT_IN`. A rule that needs to know the project reads `Settings`, and stays quiet without it.

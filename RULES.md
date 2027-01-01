@@ -10,6 +10,8 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 - `tests` lists the files that are tests, `["test_*", "*_test.gd", "test/*", "tests/*"]` by default. A pattern is compared to the file name, or to the whole path from the project folder if it contains a `/`. Rules marked *Not in tests.* skip these files.
 - `exclude` lists the folders that are read but never judged, `["addons"]` by default.
 
+*Fixed by `--fix`.* marks a rule whose alerts `gdrigor --fix` can correct. It leaves to you those where the code might behave differently, or lose a comment.
+
 *Off by default.* marks a rule that runs only when it is listed in `enable`. *Needs `key`.* marks a rule that stays silent until that key is set.
 
 `read-error` is not a rule: the file could not be read or parsed. It cannot be disabled or ignored.
@@ -401,7 +403,7 @@ func f(_a):
 
 ### size-zero
 
-`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine. Nothing is reported when your project declares a `size()` of its own.
+`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine. Nothing is reported when your project declares a `size()` of its own. *Fixed by `--fix`.* It assumes `size()` is the one of an array, a dictionary or a packed array.
 
 ```gdscript
 # Bad
@@ -468,7 +470,7 @@ func f(a):
 
 ### in-keys
 
-`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own.
+`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -597,7 +599,7 @@ func f(a, b):
 
 ### needless-bool
 
-`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not (...)` around it: without the parentheses, `not a and b` means `(not a) and b`. No alert when the condition may not be a boolean.
+`true if c else false` repeats the condition, and so does `if c: return true else: return false`. Use the condition itself, or `not (...)` around it: without the parentheses, `not a and b` means `(not a) and b`. No alert when the condition may not be a boolean. *Fixed by `--fix`.* Not when the condition is a call, nor for the value of a `:=`.
 
 ```gdscript
 # Bad
@@ -623,7 +625,7 @@ func f(c, x, y):
 
 ### range-zero-start
 
-`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed. Next to a `range(a, b)` in the same function, it lines up with the other start and is not reported.
+`range(0, n)` is `range(n)`. With a step, as in `range(0, n, 2)`, the zero is needed. Next to a `range(a, b)` in the same function, it lines up with the other start and is not reported. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -1614,7 +1616,7 @@ func f(a, b):
 
 ### non-augmented-assignment
 
-`a = a + 1` is `a += 1`. The same goes for `-`, `*`, `/` and `%`. Only numbers are reported: on an array, `+=` changes the original instead of making a copy.
+`a = a + 1` is `a += 1`. The same goes for `-`, `*`, `/` and `%`. Only numbers are reported: on an array, `+=` changes the original instead of making a copy. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad
@@ -1943,7 +1945,7 @@ func f(items):
 
 ### unused-ignore
 
-The comment no longer hides any alert of the rule named in the message. Remove that rule from the comment, or the whole comment if it was the only one. Otherwise it would hide the next real mistake.
+The comment no longer hides any alert of the rule named in the message. Remove that rule from the comment, or the whole comment if it was the only one. Otherwise it would hide the next real mistake. *Fixed by `--fix`.*
 
 ```gdscript
 # Bad

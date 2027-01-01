@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `--fix` corrects `size-zero`, `non-augmented-assignment`, `range-zero-start`, `needless-bool`, `in-keys` and `unused-ignore`, when the code cannot behave differently and no comment is lost.
+- `--explain RULE` prints what a rule is about.
+- `--format github` for annotations on pull requests, `--format json` for your tools.
+
 ## 0.1.0
 
 First release.
