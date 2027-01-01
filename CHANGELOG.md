@@ -13,6 +13,7 @@ Rules about data that comes from elsewhere, and a few silent mistakes.
 - New rule `tr-formatted`: `tr("Score: %d" % 3)` is never translated.
 - New rule `is-class-script-name`: `x.is_class("MyClass")` is always false for a class of a script.
 - New rule `find-as-condition`: `if s.find(x):` is true when `x` is absent.
+- New strict rule `negated-operator`: `not x in y` reads better as `x not in y`, and `--fix` writes it.
 
 ## 0.5.0
 

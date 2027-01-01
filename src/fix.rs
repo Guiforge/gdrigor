@@ -248,7 +248,20 @@ mod tests {
                 ("n = k not in (a.d.keys())", "n = k not in a.d"),
                 ("n = true if a > b else false", "n = a > b"),
                 ("n = false if a or b else true", "n = not (a or b)"),
-                ("n = false if (k in d) else true", "n = not (k in d)"),
+                ("n = false if (k in d) else true", "n = (k not in d)"),
+                // `not in` and `is not`.
+                ("n = not k in d", "n = k not in d"),
+                (
+                    "n = !k in d or not a is Node",
+                    "n = k not in d or a is not Node",
+                ),
+                ("n = not (k in d) and b", "n = (k not in d) and b"),
+                ("n = not not k in d", "n = not k not in d"),
+                ("n = a == not k in d", "n = a == not k in d"),
+                (
+                    "n = (\n\tnot # why\n\tk in d\n)",
+                    "n = (\n\tnot # why\n\tk in d\n)",
+                ),
                 (
                     "if a == b:\n\treturn true\nelse:\n\treturn false",
                     "return a == b",
@@ -382,7 +395,7 @@ mod tests {
                 .filter(|d| !d.fix.is_empty())
                 .map(|d| d.rule)
                 .collect();
-        assert_eq!(fixable.len(), 6, "a rule is not covered: {fixable:?}");
+        assert_eq!(fixable.len(), 7, "a rule is not covered: {fixable:?}");
         assert!(run_once(&root).0 > 50);
         let text = fs::read_to_string(&file).unwrap();
         let after = godot();

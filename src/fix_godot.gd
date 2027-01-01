@@ -48,6 +48,9 @@ func _init() -> void:
 	ranges(-2)
 	augmented()
 	ignores([])
+	negations(1, [1], [false])
+	negations(2, [1], [true])
+	negations(box, [], [])
 	quit()
 
 
@@ -199,6 +202,26 @@ func augmented() -> void:
 	while i < 3:
 		i = i + 1
 	print(i, total, _watched)
+
+
+func negations(x, l: Array, flags: Array) -> void:
+	print(not x in l, !x in l, not (x in l), not(x in l), not x in flags)
+	print(not x in l and flags.size() > 0, not x in l or flags.size() > 0)
+	print(not not x in l, not !x in l, (not x) in flags, not x in (flags if l else l))
+	print(x == null or not x in l, not x in l if flags else x is Box, [not x in l, !x in flags])
+	print(not x is Box, !x is Box, not (x is Box), not x is Array or l.size() == 0)
+	print(not not x is Box, false == not x is Box, not x is Box == false)
+	print(
+		not x in l
+		and not
+		x is Box
+	)
+	if not x in l:
+		print("absent")
+	elif not x is Box:
+		print("not a box")
+	var count := func() -> bool: return not x in l
+	print(count.call(), "%s" % [not x is Box], str(not x in l) + "!")
 
 
 func ignores(l: Array) -> void:

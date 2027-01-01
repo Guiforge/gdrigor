@@ -157,6 +157,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [inner-class-name](#inner-class-name) | an inner class that is not in `PascalCase` |
 | [collapsible-if](#collapsible-if) | an `if` that only holds an `if` |
 | [negated-comparison](#negated-comparison) | `not (a == b)` |
+| [negated-operator](#negated-operator) | `not x in y` or `not x is T` |
 | [non-augmented-assignment](#non-augmented-assignment) | `a = a + 1` |
 | [has-then-index](#has-then-index) | `d[k] if d.has(k) else x` |
 | [nested-ternary](#nested-ternary) | a ternary inside a ternary |
@@ -1771,6 +1772,19 @@ func f(a, b):
 # Good
 func f(a, b):
 	return a != b
+```
+
+### negated-operator
+
+*Strict.* `not x in y` is `x not in y`, and `not x is T` is `x is not T`: both say what happens, and neither reads as `(not x) in y`. *Fixed by `--fix`.*
+
+```gdscript
+# Bad
+func f(x, y):
+	return not x in y
+# Good
+func f(x, y):
+	return x not in y
 ```
 
 ### non-augmented-assignment

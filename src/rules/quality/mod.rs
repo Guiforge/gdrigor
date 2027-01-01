@@ -10,6 +10,7 @@ mod has_then_index;
 mod identical_elif;
 mod inner_class_name;
 mod negated_comparison;
+mod negated_operator;
 mod nested_ternary;
 mod non_augmented_assignment;
 mod unknown_doc_param;
@@ -24,6 +25,7 @@ pub const RULES: &[Rule] = &[
     inner_class_name::RULE,
     collapsible_if::RULE,
     negated_comparison::RULE,
+    negated_operator::RULE,
     non_augmented_assignment::RULE,
     has_then_index::RULE,
     nested_ternary::RULE,

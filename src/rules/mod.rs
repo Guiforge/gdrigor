@@ -159,6 +159,7 @@ pub const STRICT: &[&str] = &[
     "commented-out-code",
     "collapsible-if",
     "negated-comparison",
+    "negated-operator",
     "non-augmented-assignment",
     "has-then-index",
     "nested-ternary",
