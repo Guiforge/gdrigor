@@ -534,7 +534,7 @@ func f(a, b):
 
 ### loop-variable-overwrite
 
-Writing to the variable of a `for` does not change the list, so the value is lost. Write to the list by index. No alert if the variable is read again later in the loop.
+Writing to the variable of a `for` does not change the list, so the value is lost. Write to the list by index, or use a `while` if you want to choose the next number. No alert if the variable is read again later in the loop.
 
 ```gdscript
 # Bad

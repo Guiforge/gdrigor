@@ -4,7 +4,7 @@ use gdsyntax::ast::{AssignOp, Assignment, AstNode, Expr, ForStmt, NameRef};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::in_lambda;
-use crate::context::{Context, start};
+use crate::context::{Context, is_call_to, start};
 use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
@@ -15,11 +15,18 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for for_loop in cx.nodes::<ForStmt>(SyntaxKind::FOR_STMT) {
-        let (Some(variable), Some(body)) = (for_loop.variable(), for_loop.body()) else {
+        let (Some(variable), Some(iterable), Some(body)) =
+            (for_loop.variable(), for_loop.iterable(), for_loop.body())
+        else {
             continue;
         };
         let name = variable.text();
         let body = body.syntax();
+        let fix = if is_count(&iterable) {
+            "use a `while` to choose the next number"
+        } else {
+            "write into the list (`list[i] = ...`)"
+        };
         for assignment in body.descendants().filter_map(Assignment::cast) {
             let node = assignment.syntax();
             if assignment
@@ -31,12 +38,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             {
                 findings.push(Finding {
                     offset: start(node),
-                    message: format!(
-                        "`{name}` is the loop variable, so this value is lost: write into the list (`list[i] = ...`)"
-                    ),
+                    message: format!("`{name}` is the loop variable, so this value is lost: {fix}"),
                 });
             }
         }
+    }
+}
+
+/// `5`, `range(5)` or `l.size()`: there is no list to write into.
+fn is_count(iterable: &Expr) -> bool {
+    match iterable {
+        Expr::Literal(_) => true,
+        Expr::Call(call) => is_call_to(call, &["range", "size"]),
+        _ => false,
     }
 }
 
@@ -79,7 +93,7 @@ fn is_written(name: &SyntaxNode) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     fn lines(for_loop: &str) -> Vec<usize> {
         findings(&RULE, &format!("func f():\n{for_loop}"))
@@ -90,6 +104,17 @@ mod tests {
         assert_eq!(lines("\tfor s in l:\n\t\ts = \"x\"\n"), [3]);
         assert_eq!(lines("\tfor s in l:\n\t\tg(s)\n\t\ts += 1\n"), [4]);
         assert_eq!(lines("\tfor s in l:\n\t\ts = 1\n\t\ts = 2\n"), [3, 4]);
+    }
+
+    #[test]
+    fn a_counter_has_no_list_to_write_into() {
+        for iterable in ["5", "n.size()", "range(5)", "range(0, n)", "l"] {
+            let source = format!("func f():\n\tfor i in {iterable}:\n\t\ti += 1\n");
+            let message = &messages(&RULE, &source)[0];
+            let is_counter = iterable != "l";
+            assert_eq!(message.contains("`while`"), is_counter, "{message}");
+            assert_eq!(message.contains("list[i]"), !is_counter, "{message}");
+        }
     }
 
     #[test]
