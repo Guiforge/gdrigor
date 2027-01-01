@@ -4,8 +4,10 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
 use crate::context::{
-    Context, called_name, code, is_call_to, receiver, string_value, strip_parens,
+    Context, called_name, code, enclosing_named_function, is_call_to, is_local, receiver,
+    string_value, strip_parens,
 };
+use crate::project::Kind;
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -64,11 +66,26 @@ fn message(call: &CallExpr, method: &str, name: &str) -> String {
     format!("{problem}: write `{prefix}{name}{suffix}(...)`{unless}")
 }
 
+fn is_variable(cx: &Context, place: &Expr, name: &str) -> bool {
+    enclosing_named_function(place.syntax()).is_some_and(|f| is_local(f.syntax(), name))
+        || cx
+            .project
+            .declarations_of(name)
+            .any(|(_, d)| d.kind == Kind::Variable)
+}
+
 /// Is the receiver possibly a `Callable`, whose `call` takes values?
 fn may_be_callable(cx: &Context, r: &Expr) -> bool {
     let r = &strip_parens(r.clone());
     let name = match r {
-        Expr::Name(_) => code(r.syntax()),
+        Expr::Name(_) => {
+            let name = code(r.syntax());
+            // `emit_signal.call_deferred("done")`: a name that no variable bears is a method.
+            if !is_singleton(r) && !is_variable(cx, r, &name) {
+                return true;
+            }
+            name
+        }
         Expr::Attribute(a) => a.name().map(|n| n.text().to_string()).unwrap_or_default(),
         // `actions[i]` or a lambda: often a `Callable`.
         Expr::Subscript(_) | Expr::Lambda(_) => return true,
@@ -110,8 +127,10 @@ mod tests {
             "x.has_method(\"update\")",
             "x.callv(\"update\", [])",
             "(x as Object).has_method(\"update\")",
+            "Global.call(\"update\")",
+            "member.call(\"update\")",
         ] {
-            let source = format!("func f(x):\n\t{call}\n");
+            let source = format!("func f(x):\n\t{call}\nvar member\n");
             assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
@@ -141,6 +160,7 @@ mod tests {
     fn stays_quiet() {
         for call in [
             "update.call_deferred()",
+            "emit_signal.call_deferred(\"done\")",
             "set_deferred(\"size\", v)",
             "callback.call(\"peace\")",
             "_r.call(\"peace\")",
