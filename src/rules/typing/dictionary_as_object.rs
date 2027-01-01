@@ -92,11 +92,16 @@ pub fn is_exported(cx: &Context, holder: &SyntaxNode) -> bool {
 }
 
 fn is_name_exported(cx: &Context, place: &SyntaxNode, name: &str) -> bool {
-    let function = enclosing_function(place);
-    function.is_some()
-        && cx
-            .calls(EXPORTS)
-            .filter(|call| enclosing_function(call.syntax()) == function)
+    let Some(function) = enclosing_function(place) else {
+        return false;
+    };
+    // Not `cx.calls`, which would read every call of the file for each dictionary.
+    EXPORTS.iter().any(|name| cx.writes(name))
+        && function
+            .descendants()
+            .filter_map(CallExpr::cast)
+            .filter(|call| is_call_to(call, EXPORTS))
+            .filter(|call| enclosing_function(call.syntax()).as_ref() == Some(&function))
             .any(|call| {
                 let mut names = call.syntax().descendants().filter_map(NameRef::cast);
                 names.any(|n| {
