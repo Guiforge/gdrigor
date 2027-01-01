@@ -1,10 +1,10 @@
 //! `_process` runs again every frame, so its coroutines overlap.
 
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
-use gdsyntax::{SyntaxKind, SyntaxNode, SyntaxToken};
+use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, ElifClause, Func, IfStmt};
+use gdsyntax::{SyntaxKind, SyntaxToken};
 
 use super::{descendants_of, descendants_outside_lambdas};
-use crate::context::{Context, bool_value, code, start, strip_self};
+use crate::context::{Context, code, start, strip_self};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -36,18 +36,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// A variable tested by an `if` and set to `true`, both before the wait.
+/// A variable tested by an `if` and given a new value, both before the wait.
 fn is_behind_flag(f: &Func, wait: usize) -> bool {
-    let before = |n: &SyntaxNode| start(n) < wait;
     descendants_of::<Assignment>(f.syntax())
-        .filter(|a| before(a.syntax()) && a.op() == Some(AssignOp::Assign))
-        .filter(|a| a.value().and_then(bool_value) == Some(true))
+        // `a = await x.get_a()` only sets `a` after the wait.
+        .filter(|a| usize::from(a.syntax().text_range().end()) <= wait)
+        .filter(|a| a.op() == Some(AssignOp::Assign))
         .filter_map(|a| a.target())
         .any(|flag| {
             let flag = code(flag.syntax());
-            descendants_of::<IfStmt>(f.syntax())
-                .filter_map(|i| i.condition())
-                .filter(|c| before(c.syntax()))
+            let ifs = descendants_of::<IfStmt>(f.syntax()).filter_map(|i| i.condition());
+            let elifs = descendants_of::<ElifClause>(f.syntax()).filter_map(|e| e.condition());
+            ifs.chain(elifs)
+                .filter(|c| start(c.syntax()) < wait)
                 .any(|c| {
                     let mut nodes = c.syntax().descendants();
                     nodes.any(|n| strip_self(&code(&n)) == strip_self(&flag))
@@ -74,6 +75,23 @@ mod tests {
                 "func _process():\n\tif myself.busy:\n\t\treturn\n\tmybusy = true\n\tawait x.done\n",
                 5,
             ),
+            // All of these come too late.
+            (
+                "func _process():\n\tawait x.done\n\tset_process(false)\n",
+                2,
+            ),
+            (
+                "func _process():\n\tif busy:\n\t\treturn\n\tawait x.done\n\tbusy = true\n",
+                4,
+            ),
+            (
+                "func _process():\n\tbusy = true\n\tawait x.done\n\tif busy:\n\t\tpass\n",
+                3,
+            ),
+            (
+                "func _process():\n\tif not a:\n\t\ta = await x.get_a()\n",
+                3,
+            ),
             // Switches off the other callback: `_process` keeps running.
             (
                 "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
@@ -92,6 +110,8 @@ mod tests {
             "func _process():\n\tif busy:\n\t\treturn\n\tbusy = true\n\tawait x.done\n\tbusy = false\n",
             "func _process():\n\tif self.busy:\n\t\treturn\n\tself.busy = true\n\tawait x.done\n",
             "func _process():\n\tif busy:\n\t\treturn\n\tself.busy = true\n\tawait x.done\n",
+            "func _process():\n\tif ready:\n\t\tready = false\n\t\tawait x.done\n\t\tready = true\n",
+            "func _process():\n\tif a:\n\t\tpass\n\telif state == IDLE:\n\t\tstate = BUSY\n\t\tawait x.done\n",
             "func _process():\n\tset_process(false)\n\tawait x.done\n\tset_process(true)\n",
             "func _physics_process():\n\tset_physics_process(false)\n\tawait x.done\n",
         ] {
