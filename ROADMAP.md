@@ -13,6 +13,17 @@ In this order:
 3. **`missing-res-path`, same answer on every system**: a path with the wrong case goes unnoticed on Windows and macOS, then fails in the exported game. Check `project.godot` too: 1 real case there.
 4. **`missing-node-path`**: a `$Path` or `%Name` that no scene using the script contains. Quiet when guarded by `has_node`, and for instances it cannot read. Of about 5900 paths, 4 real bugs and 1 false alarm.
 
+## Then, a release with no new rule
+
+Version 0.4 only makes gdrigor more reliable:
+
+- **Broken and odd files**: feed it thousands of damaged scripts and scenes. It must never crash, hang or write a file it did not understand.
+- **Real projects**: run every release on the same set of public games, and read every alert that appears or disappears.
+- **`--fix`**: run small scripts in Godot before and after, and compare what they print.
+- **Every system**: start the published programs on Windows, macOS and Linux, not only the tests.
+- **False alarms**: a new blind count, on projects never used before. Any rule above 10% is fixed, or turned off by default.
+- **Bugs first**: no open bug report or false alarm left when it ships.
+
 ## Later
 
 - **Godot's own types**: nodes, methods, signals. It lets `missing-signal-method` check every name.
