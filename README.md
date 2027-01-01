@@ -100,6 +100,24 @@ exclude = ["addons"]        # read, but never judged
 
 Ten rules wait for a setting of their own, such as your palette or your banned words: see [RULES.md](RULES.md#conventions).
 
+## Compared with other linters
+
+Facts as of January 2027, read from each project's code and documentation. For gdrigor, `--fix` and `--format` are on `main`, not yet in a release. Something wrong or outdated? [Open an issue](https://github.com/Guiforge/gdrigor/issues/new).
+
+| Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
+| --- | --- | --- | --- | --- | --- | --- |
+| **gdrigor** (Rust)<br>new, v0.1.0, Jan 2027 | 112 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
+| [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
+| [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |
+| [**godot-gdscript-linter**](https://github.com/graydwarf/godot-gdscript-linter) (GDScript)<br>67 ★, 3.3.0, Jul 2026 | 25 | one file at a time, plus inheritance of sealed classes | neither | Godot dock, click to jump | text, JSON, HTML, GitHub | yes |
+| [**gdstrict**](https://github.com/mrf/gdstrict) (Rust)<br>1 ★, v0.1.1, Sep 2026 | 21, plus Godot's warnings | one file at a time; types checked by Godot | formatter, no lint fixes | format on save in VS Code | text | no |
+| [**Godot's own warnings**](https://docs.godotengine.org/en/stable/tutorials/scripting/gdscript/warning_system.html) (built in)<br>Godot 4.8, Dec 2026 | 51 warning codes | each script, with real types | neither | built in, as you type | editor and console | yes, `@warning_ignore` |
+
+More rules does not mean better: they check different things, and some are matters of taste.
+
+Pick another when you want a formatter (gdtoolkit, GDScript-formatter, gdstyle), alerts inside the Godot editor (gdstyle, GDScript-formatter, godot-gdscript-linter) or real type checking (Godot, or gdstrict to enforce it in CI). For something older and used by many more people, take gdtoolkit. All of these are MIT licensed, and several work happily next to gdrigor.
+
 ## Good to know
 
 - **Fast.** My game, 523 scripts and 192,000 lines, takes about 0.3 s on a laptop (Ryzen 7 7840U). There is no cache: every run reads everything.
