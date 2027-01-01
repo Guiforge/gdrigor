@@ -61,6 +61,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
             Kind::Signal => is_warning_ignored(cx, d.offset),
+            Kind::EnumMember => is_a_number(cx, d),
             _ => false,
         };
         if !mentions.by_tests() && !silent {
@@ -75,6 +76,26 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
             });
         }
     }
+}
+
+/// The value serves without its name: it holds a place before values in use, as in the enum of a
+/// menu, or a function takes any value of the enum, such as the index of a button.
+fn is_a_number(cx: &Context, d: &Declaration) -> bool {
+    let Some(name) = &d.parent else { return false };
+    let holds_a_place = || {
+        let mut following = cx.declarations().iter().filter(|o| o.offset > d.offset);
+        renumbers(cx, d)
+            && following.any(|o| {
+                let mentions = cx.project.mentions(&o.name);
+                o.parent == d.parent && (mentions.by_game() || mentions.by_tests())
+            })
+    };
+    let is_enum = |t: &Option<String>| {
+        t.as_deref()
+            .is_some_and(|t| t.rsplit(['.', ' ']).next() == Some(name))
+    };
+    let mut functions = cx.project.scripts.iter().flat_map(|s| &s.declarations);
+    holds_a_place() || functions.any(|f| f.parameters.iter().any(is_enum))
 }
 
 /// The next value of the enum is this one plus one, and a saved file may hold that number.
@@ -120,7 +141,7 @@ mod tests {
     #[test]
     fn reports() {
         let source = "class_name Lonely\nsignal s\nconst C := 1\nvar v := 2\nenum Place { HERE, THERE }\n\n\
-                      func f():\n\tf()\n\treturn Place.THERE\n\nclass Inner:\n\tstatic func g() -> Inner:\n\t\treturn Lonely\n";
+                      func f():\n\tf()\n\treturn Place.HERE\n\nclass Inner:\n\tstatic func g() -> Inner:\n\t\treturn Lonely\n";
         for (rule, lines) in [
             (&FUNCTION, vec![7, 12]),
             (&CONSTANT, vec![3]),
@@ -138,6 +159,10 @@ mod tests {
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n\n\
                       func _process(_d):\n\tpass\n\nfunc _init():\n\tpass\n\nfunc _lost():\n\tpass\n";
         assert_eq!(findings(&FUNCTION, source), [10]);
+        // `QUIT` keeps its number.
+        let menu =
+            "enum Menu { OPEN,\nSEPARATOR,\nQUIT = 9,\nLAST }\nvar x := [Menu.OPEN, Menu.QUIT]\n";
+        assert_eq!(findings(&ENUM_MEMBER, menu), [2, 4]);
         let places = "enum Place { HERE,\n\tTHERE,\n\tFAR = 9 }\n";
         assert_eq!(findings(&ENUM_MEMBER, places), [1, 2, 3]);
         let renumbers = messages(&ENUM_MEMBER, places);
@@ -194,6 +219,13 @@ mod tests {
         ] {
             let files = [places, ("b.gd", exported)];
             assert_eq!(project_findings(&ENUM_MEMBER, &files), [], "{exported}");
+        }
+        // The place of a separator in a menu, and the index that a button sends.
+        for source in [
+            "enum Menu { OPEN, SEPARATOR, QUIT }\nvar x := [Menu.OPEN, Menu.QUIT]\n",
+            "enum Zoom { IN, OUT }\nfunc _on_zoom(z: Zoom):\n\tprint(z, Zoom.IN)\n",
+        ] {
+            assert_eq!(findings(&ENUM_MEMBER, source), [], "{source}");
         }
         let counts = "enum Place { MAX, COUNT, SIZE, PLACE_MAX, PLACE_COUNT }\n";
         assert_eq!(findings(&ENUM_MEMBER, counts), []);

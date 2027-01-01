@@ -1433,7 +1433,7 @@ var offer := Offer.new(1, "peace")
 
 ### int-constants-as-enum
 
-Three constants or more in a row count 0, 1, 2. As an enum, they become a type that Godot checks. Keep the same values, as save files may contain them, and do not reuse the name of a Godot class.
+Three constants or more in a row count 0, 1, 2. As an enum, they become a type that Godot checks. If other files read them (`Map.SEA`), leave the enum without a name, `enum {SEA, PLAIN, FOREST}`, or write `Map.Terrain.SEA` there. Keep the same values, as save files may contain them, and do not reuse the name of a Godot class.
 
 ```gdscript
 # Bad
@@ -1743,7 +1743,7 @@ var options := Options.new()
 
 ### unused-enum-member
 
-Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. Enums read as a whole, with `Place.keys()` or `Place.values()`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
+Nothing mentions this enum value. Deleting it changes the numbers of the values after it, so check that no scene or save file stores them: the message says when some follow. A value placed before values in use is skipped, as it may stand for a line of a menu, and so are enums that a function takes as a parameter. Enums read as a whole, with `Place.keys()` or `Place.values()`, are skipped, and so are enums used by an `@export`, since scenes store their values as plain numbers. So are values that count the others, such as `MAX` or `PLACE_COUNT`.
 
 ```gdscript
 # Bad

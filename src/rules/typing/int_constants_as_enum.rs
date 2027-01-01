@@ -43,7 +43,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             findings.push(Finding {
                 offset: start(first.syntax()),
                 message: format!(
-                    "{} constants that count from 0: write `enum Name {{{}}}`, same values",
+                    "{} constants that count from 0: write `enum Name {{{}}}`, same values, \
+                     or `enum {{...}}` without a name if other files read them",
                     names.len(),
                     // No enum name taken from the prefix (`NODE_` would hide `Node`), and no
                     // shortened member (`2D` is not a name).
