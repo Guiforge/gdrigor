@@ -2,8 +2,11 @@
 //! [--format text|github|json]`: always the whole
 //! project. `--explain RULE` only prints what a rule is about, `--show-settings` what would run.
 
+use std::cmp::Reverse;
+use std::collections::BTreeMap;
 use std::ffi::{OsStr, OsString};
-use std::io::Write;
+use std::fmt::Write as _;
+use std::io::{ErrorKind, Write};
 use std::num::NonZero;
 use std::path::{Component, Path, PathBuf};
 use std::process::ExitCode;
@@ -37,16 +40,35 @@ use context::Context;
 use index::Index;
 use output::Format;
 use project::{Project, Script, Unread};
-use rules::{Diagnostic, INVALID_IGNORE, READ_ERROR, Rule, UNUSED_IGNORE};
+use rules::{Diagnostic, READ_ERROR, Rule};
 use settings::Settings;
 
-const USAGE: &str = "usage: gdrigor [FOLDER] [--strict] [--disable rule,family] [--fix | --add-ignores [rule,rule]] [--format text|github|json] | --explain RULE | --show-settings | --version | --help";
+const HELP: &str = "\
+usage: gdrigor [FOLDER] [options]
+
+Lints the Godot project in FOLDER, the current folder by default.
+
+  --strict                   also typing, naming, style and size
+  --disable rule,family      turn rules off
+  --fix                      correct what has only one safe answer
+  --add-ignores [rule,rule]  silence today's alerts with comments
+  --format text|github|json  how alerts are written
+  --explain RULE             print what a rule is about
+  --show-settings            print which rules run, and why
+  -V, --version              print the version
+  -h, --help                 print this help
+
+Exit codes: 0 no alert, 1 alerts, 2 it could not do its job.";
+
+const TRY_HELP: &str = "try `gdrigor --help`";
 
 struct Report {
     files: usize,
     /// Files or folders that could not be read or parsed.
     errors: usize,
     silenced: usize,
+    /// The files `--fix` or `--add-ignores` wrote, with how many alerts each one lost.
+    changed: Vec<(String, usize)>,
     diagnostics: Vec<Diagnostic>,
 }
 
@@ -96,6 +118,27 @@ struct Cli {
     format: Format,
 }
 
+/// Writes the output. `false` when it could not: a closed one (`| head`) is not a failure, a full
+/// disk is.
+fn print(mut out: impl Write, text: &str) -> bool {
+    match out.write_all(text.as_bytes()).and_then(|()| out.flush()) {
+        Err(e) if e.kind() != ErrorKind::BrokenPipe => {
+            let _ = writeln!(std::io::stderr(), "cannot write the output: {e}");
+            false
+        }
+        _ => true,
+    }
+}
+
+/// The code of a run that only prints.
+fn printed(text: &str) -> ExitCode {
+    if print(std::io::stdout().lock(), text) {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::from(2)
+    }
+}
+
 /// Room for the deepest code gdsyntax accepts: Windows gives the main thread only 1 MB.
 const STACK: usize = 16 * 1024 * 1024;
 
@@ -127,14 +170,8 @@ fn main() -> ExitCode {
 
 fn lint() -> ExitCode {
     let started = Instant::now();
-    let answer = match env::args_os().nth(1).as_deref().and_then(OsStr::to_str) {
-        Some("--version" | "-V") => concat!("gdrigor ", env!("CARGO_PKG_VERSION")),
-        Some("--help" | "-h") => USAGE,
-        _ => "",
-    };
-    if !answer.is_empty() {
-        let _ = writeln!(std::io::stdout(), "{answer}");
-        return ExitCode::SUCCESS;
+    if let Some(answer) = about(env::args_os().skip(1)) {
+        return printed(&format!("{answer}\n"));
     }
     if env::args_os().len() <= 3 && env::args_os().nth(1).is_some_and(|a| a == "--explain") {
         return explain_rule(env::args_os().nth(2).as_deref());
@@ -143,23 +180,20 @@ fn lint() -> ExitCode {
         Ok(cli) => cli,
         Err(message) => {
             // `eprintln!` panics when stderr is closed.
-            let _ = writeln!(std::io::stderr(), "{message}\n{USAGE}");
+            let _ = writeln!(std::io::stderr(), "{message}\n{TRY_HELP}");
             return ExitCode::from(2);
         }
     };
     if cli.show_settings {
         let sources = Sources::read(&cli.folder, cli.settings.clone());
         let text = show_settings::show(&cli.folder, &cli.settings, &sources.paths());
-        let _ = std::io::stdout().lock().write_all(text.as_bytes());
-        return ExitCode::SUCCESS;
+        return printed(&text);
     }
     let mut sources = Sources::read(&cli.folder, cli.settings);
     let mut report = run(&cli.folder, &sources, &cli.active);
     let mut refusals = Vec::new();
-    let mut fixed = None;
     if cli.fix {
-        let (count, left) = fix::fix(&cli.folder, &mut sources, &cli.active, &mut report);
-        (fixed, refusals) = (Some(count), left);
+        refusals = fix::fix(&cli.folder, &mut sources, &cli.active, &mut report).1;
     }
     if cli.add_ignores {
         refusals = add_ignores::add_ignores(&cli.folder, &mut sources, &cli.active, &mut report);
@@ -186,9 +220,8 @@ fn lint() -> ExitCode {
             }
         }
     };
-    // A closed output (`| head`) is not a failure.
     let text = output::write(cli.format, &report.diagnostics, path);
-    let _ = std::io::stdout().lock().write_all(text.as_bytes());
+    let is_written = print(std::io::stdout().lock(), &text);
     let mut stderr = std::io::stderr().lock();
     if report.files == 0 {
         let _ = writeln!(stderr, "no `.gd` file in {}", cli.folder.display());
@@ -196,34 +229,84 @@ fn lint() -> ExitCode {
     for refusal in &refusals {
         let _ = writeln!(stderr, "left as is: {refusal}");
     }
-    if let Some(fixed) = fixed {
-        let _ = writeln!(stderr, "{fixed} fixed");
+    if cli.fix || cli.add_ignores {
+        let _ = stderr.write_all(changes(&report.changed, cli.fix).as_bytes());
     }
-    let _ = writeln!(
-        stderr,
-        "{} files, {} read errors, {} silenced, {} ms",
-        report.files,
-        report.errors,
-        report.silenced,
-        started.elapsed().as_millis()
+    let millis = started.elapsed().as_millis();
+    let _ = stderr.write_all(summary(&report, millis).as_bytes());
+    ExitCode::from(if is_written { report.code() } else { 2 })
+}
+
+/// "1 file", "2 files".
+fn count(n: usize, word: &str) -> String {
+    format!("{n} {word}{}", if n == 1 { "" } else { "s" })
+}
+
+/// What `--fix` or `--add-ignores` wrote.
+fn changes(changed: &[(String, usize)], is_fix: bool) -> String {
+    let what = if is_fix { "fixed" } else { "silenced" };
+    let mut text = String::new();
+    let mut total = 0;
+    for (file, n) in changed {
+        let _ = writeln!(text, "changed {file}: {n} {what}");
+        total += n;
+    }
+    let (files, alerts) = (count(changed.len(), "file"), count(total, "alert"));
+    let _ = writeln!(text, "{files} changed, {alerts} {what}");
+    text
+}
+
+/// What goes to stderr after the alerts: the counts, and what to do next.
+fn summary(report: &Report, millis: u128) -> String {
+    let mut text = format!(
+        "{}, {}, {} hidden by ignore comments, {millis} ms\n",
+        count(report.files, "file"),
+        count(report.errors, "read error"),
+        report.silenced
     );
-    let ignore_checks = [INVALID_IGNORE, UNUSED_IGNORE];
-    for name in cli.active.iter().map(|r| r.name).chain(ignore_checks) {
-        let count = report.diagnostics.iter().filter(|d| d.rule == name).count();
-        if count > 0 {
-            let _ = writeln!(stderr, "  {name}: {count}");
-        }
+    if report.diagnostics.is_empty() {
+        return text;
     }
-    ExitCode::from(report.code())
+    let mut counts = BTreeMap::new();
+    for d in &report.diagnostics {
+        *counts.entry(d.rule).or_insert(0) += 1;
+    }
+    let mut counts: Vec<_> = counts.into_iter().collect();
+    // Stable: rules with as many alerts stay in the order of their names.
+    counts.sort_by_key(|(_, n)| Reverse(*n));
+    let _ = writeln!(text, "{}:", count(report.diagnostics.len(), "alert"));
+    for (rule, n) in counts {
+        let _ = writeln!(text, "  {rule}: {n}");
+    }
+    // A file that cannot be read has no rule to explain, and stops `--add-ignores`.
+    if report.errors == 0 {
+        text += "next: `gdrigor --explain RULE` says why; `gdrigor --add-ignores` silences them all, \
+            to start clean on an old project\n";
+    }
+    text
+}
+
+/// `--help` or `--version`, wherever it is on the line.
+fn about(mut args: impl Iterator<Item = OsString>) -> Option<&'static str> {
+    args.find_map(|arg| match arg.to_str() {
+        Some("--version" | "-V") => Some(concat!("gdrigor ", env!("CARGO_PKG_VERSION"))),
+        Some("--help" | "-h") => Some(HELP),
+        _ => None,
+    })
 }
 
 fn explain_rule(name: Option<&OsStr>) -> ExitCode {
-    let name = name.map(OsStr::to_string_lossy).unwrap_or_default();
+    let Some(name) = name.map(OsStr::to_string_lossy) else {
+        let _ = writeln!(
+            std::io::stderr(),
+            "`--explain` needs a rule name\n{TRY_HELP}"
+        );
+        return ExitCode::from(2);
+    };
     if let Some(text) = explain::section(&name) {
-        let _ = writeln!(std::io::stdout(), "{text}");
-        ExitCode::SUCCESS
+        printed(&format!("{text}\n"))
     } else {
-        let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{USAGE}");
+        let _ = writeln!(std::io::stderr(), "unknown rule: {name}\n{TRY_HELP}");
         ExitCode::from(2)
     }
 }
@@ -238,24 +321,33 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     let mut show_settings = false;
     let mut format = Format::default();
     while let Some(arg) = args.next() {
-        if arg == "--disable" {
-            let list = args.next().ok_or("`--disable` needs rule names")?;
+        // `--disable=x` reads as `--disable x`.
+        let (name, mut value) = match arg.to_str().and_then(|a| a.split_once('=')) {
+            Some((name, value)) if name.starts_with("--") => (name.into(), Some(value.into())),
+            _ => (arg.clone(), None::<OsString>),
+        };
+        if name == "--disable" {
+            let list = value.take().or_else(|| args.next());
+            let list = list.ok_or("`--disable` needs rule names")?;
             disabled.extend(rule_names(&list, settings::is_known)?);
-        } else if arg == "--strict" {
+        } else if name == "--strict" {
             strict = true;
-        } else if arg == "--format" {
-            let name = args.next().and_then(|name| name.into_string().ok());
+        } else if name == "--format" {
+            let name = value.take().or_else(|| args.next());
+            let name = name.and_then(|name| name.into_string().ok());
             format = name
                 .and_then(|name| Format::parse(&name))
                 .ok_or("`--format` takes `text`, `github` or `json`")?;
-        } else if arg == "--show-settings" {
+        } else if name == "--show-settings" {
             show_settings = true;
-        } else if arg == "--fix" {
+        } else if name == "--fix" {
             fix = true;
-        } else if arg == "--add-ignores" {
+        } else if name == "--add-ignores" {
             // Its list is optional: an option or the folder may come next instead.
-            let list = args.next_if(|a| {
-                !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
+            let list = value.take().or_else(|| {
+                args.next_if(|a| {
+                    !a.as_encoded_bytes().starts_with(b"-") && (folder.is_some() || !is_project(a))
+                })
             });
             let is_rule = |name: &str| rules::names().any(|n| n == name);
             add_ignores = Some(list.map(|l| rule_names(&l, is_rule)).transpose()?);
@@ -263,6 +355,9 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
             return Err(format!("unexpected argument: {}", arg.to_string_lossy()));
         } else {
             folder = Some(PathBuf::from(arg));
+        }
+        if value.is_some() {
+            return Err(format!("`{}` takes no value", name.to_string_lossy()));
         }
     }
     if fix && add_ignores.is_some() {
@@ -277,13 +372,21 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     }
     // Anywhere else, every rule about `res://` would be wrong.
     if !is_project(&folder) {
-        return Err(format!("no project.godot in {}", folder.display()));
+        let mut message = format!("no project.godot in {}", folder.display());
+        let near: Vec<_> = nearby_projects(&folder)
+            .iter()
+            .map(|p| format!("`gdrigor {}`", p.display()))
+            .collect();
+        if !near.is_empty() {
+            let _ = write!(message, ": try {}", near.join(" or "));
+        }
+        return Err(message);
     }
     let file = folder.join(settings::FILE_NAME);
     let mut settings = match fs::read_to_string(&file) {
         // What is off is not even prepared, such as the fingerprints of `duplicated-block`.
         Ok(text) => Settings::read_with(&text, &disabled)?,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Settings {
+        Err(e) if e.kind() == ErrorKind::NotFound => Settings {
             disable: disabled,
             ..Settings::default()
         },
@@ -357,6 +460,26 @@ fn rule_names(list: &OsStr, is_known: impl Fn(&str) -> bool) -> Result<Vec<Strin
 
 fn is_project(folder: impl AsRef<Path>) -> bool {
     folder.as_ref().join("project.godot").is_file()
+}
+
+/// The projects just around a folder that has none: the closest one above, else those just below.
+fn nearby_projects(folder: &Path) -> Vec<PathBuf> {
+    // `..` and not `./..`, `game` and not `./game`.
+    let short = |p: PathBuf| p.strip_prefix(".").map(Path::to_path_buf).unwrap_or(p);
+    let above = std::iter::successors(Some(folder.join("..")), |p| Some(p.join("..")));
+    if let Some(parent) = above.take(3).find(|p| is_project(p)) {
+        return vec![short(parent)];
+    }
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut below: Vec<_> = entries
+        .map(|e| e.path())
+        .filter(|p| is_project(p))
+        .map(short)
+        .collect();
+    below.sort();
+    // A folder of demos has a hundred.
+    below.truncate(3);
+    below
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -541,6 +664,7 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
         files: sources.files.iter().filter(|f| !f.excluded).count(),
         errors: diagnostics.iter().filter(|d| d.rule == READ_ERROR).count(),
         silenced,
+        changed: Vec::new(),
         diagnostics,
     }
 }
@@ -603,6 +727,7 @@ fn work(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::rules::UNUSED_IGNORE;
 
     /// A temporary folder, deleted at the end of the test.
     struct TempFolder(PathBuf);
@@ -744,6 +869,107 @@ mod tests {
     }
 
     #[test]
+    fn summary_counts_and_says_what_next() {
+        let mut report = Report {
+            files: 1,
+            errors: 0,
+            silenced: 0,
+            changed: Vec::new(),
+            diagnostics: Vec::new(),
+        };
+        assert_eq!(
+            summary(&report, 5),
+            "1 file, 0 read errors, 0 hidden by ignore comments, 5 ms\n"
+        );
+        report.diagnostics = ["in-keys", "size-zero", "size-zero"]
+            .map(|rule| Diagnostic {
+                file: String::new(),
+                line: 1,
+                column: 1,
+                rule,
+                message: String::new(),
+                fix: Vec::new(),
+            })
+            .to_vec();
+        let text = summary(&report, 5);
+        let lines: Vec<_> = text.lines().skip(1).collect();
+        assert_eq!(lines[..3], ["3 alerts:", "  size-zero: 2", "  in-keys: 1"]);
+        assert!(lines[3].contains("--explain RULE") && lines[3].contains("--add-ignores"));
+    }
+
+    #[test]
+    fn only_a_closed_output_is_forgiven() {
+        struct Fails(ErrorKind);
+        impl Write for Fails {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(self.0.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        assert!(print(Fails(ErrorKind::BrokenPipe), "[]\n"));
+        assert!(!print(Fails(ErrorKind::StorageFull), "[]\n"));
+        assert!(print(Vec::new(), "[]\n"));
+    }
+
+    #[test]
+    fn says_which_files_changed() {
+        let folder = TempFolder::new(
+            "changed",
+            &[("a.gd", TWO_FINDINGS), ("b.gd", b"func f():\n\tpass\n")],
+        );
+        let mut sources = Sources::read(&folder.0, Settings::default());
+        let mut report = run(&folder.0, &sources, &size_zero());
+        add_ignores::add_ignores(&folder.0, &mut sources, &size_zero(), &mut report);
+        assert_eq!(
+            changes(&report.changed, false),
+            "changed a.gd: 2 silenced\n1 file changed, 2 alerts silenced\n"
+        );
+        fs::write(
+            folder.0.join("a.gd"),
+            "func f():\n\tvar a = 1\n\ta = a + 1\n",
+        )
+        .unwrap();
+        let active: Vec<_> = rules::all()
+            .filter(|r| r.name == "non-augmented-assignment")
+            .collect();
+        let mut sources = Sources::read(&folder.0, Settings::default());
+        let mut report = run(&folder.0, &sources, &active);
+        fix::fix(&folder.0, &mut sources, &active, &mut report);
+        assert_eq!(report.changed, [("a.gd".to_string(), 1)]);
+        assert_eq!(changes(&[], true), "0 files changed, 0 alerts fixed\n");
+    }
+
+    #[test]
+    fn help_has_a_line_for_each_option() {
+        for option in [
+            "--strict",
+            "--disable",
+            "--fix",
+            "--add-ignores",
+            "--format",
+            "--explain",
+            "--show-settings",
+            "-V, --version",
+            "-h, --help",
+            "Exit codes",
+        ] {
+            let found = HELP.lines().any(|l| l.trim_start().starts_with(option));
+            assert!(found, "{option}");
+        }
+        assert!(HELP.lines().all(|l| l.len() < 80));
+    }
+
+    #[test]
+    fn help_after_the_folder() {
+        let about = |args: &[&str]| about(args.iter().map(OsString::from));
+        assert_eq!(about(&["game", "--help"]), Some(HELP));
+        assert!(about(&["game", "-V"]).is_some_and(|v| v.starts_with("gdrigor ")));
+        assert_eq!(about(&["game", "--strict"]), None);
+    }
+
+    #[test]
     fn command_line() {
         let folder = TempFolder::new("args", &[("project.godot", b"")]);
         let root = folder.0.to_str().unwrap();
@@ -772,6 +998,12 @@ mod tests {
         let off = |n: &str| matches!(rules::family(n), Some("general" | "godot"));
         assert!(!cli.active.iter().any(|r| off(r.name)));
         assert!(parse_arguments(&[root, "--add-ignores", "general"]).is_err());
+        let cli = parse_arguments(&["--format=json", "--disable=general,godot", root]).unwrap();
+        assert!(matches!(cli.format, Format::Json));
+        assert!(!cli.active.iter().any(|r| off(r.name)));
+        let cli = parse_arguments(&[root, "--strict", "--add-ignores=size-zero"]).unwrap();
+        assert!(cli.add_ignores && cli.active.len() == 1);
+        assert!(parse_arguments(&[root, "--fix=yes"]).is_err());
         let default = rules::names().count() - rules::OPT_IN.len() - rules::STRICT.len();
         let strict = parse_arguments(&[root, "--strict"]).unwrap();
         assert_eq!(strict.active.len(), default + rules::STRICT.len());
@@ -1058,6 +1290,27 @@ mod tests {
             .err()
             .unwrap();
         assert!(message.contains("project.godot"), "{message}");
+    }
+
+    #[test]
+    fn suggests_the_project_just_above_or_below() {
+        let folder = TempFolder::new(
+            "nearby",
+            &[
+                ("repo/game/project.godot", b"".as_slice()),
+                ("repo/game/scripts/ui/a.gd", b""),
+                ("repo/docs/a.md", b""),
+            ],
+        );
+        let message = |path: &str| {
+            let root = folder.0.join(path);
+            parse_arguments(&[root.to_str().unwrap()]).err().unwrap()
+        };
+        let below = format!("try `gdrigor {}`", folder.0.join("repo/game").display());
+        assert!(message("repo").ends_with(&below), "{}", message("repo"));
+        let above = message("repo/game/scripts/ui");
+        assert!(above.ends_with("ui/../..`"), "{above}");
+        assert!(!message("repo/docs").contains("try"));
     }
 
     #[cfg(unix)]

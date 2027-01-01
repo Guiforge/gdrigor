@@ -78,7 +78,7 @@ gdrigor will not tell you whether the game is fun, or whether the code does what
 ```yaml
 repos:
   - repo: https://github.com/Guiforge/gdrigor
-    rev: v0.10.0
+    rev: v0.11.0
     hooks:
       - id: gdrigor
         args: [game]  # the folder of project.godot, if it is not the root
@@ -86,10 +86,20 @@ repos:
 
 Then run `prek install` or `pre-commit install`. The first run compiles gdrigor, which takes a minute or so.
 
-**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Windows, macOS, and Linux with glibc 2.35 or later, as in Ubuntu 22.04 or Debian 12), or with [Rust](https://rustup.rs) 1.96 or later:
+**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases). Take the archive of your system, unpack it and put `gdrigor` (`gdrigor.exe`) in a folder of your `PATH`:
+
+| System | The archive ends with |
+| --- | --- |
+| Windows | `x86_64-pc-windows-msvc.zip` |
+| macOS, Apple chip or Intel | `aarch64-apple-darwin.tar.gz`, `x86_64-apple-darwin.tar.gz` |
+| Linux, x86 or ARM (glibc 2.35: Ubuntu 22.04, Debian 12 or later) | `x86_64-unknown-linux-gnu.tar.gz`, `aarch64-unknown-linux-gnu.tar.gz` |
+
+The programs are not signed: if macOS refuses one, run `xattr -d com.apple.quarantine gdrigor`.
+
+Or build it with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
-cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.10.0
+cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.11.0
 gdrigor path/to/project
 ```
 
@@ -105,7 +115,20 @@ To know why an alert is there, `gdrigor --explain size-zero` prints its rule.
 
 ## Use it on GitHub
 
-`gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. `--format json` is there for your own tools.
+`gdrigor --format github` shows each alert on the line of the pull request it is about. Run it from the root of the repository. This is a whole `.github/workflows/gdrigor.yml`:
+
+```yaml
+on: [push, pull_request]
+jobs:
+  gdrigor:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: curl -fsSL https://github.com/Guiforge/gdrigor/releases/download/v0.11.0/gdrigor-v0.11.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
+      - run: '"$RUNNER_TEMP/gdrigor" --format github .' # or the folder of project.godot
+```
+
+`--format json` is there for your own tools.
 
 ## Adopt it on an old project
 
@@ -117,7 +140,7 @@ Expect a long list of alerts. Silence today's, commit, and only new mistakes sho
 gdrigor --add-ignores
 ```
 
-It only writes comments. Remove them little by little, one rule or one file at a time. You can also write your own, always with a reason:
+It only writes comments, one for each statement, so a new mistake shows up even next to an old one. Only an alert about a whole script, such as `unused-script`, gets an `ignore-file=`. Remove them little by little, one rule or one file at a time. You can also write your own, always with a reason:
 
 ```gdscript
 var empty := items.size() == 0 # gdrigor: ignore=size-zero (shown in the tutorial)
@@ -149,7 +172,7 @@ Facts as of January 2027, read from each project's code and documentation. Somet
 
 | Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
 | --- | --- | --- | --- | --- | --- | --- |
-| **gdrigor** (Rust)<br>new, v0.10.0, Jan 2027 | 130 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| **gdrigor** (Rust)<br>new, v0.11.0, Jan 2027 | 130 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
 | [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
 | [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
 | [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |

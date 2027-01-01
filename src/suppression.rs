@@ -190,8 +190,7 @@ pub fn first_function(cx: &Context) -> usize {
 }
 
 /// Where to add `,rule` to the first valid `ignore-file`, if there is one.
-// shortcut: the second argument is unused, drop it with the one of the caller in `add_ignores.rs`.
-pub fn file_list_end(cx: &Context, _: &[&str]) -> Option<usize> {
+pub fn file_list_end(cx: &Context) -> Option<usize> {
     ignore_comments(cx)
         .into_iter()
         .filter_map(|(offset, _, parsed)| Some((offset, parsed.ok()?)))

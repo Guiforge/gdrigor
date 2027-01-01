@@ -1,11 +1,22 @@
 # Changelog
 
-## Unreleased
+## 0.11.0
 
 - `string-signal-connect`, `ignored-result` and `dictionary-as-object` read the type of a name from the declaration in scope, not from the first namesake of the file.
 - `extends "base.gd"`, a relative path, is followed to find the function a method overrides: fewer false alarms of `too-many-arguments`, `call-by-literal-name`, `parameter-read-by-keys` and the rules of serialization.
 - The untyped rules stay quiet on more signatures the engine imposes (`_surface_get_arrays`, `_get_diff`, `_set_format`...) and on more engine methods that return a `Dictionary` or an `Array` (`Time.get_date_dict_from_unix_time`, `get_collision_result`...).
 - `cargo install` no longer fails when a newer Rust finds something to warn about in the code of gdrigor.
+- `--add-ignores` writes a comment for each line, however many there are, so a new fault is reported. Only an alert about a whole script, such as `unused-script`, still gets `ignore-file=`. Those already written keep working.
+- `--help` says what each option does, and the exit codes. An error no longer repeats it.
+- The summary counts all the alerts, lists the most frequent rules first and says what to do next. "silenced" is now "hidden by ignore comments".
+- `--add-ignores` and `--fix` say which files they changed, and how many alerts each.
+- For an alert no comment can silence, such as one in `project.godot`, `--add-ignores` gives the `[ignore-in]` line to write.
+- Run in a folder without `project.godot`, gdrigor names the project just above or below it.
+- `--format=json`, `--disable=x` and `--add-ignores=x` are accepted, and `--explain` without a name says it needs one.
+- The `.gdrigor-tmp` file an interrupted `--fix` or `--add-ignores` may leave is named, with what to do.
+- An output that cannot be written, such as on a full disk, ends with an error and exit code 2, not 0.
+- `--help` and `--version` are accepted after the folder.
+- The README says which archive to download, and gives a GitHub workflow.
 
 ## 0.10.0
 
