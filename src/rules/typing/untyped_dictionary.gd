@@ -32,3 +32,9 @@ func from_engine(o) -> void:
 
 func _validate_property(p: Dictionary) -> void:
 	pass
+
+
+# The caller of a lambda chooses the type: `Dictionary[String, int]` does not accept a `Dictionary`.
+func sorted_by_name(list) -> void:
+	list.sort_custom(func(a: Dictionary, b: Dictionary): return a.name < b.name)
+	var compare := func(a: Dictionary): return a.name # reported

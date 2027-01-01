@@ -1293,7 +1293,7 @@ With types, Godot finds mistakes before you play. One mistake gives one alert, f
 
 Take care when you add a type: an untyped container cannot be assigned to a typed one, and `as Array[int]` fails too. Give the source a type, or copy with `target.assign(source)`.
 
-Virtual methods of Godot, like `_get_property_list` or `_can_drop_data`, keep the signature that the engine imposes. They are not reported.
+Virtual methods of Godot, like `_get_property_list` or `_can_drop_data`, keep the signature that the engine imposes. They are not reported. Neither are the parameters of a lambda given to a call, as in `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: give `list` a type first.
 
 Code that turns an object into a dictionary and back, to save it, is not reported either. gdrigor recognizes a static function that returns its own class, and a `return {...}` where each value is the field of the same name: `x`, `self.x`, `x.duplicate()`, `x.to_dict()` or `x.map(...)`. [well_typed.gd](src/rules/typing/well_typed.gd) is a complete example.
 

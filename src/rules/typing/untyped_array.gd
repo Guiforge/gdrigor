@@ -60,3 +60,7 @@ func another_size() -> void:
 
 func another_function(b) -> void:
 	b.resize(Mesh.ARRAY_MAX)
+
+
+func sorted_by_first(lists) -> void:
+	lists.sort_custom(func(a: Array, b: Array): return a[0] < b[0])

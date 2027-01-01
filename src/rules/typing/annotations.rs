@@ -321,6 +321,16 @@ fn is_imposed_parameter(cx: &Context, p: &Param) -> bool {
             })
 }
 
+/// `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: the type of `list` decides, and a more
+/// precise one here fails at run time.
+fn is_callback_parameter(holder: &SyntaxNode) -> bool {
+    let lambda = holder.parent().and_then(|list| list.parent());
+    lambda.is_some_and(|l| {
+        l.kind() == SyntaxKind::LAMBDA
+            && l.parent().is_some_and(|p| p.kind() == SyntaxKind::ARG_LIST)
+    })
+}
+
 /// The type is accounted for: imposed by the engine, or reported by a more precise rule.
 fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool {
     let is_array = type_name(t) == "Array";
@@ -348,7 +358,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
             }) || param.is_some_and(|p| {
                 // Godot refuses a typed `...rest: Array`.
                 p.is_rest() || !is_array && keys_read(cx, &p).is_some()
-            })
+            }) || fault != Fault::Variant && is_callback_parameter(holder)
         }
         SyntaxKind::RETURN_TYPE => holder.parent().is_some_and(|f| {
             Func::cast(f.clone()).is_some_and(|f| is_loose_virtual(&f))
