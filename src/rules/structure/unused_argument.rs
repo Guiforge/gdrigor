@@ -1,9 +1,9 @@
 //! A parameter the body never reads is named `_name`.
 
 use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{AstNode, Func, NameRef, Stmt};
+use gdsyntax::ast::{AstNode, CallExpr, Func, NameRef, Stmt};
 
-use crate::context::{Context, start};
+use crate::context::{Context, enclosing_named_function, start};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -79,9 +79,14 @@ fn returns_constant(s: &Stmt) -> bool {
 fn is_only_called_here(cx: &Context, function: &str) -> bool {
     let mentions = cx.project.mentions(function);
     let in_code = mentions.code + mentions.test_code;
+    // Like `mentions`, leave out what the function says of itself.
+    let is_outside = |call: &CallExpr| {
+        let around = enclosing_named_function(call.syntax()).and_then(|f| f.name());
+        around.is_none_or(|name| name.text() != function)
+    };
     mentions.strings + mentions.test_strings + mentions.scenes == 0
         && in_code > 0
-        && in_code == cx.calls(&[function]).count()
+        && in_code == cx.calls(&[function]).filter(is_outside).count()
 }
 
 #[cfg(test)]
@@ -144,6 +149,10 @@ mod tests {
             assert!(message.contains("name it `_a`"), "{message}");
             assert_eq!(message.contains("remove it"), removes, "{usage}");
         }
+        // Its call to itself does not make up for the `connect`.
+        let source = "func f(a):\n\tf(1)\nfunc g():\n\thit.connect(f)\n";
+        let message = messages(&RULE, source).remove(0);
+        assert!(!message.contains("remove it"), "{message}");
     }
 
     #[test]
