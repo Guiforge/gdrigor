@@ -4,7 +4,7 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr, UnaryOp};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, literal, strip_parens};
+use crate::context::{Context, literal, start, string_value, strip_parens};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -26,11 +26,23 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
             _ => continue,
         };
-        if [binary.lhs(), binary.rhs()]
+        let values: Vec<Expr> = [binary.lhs(), binary.rhs()]
             .into_iter()
             .flatten()
-            .any(is_written_value)
-        {
+            .filter(|side| is_written_value(side.clone()))
+            .collect();
+        // `a or 2 or 3` starts twice at the same place: one alert is enough.
+        let is_new = findings
+            .last()
+            .is_none_or(|last| last.offset != start(binary.syntax()));
+        // `assert(ok and "why")` shows the text where it fails.
+        let is_message = binary.op() == Some(BinaryOp::And)
+            && values.iter().any(|v| string_value(v.clone()).is_some())
+            && binary
+                .syntax()
+                .ancestors()
+                .any(|a| a.kind() == SyntaxKind::ASSERT_STMT);
+        if !values.is_empty() && is_new && !is_message {
             report(findings, binary.syntax(), message);
         }
     }
@@ -71,6 +83,19 @@ mod tests {
             let source = format!("func f(x, name):\n\treturn {condition}\n");
             assert_eq!(findings(&RULE, &source), [2], "{condition}");
         }
+    }
+
+    #[test]
+    fn one_alert_for_one_place() {
+        let source = "func f(a):\n\treturn a or 2.5 or &\"b\"\n";
+        assert_eq!(findings(&RULE, source), [2]);
+    }
+
+    /// The text of an `assert`, written where Godot shows it.
+    #[test]
+    fn stays_quiet_on_assert_messages() {
+        let source = "func f(ok):\n\tassert(ok and \"msg\")\n\tassert(false and \"unreachable\")\n";
+        assert_eq!(findings(&RULE, source), []);
     }
 
     #[test]
