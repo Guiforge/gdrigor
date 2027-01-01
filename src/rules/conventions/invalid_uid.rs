@@ -97,38 +97,31 @@ pub fn in_script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settin
 /// The wrong ids of a file that is not a script: a scene, a resource, `project.godot`, a `.uid`.
 pub fn in_text(file: &str, text: &str) -> Vec<Use> {
     let mut found = Vec::new();
-    // Where the last line read starts, and its number: counted once, not for each id.
-    let (mut line, mut line_start) = (1, 0);
-    for (at, _) in text.match_indices(PREFIX) {
-        let (Some(before), Some(rest)) = (text.get(..at), text.get(at + PREFIX.len()..)) else {
-            continue;
-        };
-        let (id, after) = rest.split_at(rest.find(['"', '\r', '\n']).unwrap_or(rest.len()));
-        // A whole quoted string, or the line of a `.uid` file.
-        let quoted = before.ends_with('"') || before.ends_with("\"*");
-        let alone = before.is_empty() && !after.starts_with('"');
-        if !(quoted && after.starts_with('"') || alone) || !is_unreadable(id) {
-            continue;
+    for (number, line) in text.trim_start_matches('\u{feff}').lines().enumerate() {
+        for (at, _) in line.match_indices(PREFIX) {
+            let (Some(head), Some(rest)) = (line.get(..at), line.get(at + PREFIX.len()..)) else {
+                continue;
+            };
+            // A whole quoted string, or the line of a `.uid` file.
+            let quoted = head.ends_with('"') || head.ends_with("\"*");
+            let alone = number == 0 && head.is_empty();
+            let id = match rest.split_once('"') {
+                Some((id, _)) if quoted => id,
+                None if alone => rest,
+                _ => continue,
+            };
+            if !is_unreadable(id) {
+                continue;
+            }
+            found.push(Use {
+                file: file.to_string(),
+                line: number + 1,
+                column: head.chars().count() + 1,
+                offset: 0,
+                id: id.to_string(),
+                defines: alone || head.starts_with("[gd_") && head.ends_with("uid=\""),
+            });
         }
-        for (newline, _) in before
-            .get(line_start..)
-            .unwrap_or_default()
-            .match_indices('\n')
-        {
-            line += 1;
-            line_start += newline + 1;
-        }
-        let head = before.get(line_start..).unwrap_or_default();
-        found.push(Use {
-            file: file.to_string(),
-            line,
-            column: head.trim_start_matches('\u{feff}').chars().count() + 1,
-            offset: 0,
-            id: id.to_string(),
-            defines: alone
-                || head.trim_start_matches('\u{feff}').starts_with("[gd_")
-                    && head.ends_with("uid=\""),
-        });
     }
     found
 }
@@ -270,6 +263,24 @@ mod tests {
             .map(|u| (u.line, u.column))
             .collect();
         assert_eq!(lines, [(1, 9), (2, 9), (3, 9)]);
+        // Lines without an id, in between, and the line ends of Windows.
+        for end in ["\n", "\r\n"] {
+            let text = [
+                "[x]",
+                "",
+                "[a uid=\"uid://a_b\"]",
+                "",
+                "",
+                "é = \"uid://c_d\"",
+                "",
+            ]
+            .join(end);
+            let places: Vec<_> = in_text("a.tscn", &text)
+                .iter()
+                .map(|u| (u.line, u.column))
+                .collect();
+            assert_eq!(places, [(3, 9), (6, 6)]);
+        }
     }
 
     #[test]
