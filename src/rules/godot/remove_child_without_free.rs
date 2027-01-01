@@ -49,7 +49,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 }
 
 /// `add_child(_pages[i])` or `for p in _pages: add_child(p)`: the script keeps nodes in a member and
-/// swaps them, so the removed one may still be held there.
+/// swaps them, so the removed one may still be held there. Those added once at the start stay.
 fn reuses_members(cx: &Context) -> bool {
     cx.calls(&["add_child"]).any(|call| {
         let (Some(added), Some(f)) = (
@@ -58,6 +58,11 @@ fn reuses_members(cx: &Context) -> bool {
         ) else {
             return false;
         };
+        if f.name()
+            .is_some_and(|n| matches!(n.text(), "_ready" | "_init" | "_enter_tree"))
+        {
+            return false;
+        }
         let f = f.syntax();
         let is_member = |e: &Expr| base_name(e).is_some_and(|name| !is_local(f, &name));
         is_member(&added)
@@ -204,6 +209,13 @@ mod tests {
         ] {
             let source = format!("func f(p):\n\t{body}\n");
             assert_eq!(findings(&RULE, &source), [line], "{source}");
+        }
+        // A member added once, when the node starts, is not swapped.
+        for start in ["_ready", "_init", "_enter_tree"] {
+            let source = format!(
+                "var _timer\nfunc {start}():\n\tadd_child(_timer)\nfunc f():\n\tfor c in get_children():\n\t\tremove_child(c)\n"
+            );
+            assert_eq!(findings(&RULE, &source), [6], "{source}");
         }
     }
 
