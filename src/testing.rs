@@ -55,7 +55,7 @@ pub fn messages(rule: &Rule, source: &str) -> Vec<String> {
 }
 
 /// The sorted (file, line) pairs the rule reports. A `.tscn`, a `.tres` or `project.godot` counts
-/// as mentions and is not checked itself.
+/// as mentions; only the rules about the whole project report in them.
 pub fn project_findings(rule: &Rule, files: &[(&str, &str)]) -> Vec<(String, usize)> {
     // `res://` is the folder of the linter: `res://src/main.rs` exists.
     run(&[rule], files, Path::new(env!("CARGO_MANIFEST_DIR")))
@@ -72,7 +72,7 @@ pub fn run(rules: &[&Rule], files: &[(&str, &str)], root: &Path) -> (Vec<Diagnos
     let trees = trees(files);
     let indexes: Vec<_> = trees.iter().map(|(_, tree)| Index::new(tree)).collect();
     let project = build_project(&trees, &indexes, files, root.into());
-    let mut diagnostics = Vec::new();
+    let mut diagnostics = crate::rules::check_project(&project, rules);
     let mut silenced = 0;
     for ((path, tree), index) in trees.iter().zip(&indexes) {
         let (found, count) = check(&Context::new(tree, index, path, &project), rules);
@@ -119,9 +119,9 @@ fn build_project(
         .map(|((path, tree), index)| project::script(tree, index, path, &settings))
         .collect();
     let others = files.iter().filter(|(path, _)| !is_script(path));
-    let scenes: Vec<String> = others
+    let scenes: Vec<(String, String)> = others
         .clone()
-        .map(|(_, text)| (*text).to_string())
+        .map(|&(path, text)| (path.to_string(), text.to_string()))
         .collect();
     let other_files = others.map(|(path, _)| root.join(path)).collect();
     Project::new(scripts, &scenes, other_files, root, settings)

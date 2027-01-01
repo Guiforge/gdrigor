@@ -116,6 +116,7 @@ Settings live in `gdrigor.toml`, next to `project.godot`. Three of them matter f
 | [remove-child-without-free](#remove-child-without-free) | a node removed, then forgotten |
 | [call-by-literal-name](#call-by-literal-name) | `call("name")` instead of a checked call |
 | [inexact-float-equality](#inexact-float-equality) | `x == 1.1` |
+| [missing-signal-method](#missing-signal-method) | a signal connected in a scene to a method that does not exist |
 
 **Typing**
 
@@ -1292,6 +1293,26 @@ func f(x: float):
 # Good
 func f(x: float):
 	return is_equal_approx(x, 1.1)
+```
+
+### missing-signal-method
+
+A scene connects a signal to an `_on_...` method that the script of the receiving node does not have, so Godot prints an error when the signal fires, and nothing happens. Only `_on_...` names are checked: the engine has no such method. The alert is on the script, where a comment can silence it, and names the scene and its line. A script written inside a scene is reported in the scene. The rule stays silent when it cannot read something: a C# script, a parent that is not found, an inner class, an extension, an excluded scene, or when a script that extends this one has the method.
+
+```gdscript
+# file: level.tscn
+[gd_scene format=3]
+[ext_resource type="Script" path="res://source.gd" id="1"]
+[node name="Level" type="Node"]
+script = ExtResource("1")
+[node name="Timer" type="Timer" parent="."]
+[connection signal="timeout" from="Timer" to="." method="_on_timeout"]
+# Bad
+extends Node
+# Good
+extends Node
+func _on_timeout():
+	pass
 ```
 
 ## Typing

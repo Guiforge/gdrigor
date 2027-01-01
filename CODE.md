@@ -17,6 +17,7 @@ For humans and AI agents alike. Short on purpose: read all of it once.
 | `settings.rs` | `gdrigor.toml` |
 | `index.rs` | one walk over a syntax tree, so that no rule has to walk it again |
 | `project.rs` | what every script declares and mentions |
+| `scene.rs` | what the rules need from each scene, and node paths across scenes |
 | `context.rs` | what a rule receives, and helpers shared by rules |
 | `suppression.rs` | `# gdrigor: ignore=` comments |
 | `add_ignores.rs` | `--add-ignores` |

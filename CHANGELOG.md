@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.3.0
+
+- New rule `missing-signal-method`: a scene connects a signal to an `_on_...` method that the script does not have.
+
 ## 0.2.0
 
 - `--fix` corrects `size-zero`, `non-augmented-assignment`, `range-zero-start`, `needless-bool`, `in-keys` and `unused-ignore`, when the code cannot behave differently and no comment is lost.

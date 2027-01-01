@@ -3,7 +3,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use gdsyntax::ast::{AstNode, Expr, Literal, Member, ParamList, Type, Var, code_tokens};
@@ -15,9 +15,11 @@ use crate::index::{Index, words};
 use crate::rules::conventions::missing_res_path;
 use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
+use crate::rules::godot::missing_signal_method;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::typing::walked;
 use crate::rules::unused::{built_name, unknown_input_action, unused_script};
+use crate::scene::{self, External, Scenes};
 use crate::settings::Settings;
 
 /// What a class member declares. Local variables are not listed.
@@ -84,6 +86,9 @@ pub struct Script {
     pub is_test: bool,
     /// The class or the path after `extends`.
     pub extends: Option<String>,
+    /// `extends A.B` or `extends "res://a.gd".B`: an inner class, which nothing here resolves.
+    pub dotted_extends: bool,
+    pub class_name: Option<String>,
     /// Top level constants: name and value, as written by `context::code`.
     pub constants: Vec<(String, String)>,
     /// The strings it compares or looks up, without duplicates. Moved into `Project`, except those of the tests.
@@ -150,6 +155,13 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
     };
     Script {
         path: path.to_string(),
+        dotted_extends: file
+            .extends()
+            .is_some_and(|e| e.names().count() > usize::from(e.path().is_none())),
+        class_name: file
+            .class_name()
+            .and_then(|c| c.name())
+            .map(|n| n.text().to_string()),
         is_test: settings.is_test(path),
         extends: file.extends().and_then(|e| {
             let path = e
@@ -393,13 +405,26 @@ pub struct Project {
     pub other_references: OnceLock<HashSet<String>>,
     /// Computed by the first rule that needs it, once for all files.
     pub reachability: OnceLock<Reachability>,
+    pub scenes: Scenes,
+    /// Some file could not be read, or an extension adds classes: a class nobody declares may exist.
+    pub incomplete: bool,
+    /// Script path by uid, from the `.uid` files.
+    uids: OnceLock<HashMap<String, String>>,
+    pub missing_methods: OnceLock<Vec<missing_signal_method::Missing>>,
+}
+
+/// What a script extends.
+pub enum Base<'a> {
+    Engine,
+    Script(&'a Script),
+    Unknown,
 }
 
 impl Project {
-    /// `scenes`: the text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
+    /// `files`: path and text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
     pub fn new(
         mut scripts: Vec<Script>,
-        scenes: &[String],
+        files: &[(String, String)],
         other_files: Vec<PathBuf>,
         root: PathBuf,
         settings: Settings,
@@ -407,13 +432,13 @@ impl Project {
         scripts.sort_by(|a, b| a.path.cmp(&b.path));
         let mut names: HashMap<String, NameUse> = HashMap::new();
         let mut tested_strings: HashMap<String, Vec<usize>> = HashMap::new();
-        let scene_lines = scenes.iter().flat_map(|text| text.lines());
+        let texts = || files.iter().map(|(_, text)| text);
+        let scene_lines = texts().flat_map(|text| text.lines());
         let mut names_in_data: HashSet<String> = scene_lines
             .filter_map(|line| Some(line.split_once(" = ")?.0.to_string()))
             .collect();
         // `config/features=PackedStringArray("4.3", "Mobile")`, in `project.godot`
-        let is_before_4_4 = scenes
-            .iter()
+        let is_before_4_4 = texts()
             .flat_map(|text| text.lines())
             .filter(|line| line.starts_with("config/features="))
             .flat_map(|line| line.split('"'))
@@ -442,17 +467,23 @@ impl Project {
                 }
             }
         }
-        for word in scenes.iter().flat_map(|text| words(text)) {
+        for word in texts().flat_map(|text| words(text)) {
             // No rule asks about a word that scripts never write.
             if let Some(name) = names.get_mut(word) {
                 name.mentions.scenes += 1;
             }
         }
-        let scene_references = scenes
-            .iter()
+        let scene_references = texts()
             .flat_map(|text| unused_script::referenced(text))
             .collect();
+        let incomplete = other_files
+            .iter()
+            .any(|f| f.extension().is_some_and(|e| e == "gdextension"));
         Self {
+            scenes: Scenes::new(files),
+            incomplete,
+            uids: OnceLock::new(),
+            missing_methods: OnceLock::new(),
             scripts,
             is_before_4_4,
             root,
@@ -474,6 +505,48 @@ impl Project {
             .binary_search_by(|s| s.path.as_str().cmp(path))
             .ok()?;
         self.scripts.get(index)
+    }
+
+    /// The script an external file is, by its path or else its uid.
+    pub fn script_at(&self, external: &External) -> Option<&Script> {
+        self.script(&external.path).or_else(|| {
+            let uid = external.uid.as_ref()?;
+            let uids = self.uids.get_or_init(|| {
+                let scripts = self.scripts.iter();
+                scripts
+                    .filter_map(|s| {
+                        let file = self.root.join(format!("{}.uid", s.path));
+                        let uid = fs::read_to_string(file).ok()?;
+                        Some((uid.trim().to_string(), s.path.clone()))
+                    })
+                    .collect()
+            });
+            self.script(uids.get(uid)?)
+        })
+    }
+
+    /// What the script or scene at `from` extends, written `extends`.
+    pub fn base_of(&self, from: &str, extends: Option<&str>) -> Base<'_> {
+        let Some(extends) = extends else {
+            return Base::Engine;
+        };
+        let is_path = extends.starts_with("res://")
+            || Path::new(extends).extension().is_some_and(|e| e == "gd");
+        let found = if is_path {
+            self.script(&scene::project_path(from, extends))
+        } else {
+            let named = |s: &&Script| s.class_name.as_deref() == Some(extends);
+            self.scripts.iter().find(named)
+        };
+        if let Some(script) = found {
+            return Base::Script(script);
+        }
+        let is_class = |(_, d): (_, &Declaration)| d.kind == Kind::Class;
+        if is_path || self.incomplete || self.declarations_of(extends).any(is_class) {
+            Base::Unknown
+        } else {
+            Base::Engine
+        }
     }
 
     /// The names set in a section of `project.godot`, such as `[input]`, with their values. Reads

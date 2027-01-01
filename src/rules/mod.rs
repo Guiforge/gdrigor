@@ -5,6 +5,7 @@ use std::ops::Range;
 use gdsyntax::{SyntaxNode, ast};
 
 use crate::context::{Context, start};
+use crate::project::Project;
 use crate::suppression;
 
 pub mod conventions;
@@ -133,6 +134,17 @@ pub fn all() -> impl Iterator<Item = &'static Rule> {
 
 pub fn names() -> impl Iterator<Item = &'static str> {
     all().map(|r| r.name)
+}
+
+/// The diagnostics in the files that are not scripts: Godot rewrites them, so no comment can
+/// silence these.
+pub fn check_project(project: &Project, active: &[&Rule]) -> Vec<Diagnostic> {
+    let is_on = |name| active.iter().any(|r| r.name == name);
+    let mut diagnostics = Vec::new();
+    if is_on(godot::missing_signal_method::RULE.name) {
+        diagnostics.extend(godot::missing_signal_method::in_scenes(project));
+    }
+    diagnostics
 }
 
 /// The diagnostics of a file that no comment silences, and how many were silenced.

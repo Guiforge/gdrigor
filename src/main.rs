@@ -23,6 +23,7 @@ mod index;
 mod output;
 mod project;
 mod rules;
+mod scene;
 mod settings;
 mod suppression;
 #[cfg(test)]
@@ -71,8 +72,8 @@ struct SourceFile {
 struct Sources {
     /// The `.gd` files, largest first.
     files: Vec<SourceFile>,
-    /// The text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
-    scenes: Vec<String>,
+    /// Path and text of each `.tscn`, `.tres`, `.cfg` and of `project.godot`.
+    scenes: Vec<(String, String)>,
     /// The other files, except translations and prose, which name a script without using it.
     others: Vec<PathBuf>,
     unreadable: Vec<Diagnostic>,
@@ -329,9 +330,10 @@ impl Sources {
                 .is_some_and(|e| ["tscn", "tres", "godot", "cfg"].iter().any(|s| e == *s))
             {
                 match fs::read(&path) {
-                    Ok(bytes) => self
-                        .scenes
-                        .push(String::from_utf8_lossy(&bytes).into_owned()),
+                    Ok(bytes) => {
+                        let text = String::from_utf8_lossy(&bytes).into_owned();
+                        self.scenes.push((relative(root, &path), text));
+                    }
                     Err(e) => self.add_unreadable(root, &path, &e),
                 }
             } else if !path
@@ -407,17 +409,20 @@ fn run(folder: &Path, sources: &Sources, active: &[&'static Rule]) -> Report {
             scripts.extend(batch);
             diagnostics.extend(unreadable);
         }
-        let project = Arc::new(Project::new(
+        let mut project = Project::new(
             scripts,
             &sources.scenes,
             sources.others.clone(),
             folder.to_path_buf(),
             sources.settings.clone(),
-        ));
+        );
+        project.incomplete |= !diagnostics.is_empty();
+        let project = Arc::new(project);
         for (to_worker, _) in &workers {
             // A dead thread receives nothing: `join` shows its panic just below.
             let _ = to_worker.send(Arc::clone(&project));
         }
+        diagnostics.extend(rules::check_project(&project, active));
         for (_, handle) in workers {
             match handle.join() {
                 Ok((found, count)) => {
