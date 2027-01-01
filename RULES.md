@@ -399,7 +399,7 @@ func f(_a):
 
 ### size-zero
 
-`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine.
+`size() == 0`, `size() > 0` and their variants are clearer with `is_empty()`. Other comparisons, like `size() > 1`, are fine. Nothing is reported when your project declares a `size()` of its own.
 
 ```gdscript
 # Bad
@@ -466,7 +466,7 @@ func f(a):
 
 ### in-keys
 
-`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop.
+`k in d.keys()` copies every key into an array first. `k in d` gives the same answer. `for k in d.keys()` is fine: the copy lets you change `d` in the loop. Nothing is reported when your project declares a `keys()` of its own.
 
 ```gdscript
 # Bad

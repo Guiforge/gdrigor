@@ -14,6 +14,9 @@ pub const RULE: Rule = Rule {
 
 // `for ... in d.keys()` is left alone: the copy lets the loop modify `d`.
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    if cx.project.declares_function("keys") {
+        return;
+    }
     for test in cx.nodes::<BinaryExpr>(SyntaxKind::BINARY_EXPR) {
         if !matches!(test.op(), Some(BinaryOp::In | BinaryOp::NotIn)) {
             continue;
@@ -36,7 +39,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     #[test]
     fn reports() {
@@ -49,5 +52,11 @@ mod tests {
         let source = "func f():\n\tvar _a = k in d\n\tvar _b = k in d.values()\n\
                       \tfor k: String in d.keys():\n\t\tpass\n";
         assert_eq!(findings(&RULE, source), []);
+        // A project class with its own `keys()` may not accept `in`.
+        let files = [
+            ("a.gd", "func keys():\n\treturn l\n"),
+            ("b.gd", "func f():\n\tvar _a = k in o.keys()\n"),
+        ];
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 }

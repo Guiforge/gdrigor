@@ -14,6 +14,10 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    // A project class with its own `size()` may have no `is_empty()`.
+    if cx.project.declares_function("size") {
+        return;
+    }
     for comparison in cx.nodes::<BinaryExpr>(SyntaxKind::BINARY_EXPR) {
         let Some(message) = message(&comparison) else {
             continue;
@@ -68,7 +72,7 @@ fn is_size(e: &Expr) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, project_findings};
 
     fn lines(expressions: &[&str]) -> usize {
         let body: String = expressions
@@ -94,6 +98,15 @@ mod tests {
             "(a.b.size()) == (0)",
         ];
         assert_eq!(lines(&faulty), faulty.len());
+    }
+
+    #[test]
+    fn stays_quiet_on_project_homonym() {
+        let files = [
+            ("a.gd", "func size():\n\treturn 0\n"),
+            ("b.gd", "func f():\n\tvar _a = o.size() == 0\n"),
+        ];
+        assert_eq!(project_findings(&RULE, &files), []);
     }
 
     #[test]
