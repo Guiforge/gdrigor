@@ -1261,7 +1261,7 @@ func clear():
 
 ### call-by-literal-name
 
-Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`.
+Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`. `has_method` is fine when no script of the project has this method: a plugin may bring it.
 
 On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too.
 
