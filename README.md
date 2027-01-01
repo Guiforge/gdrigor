@@ -123,7 +123,7 @@ Pick another when you want a formatter (gdtoolkit, GDScript-formatter, gdstyle),
 
 - **Fast.** My game, 536 scripts and 200,000 lines, takes under half a second on a laptop (Ryzen 7 7840U). There is no cache: every run reads everything.
 - **Careful.** There is no type inference: rules read what is written. When a name could mean two things, they stay quiet.
-- **Not always right.** Before the first release, I had AI reviewers judge 184 random alerts on eleven public projects it had never seen: about 80% useful, 15% a matter of taste, 5% wrong. An earlier round on other projects was worse, with 21% wrong, so yours may differ. [Report a false alarm](https://github.com/Guiforge/gdrigor/issues/new?template=false_alarm.yml): each one becomes a test.
+- **Not always right.** An AI reviewer judged 105 random alerts of version 0.3.0, ten at most per project, on twenty public projects never used before: 38% useful, 50% a matter of taste, 11% wrong. One project full of `## ####` banners got 863 alerts about them alone. Version 0.4 is about fixing this. [Report a false alarm](https://github.com/Guiforge/gdrigor/issues/new?template=false_alarm.yml): each one becomes a test.
 - **Only a linter.** To format your code, use [GDScript-formatter](https://github.com/GDQuest/GDScript-formatter). To check types, trust Godot.
 - **Exit codes.** 0: all is well. 1: it found something. 2: it could not do its job.
 
