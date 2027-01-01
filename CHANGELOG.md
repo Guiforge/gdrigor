@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.0
+
+Settings, without editing rules one by one. A `gdrigor.toml` written for 0.7 works as before.
+
+- `enable`, `disable` and `--disable` take families: `disable = ["naming"]`. A rule wins over its family. `enable` of a family also turns on its optional rules.
+- `[ignore-in]` silences rules in some folders: `"levels/*" = ["function-too-long"]`.
+- `[limits]` sets how much `function-too-long`, `file-too-long`, `too-complex`, `deep-nesting` and `too-many-arguments` accept.
+- `godot-version = "4.3"` checks for an older version than the one of `project.godot`.
+- `gdrigor --show-settings` prints which rules run and why, the limits and the version of Godot.
+- One page for every setting, with the rules of `gdlint` and their names here: [SETTINGS.md](SETTINGS.md).
+
 ## 0.7.0
 
 Values that cannot be missing, links typed by hand, and copied code.
