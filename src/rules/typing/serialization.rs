@@ -72,7 +72,8 @@ pub fn overridden<'a>(cx: &Context<'a>, node: &SyntaxNode) -> Option<&'a Declara
 pub fn enclosing_loader(cx: &Context, node: &SyntaxNode) -> Option<Func> {
     let function = enclosing_function(node).and_then(Func::cast)?;
     let name = function.name()?;
-    if LOADERS.contains(&name.text().trim_start_matches('_')) {
+    let usual = name.text().trim_start_matches('_').to_lowercase();
+    if LOADERS.contains(&usual.as_str()) || usual.starts_with("load_") {
         return Some(function);
     }
     if !function.is_static() {
@@ -278,7 +279,13 @@ func g() -> Dictionary:
 
     #[test]
     fn functions_named_after_loading() {
-        for name in ["deserialize", "_from_json", "set_config"] {
+        for name in [
+            "deserialize",
+            "_from_json",
+            "from_JSON",
+            "set_config",
+            "load_layer",
+        ] {
             let source = format!("func {name}(d: Dictionary):\n\ta = d.a\n\tb = d.b\n");
             for rule in [
                 &parameter_read_by_keys::RULE,

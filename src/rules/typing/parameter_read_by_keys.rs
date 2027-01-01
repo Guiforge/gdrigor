@@ -1,7 +1,7 @@
 //! A parameter read by several hard-coded keys is an object in disguise: a misspelled key only
 //! fails at run time.
 
-use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, SubscriptExpr};
+use gdsyntax::ast::{AstNode, CallExpr, Expr, LambdaExpr, Param, SubscriptExpr};
 use gdsyntax::rowan::Direction;
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
@@ -9,7 +9,8 @@ use super::{
     enclosing_loose_virtual, is_foreign_callback, is_precise, serialization, type_code, type_name,
 };
 use crate::context::{
-    Context, enclosing_function, is_call_to, is_name, is_only_written, receiver, string_value,
+    Context, call_with_argument, enclosing_function, is_call_to, is_name, is_only_written,
+    receiver, string_value,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -116,6 +117,21 @@ fn are_optional(function: &SyntaxNode, name: &str, keys: &[String]) -> bool {
     keys.iter().filter(|key| optional.contains(key)).count() * 2 > keys.len()
 }
 
+/// `list.sort_custom(func(a, b): ...)`, or a lambda that compares two values: the list decides what
+/// they are.
+fn is_comparator(function: &SyntaxNode) -> bool {
+    let Some(lambda) = LambdaExpr::cast(function.clone()) else {
+        return false;
+    };
+    let is_pair = lambda.params().is_some_and(|l| l.params().count() == 2);
+    let gives_bool = lambda
+        .return_type()
+        .is_some_and(|t| type_name(&t) == "bool");
+    let sorts = call_with_argument(function)
+        .is_some_and(|call| is_call_to(&call, &["sort_custom", "bsearch_custom"]));
+    is_pair && (gives_bool || sorts)
+}
+
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for p in cx.nodes::<Param>(SyntaxKind::PARAM) {
         let (Some(keys), Some(name)) = (keys_read(cx, &p), p.name()) else {
@@ -125,7 +141,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         };
         let name = name.text();
-        if is_foreign_callback(cx, &function)
+        if is_comparator(&function)
+            || is_foreign_callback(cx, &function)
             || is_type_inherited(cx, &p)
             || are_optional(&function, name, &keys)
         {

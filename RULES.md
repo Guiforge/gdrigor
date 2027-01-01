@@ -1341,7 +1341,7 @@ var ranks: Array[int] = [1, 2]
 
 ### untyped-dictionary
 
-A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json` or `set_config`: it reads data that has no types yet.
+A `Dictionary` without key and value types accepts anything. This includes `:=` and `const` with a literal. Results of engine methods like `get_property_list` or `intersect_ray` are fine, and so is the parameter of a function named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`: it reads data that has no types yet.
 
 ```gdscript
 # Bad
@@ -1413,7 +1413,7 @@ func fight() -> FightResult:
 
 A parameter without a precise type is read through at least two fixed keys, like `p["x"]` or `p.get("x")`. Nothing checks these keys. Make it a small class. A function connected to a signal that your project does not declare is skipped: the engine or a plugin chose the keys.
 
-Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)` or `p.has("x")`, and in functions named `deserialize`, `from_dict`, `from_json` or `set_config`. So is an override whose parent types the parameter: change the parent.
+Data from outside is skipped too: when most of the keys may be missing, as in `p.get("x", 0)` or `p.has("x")`, and in functions named `deserialize`, `from_dict`, `from_json`, `set_config` or `load_...`. So is a lambda that compares two elements, as for `sort_custom`: type the list first. So is an override whose parent types the parameter: change the parent.
 
 ```gdscript
 # Bad
