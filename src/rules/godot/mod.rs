@@ -95,11 +95,21 @@ fn under_one_time_guard(node: &SyntaxNode) -> bool {
     let runs_once = |n: SyntaxNode| {
         let text = code(&n);
         text.ends_with("== null")
-            || text.starts_with("Input . is_action_just_")
             || text.starts_with("null ==")
             || text.starts_with("not is_instance_valid (")
             || target.as_ref().is_some_and(|t| text == format!("not {t}"))
     };
+    under_just_pressed(node)
+        || conditions_around(node).any(|c| c.syntax().descendants().any(runs_once))
+}
+
+/// Under `if Input.is_action_just_pressed(...)`, or a function of the project with such a name.
+fn under_just_pressed(node: &SyntaxNode) -> bool {
+    conditions_around(node).any(|c| code(c.syntax()).contains("action_just_"))
+}
+
+/// The conditions of each `if` and `elif` that holds the node in its body.
+fn conditions_around(node: &SyntaxNode) -> impl Iterator<Item = Expr> {
     let branches = node.ancestors().filter_map(|a| {
         let elif = ElifClause::cast(a.clone()).map(|e| (e.condition(), e.body()));
         elif.or_else(|| IfStmt::cast(a).map(|i| (i.condition(), i.body())))
@@ -111,7 +121,6 @@ fn under_one_time_guard(node: &SyntaxNode) -> bool {
                 .is_some_and(|b| b.syntax().text_range().contains_range(node.text_range()))
         })
         .filter_map(|(condition, _)| condition)
-        .any(|c| c.syntax().descendants().any(runs_once))
 }
 
 /// The written type of a variable: the local one first, else the member.

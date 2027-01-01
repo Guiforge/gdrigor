@@ -1,10 +1,12 @@
 //! `_process` runs again every frame, so its coroutines overlap.
 
-use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, ElifClause, Func, IfStmt};
+use gdsyntax::ast::{
+    AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, ElifClause, Expr, Func, IfStmt,
+};
 use gdsyntax::{SyntaxKind, SyntaxToken};
 
-use super::{descendants_of, descendants_outside_lambdas};
-use crate::context::{Context, code, start, strip_self};
+use super::{descendants_of, descendants_outside_lambdas, under_just_pressed};
+use crate::context::{Context, called_name, code, start, strip_self};
 use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
@@ -24,7 +26,11 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             let offset = start(wait.syntax());
             let stopped = descendants_of::<CallExpr>(f.syntax())
                 .any(|c| start(c.syntax()) < offset && strip_self(&code(c.syntax())) == switch_off);
-            if !stopped && !is_behind_flag(&f, offset) {
+            if !stopped
+                && !waits_for_next_frame(&wait)
+                && !under_just_pressed(wait.syntax())
+                && !is_behind_flag(cx, &f, &wait)
+            {
                 report(
                     findings,
                     wait.syntax(),
@@ -36,13 +42,32 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     }
 }
 
-/// A variable tested by an `if`, then given a new value, then the wait.
-fn is_behind_flag(f: &Func, wait: usize) -> bool {
+/// Over before the next call: these waits do not pile up.
+fn waits_for_next_frame(wait: &AwaitExpr) -> bool {
+    let signal = wait.operand().map(|o| code(o.syntax()));
+    signal.is_some_and(|s| s.ends_with(". process_frame") || s.ends_with(". physics_frame"))
+}
+
+/// A variable tested by an `if`, then given a new value, then the wait. The function that we wait
+/// for may also change it.
+fn is_behind_flag(cx: &Context, f: &Func, wait: &AwaitExpr) -> bool {
+    let called = match wait.operand() {
+        Some(Expr::Call(call)) => called_name(&call),
+        _ => None,
+    };
+    let wait = start(wait.syntax());
+    let in_called = cx
+        .nodes::<Func>(SyntaxKind::FUNC)
+        .filter(|f| f.name().map(|n| n.text().to_string()) == called)
+        .flat_map(|f| descendants_of::<Assignment>(f.syntax()).collect::<Vec<_>>())
+        .map(|a| (wait, a));
     descendants_of::<Assignment>(f.syntax())
         // `a = await x.get_a()` only sets `a` after the wait.
         .filter(|a| usize::from(a.syntax().text_range().end()) <= wait)
-        .filter(|a| a.op() == Some(AssignOp::Assign))
-        .filter_map(|a| Some((start(a.syntax()), a.target()?)))
+        .map(|a| (start(a.syntax()), a))
+        .chain(in_called)
+        .filter(|(_, a)| a.op() == Some(AssignOp::Assign))
+        .filter_map(|(change, a)| Some((change, a.target()?)))
         .any(|(change, flag)| {
             let flag = code(flag.syntax());
             let ifs = descendants_of::<IfStmt>(f.syntax()).filter_map(|i| i.condition());
@@ -97,6 +122,10 @@ mod tests {
                 "func _process():\n\ta = axis()\n\tif a:\n\t\tpass\n\tawait x.done\n",
                 5,
             ),
+            (
+                "func _process():\n\tif not hit:\n\t\tawait land(1)\nfunc land(_a):\n\tawait x.done\n",
+                3,
+            ),
             // Switches off the other callback: `_process` keeps running.
             (
                 "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
@@ -117,6 +146,11 @@ mod tests {
             "func _process():\n\tif busy:\n\t\treturn\n\tself.busy = true\n\tawait x.done\n",
             "func _process():\n\tif ready:\n\t\tready = false\n\t\tawait x.done\n\t\tready = true\n",
             "func _process():\n\tif a:\n\t\tpass\n\telif state == IDLE:\n\t\tstate = BUSY\n\t\tawait x.done\n",
+            // The next frame comes before a second wait.
+            "func _process():\n\tawait get_tree().process_frame\n\tf()\n",
+            "func _process():\n\tif Global.any_action_just_pressed(\"a\"):\n\t\tawait x.done\n",
+            // The function called changes the flag.
+            "func _process():\n\tif not hit:\n\t\tawait land(1)\nfunc land(_a):\n\thit = true\n\tawait x.done\n",
             "func _process():\n\tset_process(false)\n\tawait x.done\n\tset_process(true)\n",
             "func _physics_process():\n\tset_physics_process(false)\n\tawait x.done\n",
         ] {

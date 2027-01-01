@@ -5,8 +5,8 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{
-    Context, code, enclosing_function, enclosing_named_function, is_local, receiver_code, start,
-    strip_parens,
+    Context, code, enclosing_function, enclosing_named_function, is_call_to, is_local,
+    receiver_code, start, strip_parens,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -37,7 +37,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let killed = kills.any(|kill| {
             // Only its own function can kill a local, anyone can kill a member.
             if function != enclosing_named_function(kill.syntax()) {
-                return !local;
+                return !local && !cleans_up(&kill);
             }
             if enclosing_function(kill.syntax()) != enclosing_function(wait.syntax()) {
                 return true;
@@ -68,6 +68,18 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// The function that kills goes on to change something or to free the node: it takes care of what
+/// the waiting one will not do.
+fn cleans_up(kill: &CallExpr) -> bool {
+    let function = enclosing_function(kill.syntax());
+    let nodes = function.iter().flat_map(SyntaxNode::descendants);
+    let mut after = nodes.filter(|n| start(n) > start(kill.syntax()));
+    after.any(|n| {
+        n.kind() == SyntaxKind::ASSIGNMENT
+            || CallExpr::cast(n).is_some_and(|c| is_call_to(&c, &["queue_free"]))
+    })
 }
 
 /// `if tween.is_running(): return` comes first: this `kill` only meets a tween that is over.
@@ -115,10 +127,6 @@ mod tests {
                 4,
             ),
             (
-                "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n\tt = create_tween()\n",
-                3,
-            ),
-            (
                 "var t: Tween\nfunc f():\n\tt = create_tween()\n\tt.kill()\n\tawait t.finished\n",
                 5,
             ),
@@ -151,6 +159,10 @@ mod tests {
             "func f():\n\tt.kill()\n\tawait t.step_finished\n",
             "var t: Tween\nfunc f():\n\tif t:\n\t\tt.kill()\n\tt = create_tween()\n\tawait t.finished\n",
             "func f():\n\tvar x := create_tween()\n\tawait x.finished\n\tx.kill()\n",
+            // `g` puts things right after the `kill`.
+            "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n\tt = create_tween()\n",
+            "var t: Tween\nfunc f():\n\tawait t.finished\n\tbusy = false\nfunc g():\n\tif t:\n\t\tt.kill()\n\tbusy = false\n",
+            "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n\tqueue_free()\n",
             // `g` leaves a running tween alone.
             "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tif t and t.is_running():\n\t\tqueued = true\n\t\treturn\n\tt.kill()\n",
         ] {

@@ -919,7 +919,7 @@ func f(path):
 
 `kill()` never emits `finished`, and never reaches a later `tween_callback` either. If it is called while `await tween.finished` waits, the rest of the function never runs. Run what follows where you kill the tween too, or await something else, such as a signal of your own.
 
-A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too. Nor is a `kill()` that comes after `if tween.is_running(): return`: that tween is already over.
+A `kill()` followed by a new tween in the same function is not reported: the earlier call stops at its `await` for good, which is most often what you want. If other code waits for that call, it waits forever too. Nor is a `kill()` in another function that then sets a variable, starts a new tween or calls `queue_free()`: it seems to take care of the rest. Nor is a `kill()` that comes after `if tween.is_running(): return`: that tween is already over.
 
 ```gdscript
 # Bad
@@ -971,7 +971,7 @@ func f():
 
 ### await-in-process
 
-`_process` and `_physics_process` are called again before an `await` inside them ends, so the waits pile up. Test a variable in an `if`, then change it before waiting, or call `set_process(false)`.
+`_process` and `_physics_process` are called again before an `await` inside them ends, so the waits pile up. Test a variable in an `if`, then change it before waiting, or call `set_process(false)`. The variable may also change in the function that you wait for. Waiting for the next frame is fine, since it ends before the next call, and so is a wait under `Input.is_action_just_pressed(...)`.
 
 ```gdscript
 # Bad
@@ -1119,7 +1119,7 @@ func _draw():
 
 ### await-in-live-iteration
 
-*Not in tests.* During an `await`, other code can remove elements from the list you are looping over, and the loop then skips some. Loop over a copy, and check that each element is still valid. Local variables and constants are skipped, and so are a loop that ends right after the `await` and a list from which the game never removes anything.
+*Not in tests.* During an `await`, other code can remove elements from the list you are looping over, and the loop then skips some. Loop over a copy, and check that each element is still valid. Local variables and constants are skipped, and so are a loop that ends right after the `await` and a list from which the game never removes anything. `clear()` does not count: the loop then ends.
 
 ```gdscript
 func lose(unit):

@@ -16,9 +16,8 @@ pub const RULE: Rule = Rule {
 };
 
 /// They make a loop over the list skip an element, or read one twice. Adding at the end is
-/// harmless, and sometimes intended.
+/// harmless, and sometimes intended. `clear` ends the loop, and skips nothing.
 pub const REMOVALS: &[&str] = &[
-    "clear",
     "erase",
     "insert",
     "pop_at",
@@ -108,7 +107,7 @@ mod tests {
     use super::*;
     use crate::testing::{findings, project_findings};
 
-    const CHANGED: &str = "\nfunc g(u, l):\n\tgame_units.erase(u)\n\tm.offers.clear()\n\tunits.pop_back()\n\tl.erase(u)\n";
+    const CHANGED: &str = "\nfunc g(u, l):\n\tgame_units.erase(u)\n\tm.offers.erase(u)\n\tunits.pop_back()\n\tl.erase(u)\n";
 
     #[test]
     fn reports() {
@@ -126,8 +125,11 @@ mod tests {
     fn stays_quiet() {
         // No code of the game removes anything from it.
         let source = "var l := []\nfunc f():\n\tl.append(1)\n\tfor u in l:\n\t\tawait animate(u)\n";
-        let test = ("test_a.gd", "func g(a):\n\ta.l.clear()\n");
+        let test = ("test_a.gd", "func g(a):\n\ta.l.erase(1)\n");
         assert_eq!(project_findings(&RULE, &[("a.gd", source), test]), []);
+        // Once emptied, the loop ends: it skips nothing.
+        let source = "var l := []\nfunc f():\n\tfor u in l:\n\t\tawait animate(u)\n\tl.clear()\n";
+        assert_eq!(findings(&RULE, source), []);
         for source in [
             "func f():\n\tvar l := units.duplicate()\n\tfor u in l:\n\t\tawait animate(u)\n",
             "func f(l):\n\tfor u in l:\n\t\tawait animate(u)\n",
