@@ -384,15 +384,15 @@ func f():
 
 ### unused-argument
 
-A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed.
+A parameter that is never read misleads whoever calls the function. Remove it, or rename it `_name` if the signature is imposed. A function whose body is only `pass` is skipped, and so is one under `@warning_ignore("unused_parameter")`.
 
 ```gdscript
 # Bad
 func f(a):
-	pass
+	print()
 # Good
 func f(_a):
-	pass
+	print()
 ```
 
 ## Common mistakes

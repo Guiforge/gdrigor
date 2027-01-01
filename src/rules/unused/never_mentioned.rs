@@ -2,11 +2,8 @@
 
 use std::cell::LazyCell;
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{Annotation, AstNode, Signal};
-
 use super::{is_enum_type, is_script_class, unused_by_game, unused_script};
-use crate::context::{Context, code, start};
+use crate::context::Context;
 use crate::project::{Declaration, Kind};
 use crate::rules::{Finding, Rule};
 
@@ -60,7 +57,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
         let silent = match kind {
             Kind::Function if !d.name.starts_with('_') => *serves_loaded_code,
             Kind::Class => is_script_class(cx, d),
-            Kind::Signal => is_warning_ignored(cx, d.offset),
+            Kind::Signal => cx.is_warning_ignored("unused_signal", d.offset),
             Kind::EnumMember => is_a_number(cx, d),
             _ => false,
         };
@@ -105,29 +102,6 @@ fn renumbers(cx: &Context, d: &Declaration) -> bool {
         && following
             .next()
             .is_some_and(|n| n.kind == d.kind && n.parent == d.parent && n.value.is_none())
-}
-
-/// Under `@warning_ignore("unused_signal")`, or after `@warning_ignore_start("unused_signal")`.
-fn is_warning_ignored(cx: &Context, signal: usize) -> bool {
-    let is_on_signal = |a: &Annotation| {
-        let on = a.syntax().parent().and_then(Signal::cast);
-        on.and_then(|s| s.name())
-            .is_some_and(|n| usize::from(n.text_range().start()) == signal)
-    };
-    let mut ignored = false;
-    for a in cx.nodes::<Annotation>(SyntaxKind::ANNOTATION_NODE) {
-        if start(a.syntax()) > signal || !code(a.syntax()).contains("unused_signal") {
-            continue;
-        }
-        let name = a.name();
-        match name.as_ref().map(|n| n.text().trim_start_matches('@')) {
-            Some("warning_ignore_start") => ignored = true,
-            Some("warning_ignore_restore") => ignored = false,
-            _ if is_on_signal(&a) => return true,
-            _ => {}
-        }
-    }
-    ignored
 }
 
 #[cfg(test)]
