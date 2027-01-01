@@ -8,14 +8,7 @@ The numbers below come from a rough prototype script, not from gdrigor, run on t
 
 **Fewer false alarms.** Aim for less than 10% wrong alerts for any rule that is on by default. Before each release, two versions are compared on the same public games, and every alert that appears or disappears is read.
 
-## Next, things written twice
-
-Version 0.5, each one measured on real projects first:
-
-- **`repeated-string` inside one file**: today it needs three files. Three tests on the same word in one script deserve a constant too. Text shown to the player does not count.
-- **`repeated-expression`**: the same calculation with a number, such as `WIDTH - 28.0`, three times in a function. Not numbers alone: two things that are both `0.8` are mostly a coincidence, and sharing a constant would tie them together.
-
-## Then, data from elsewhere
+## Next, data from elsewhere
 
 Version 0.6. Few real cases were found in public projects: these prevent rare but serious mistakes.
 
@@ -25,6 +18,14 @@ Version 0.6. Few real cases were found in public projects: these prevent rare bu
 - **`typed-array-from-map`** also covers `var a: Array[int] = [1] if x else []` and `d.get(k, [])`: the untyped array stops the game.
 - **`strip-characters`**: `lstrip("res://")` removes letters, not a prefix. Use `trim_prefix`.
 - **`or-literal`**: `x == 1 or 2` is always true.
+- **`tr-formatted`**: `tr("Score: %d" % 3)` is never translated. Write `tr("Score: %d") % 3`.
+- **`is-class-script-name`**: `x.is_class("MyClass")` is always false for a class written in a script. Write `x is MyClass`.
+- **`find-as-condition`**: `if s.find("/"):` is true when there is no `/`, and false when it comes first. Write `if "/" in s:`.
+- **`negated-operator`**, strict: `not x in y` reads better as `x not in y`, and `--fix` can do it.
+
+## After that, copied code
+
+Version 0.7: **`duplicated-block`**, strict, for the same block of code in two scripts. A rough search found 61 pairs of files in 6 of 12 projects.
 
 ## Later
 
@@ -44,6 +45,8 @@ Only with a real bug to show for it.
 
 | Idea | Why not |
 | --- | --- |
+| `repeated-expression` | The same calculation three times in a function. Written and tried: a variable is only safe when nothing can change the value, and then 7 alerts were left in 16 projects, 4 of them useful |
+| A number alone written several times | Two things that are both `0.8` are mostly a coincidence |
 | `input-in-process` | Polling `Input` in `_process` is correct Godot. 71 lines, no bug in the 16 read |
 | `property-after-add-child` | Usually harmless, sometimes required. 53 lines, no bug in the 16 read |
 | `process-get-node` | 157 lines, all in the demos, and cheap. `load-in-process` covers the costly searches |
@@ -54,6 +57,7 @@ Only with a real bug to show for it.
 | `export-preload-default`, `parent-chain` | Deliberate in the cases read |
 | `hardcoded-key`, `prefer-uid`, `deep-node-path` | Taste, and noisy: 151, 419 and 443 lines |
 | `class-file-name`, `redundant-type-hint`, `ambiguous-inference` | Taste: 171 of 612 class names differ from their file, mostly on purpose |
+| Repeated numbers alone | Two things that are both `0.8` are mostly a coincidence, and a shared constant would tie them together |
 | `mixed-typing` | Godot has `UNTYPED_DECLARATION` |
 | A formatter, a cache | Other tools format, and a run is already fast |
 | More dependencies (`clap`, `serde`, `rayon`, `tree-sitter`...) | One dependency, [gdsyntax](https://github.com/q-rault/gdsyntax), on purpose |

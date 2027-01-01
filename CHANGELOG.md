@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+No new rule.
+
+- `repeated-string`, still optional, also reports a word that one file tests three times. When a constant of that file already holds it, the message names the constant. `d.has("label")` does not count in a file that reads `d.label`.
+
 ## 0.4.0
 
 No new rule: this version is about being right and being solid.

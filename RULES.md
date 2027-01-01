@@ -66,7 +66,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [needless-bool](#needless-bool) | `true if c else false` |
 | [identical-branches](#identical-branches) | an `if` and an `else` that do the same thing |
 | [range-zero-start](#range-zero-start) | `range(0, n)` |
-| [repeated-string](#repeated-string) | the same word tested in three files |
+| [repeated-string](#repeated-string) | the same word tested three times, or in three files |
 | [too-many-arguments](#too-many-arguments) | more than six required parameters |
 
 **Conventions**
@@ -644,7 +644,7 @@ func f(n):
 
 ### repeated-string
 
-*Off by default. Not in tests.* The same lowercase word is compared or searched for in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant: as soon as one holds it, the alert goes away. Each word is reported once, in the first file. The files may mean different things by it: then leave it. Looking for a part of a `String`, as in `"offset" in title`, does not count.
+*Off by default. Not in tests.* The same lowercase word is compared or searched for three times in a file, or in three files or more. A typo in one of them goes unnoticed until you play. Put the word in a constant. Each word is reported once per file, and across files only in the first one. Within a file, `d.has("label")` does not count when the file also reads `d.label`. As soon as a constant holds it, the alert goes away, unless its own file still writes the word three times: the message then names the constant. The places may mean different things by it, or the word may come from a file format: then leave it. Looking for a part of a `String`, as in `"offset" in title`, does not count.
 
 ```gdscript
 # file: b.gd
@@ -659,6 +659,16 @@ func f(kind):
 # Good
 func f(kind):
 	var a = kind == Kinds.MINE
+```
+
+```gdscript
+# Bad
+func f(kind):
+	return kind == "gold" or kind != "gold" and kind in ["gold"]
+# Good
+const GOLD := "gold"
+func f(kind):
+	return kind == GOLD or kind != GOLD and kind in [GOLD]
 ```
 
 ### too-many-arguments
