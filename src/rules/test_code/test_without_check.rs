@@ -11,11 +11,11 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let Some((script, reachability)) = super::reachability(cx) else {
+    let Some(unchecked) = super::reachability(cx).and_then(|r| r.unchecked.get(cx.file)) else {
         return;
     };
     for d in cx.declarations() {
-        if d.kind == Kind::Function && reachability.unchecked.contains(&(script, d.name.clone())) {
+        if d.kind == Kind::Function && unchecked.contains(&d.name) {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!(

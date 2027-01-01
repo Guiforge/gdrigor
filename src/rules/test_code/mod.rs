@@ -5,7 +5,6 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Var};
 
 use super::Rule;
-use super::unused::VIRTUAL_METHODS;
 use crate::context::{Context, is_call_to, receiver};
 use call_graph::Reachability;
 
@@ -22,20 +21,14 @@ pub const RULES: &[Rule] = &[
     duplicate_check_name::RULE,
 ];
 
-/// The position of this script in the project, and what its tests reach. `None` outside tests.
-fn reachability<'a>(cx: &Context<'a>) -> Option<(usize, &'a Reachability)> {
+/// What the tests of the project reach. `None` outside tests.
+fn reachability<'a>(cx: &Context<'a>) -> Option<&'a Reachability> {
     let project = cx.project;
     if !cx.is_test() || project.settings.check_function.is_none() {
         return None;
     }
-    let script = project
-        .scripts
-        .binary_search_by(|s| s.path.as_str().cmp(cx.file))
-        .ok()?;
-    let reachability = project
-        .reachability
-        .get_or_init(|| call_graph::reachability(project, VIRTUAL_METHODS));
-    Some((script, reachability))
+    let compute = || call_graph::reachability(project);
+    Some(project.reachability.get_or_init(compute))
 }
 
 /// The checks of a test file: `check(...)`, and `c.call(...)` after `var c := Checks.check`.

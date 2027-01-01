@@ -10,6 +10,7 @@ use gdsyntax::rowan::TextRange;
 use crate::context::{enclosing_named_function, is_local, nodes};
 use crate::index::Index;
 use crate::project::{Kind, Project, Script};
+use crate::rules::unused::VIRTUAL_METHODS;
 
 /// `name`, or `owner.name`.
 pub type NamedRef = (Option<String>, String);
@@ -20,11 +21,14 @@ pub type Link = (String, NamedRef);
 /// The position of a script in `Project::scripts`, and the name of a function in it.
 type Function<'a> = (usize, &'a str);
 
+/// The names of functions, by the path of their script.
+type FunctionNames = HashMap<String, HashSet<String>>;
+
 pub struct Reachability {
     /// The functions that running code ends up naming.
-    pub reached: HashSet<(usize, String)>,
+    pub reached: FunctionNames,
     /// The test steps that never lead to a check.
-    pub unchecked: HashSet<(usize, String)>,
+    pub unchecked: FunctionNames,
 }
 
 fn named_ref(e: Expr) -> Option<NamedRef> {
@@ -228,22 +232,31 @@ fn writes(links: &[&NamedRef], check_function: Option<&String>) -> bool {
     links.iter().any(|(_, name)| Some(name) == check_function)
 }
 
-fn owned((script, name): Function) -> (usize, String) {
-    (script, name.to_string())
+fn by_path<'a>(
+    scripts: &[Script],
+    functions: impl IntoIterator<Item = Function<'a>>,
+) -> FunctionNames {
+    let mut names = FunctionNames::new();
+    for (i, name) in functions {
+        if let Some(script) = scripts.get(i) {
+            let of_script = names.entry(script.path.clone()).or_default();
+            of_script.insert(name.to_string());
+        }
+    }
+    names
 }
 
-/// `virtual_methods`: one name per line.
-pub fn reachability(project: &Project, virtual_methods: &str) -> Reachability {
+pub fn reachability(project: &Project) -> Reachability {
     let graph = Graph::new(&project.scripts);
     Reachability {
-        reached: reached(project, &graph, virtual_methods),
+        reached: reached(project, &graph),
         unchecked: unchecked(project, &graph),
     }
 }
 
-fn reached(project: &Project, graph: &Graph, virtual_methods: &str) -> HashSet<(usize, String)> {
+fn reached(project: &Project, graph: &Graph) -> FunctionNames {
     let scripts = &project.scripts;
-    let virtual_methods: HashSet<&str> = virtual_methods.lines().collect();
+    let virtual_methods: HashSet<&str> = VIRTUAL_METHODS.lines().collect();
     let mut starts = Vec::new();
     for (i, script) in scripts.iter().enumerate() {
         for (function, named) in &script.links {
@@ -278,14 +291,10 @@ fn reached(project: &Project, graph: &Graph, virtual_methods: &str) -> HashSet<(
             }
         }
     }
-    graph
-        .reachable_from(starts)
-        .into_iter()
-        .map(owned)
-        .collect()
+    by_path(scripts, graph.reachable_from(starts))
 }
 
-fn unchecked(project: &Project, graph: &Graph) -> HashSet<(usize, String)> {
+fn unchecked(project: &Project, graph: &Graph) -> FunctionNames {
     let check_function = project.settings.check_function.as_ref();
     let checking = graph.checking(check_function);
     // The graph does not follow an alias declared outside functions: its script stays quiet.
@@ -295,13 +304,12 @@ fn unchecked(project: &Project, graph: &Graph) -> HashSet<(usize, String)> {
             .get(&(script, ""))
             .is_some_and(|links| writes(links, check_function))
     };
-    project
-        .scripts
+    let scripts = &project.scripts;
+    let steps = scripts
         .iter()
         .enumerate()
         .flat_map(|(i, script)| script.steps.iter().map(move |step| (i, step)))
         .flat_map(|(i, step)| graph.targets(i, step))
-        .filter(|step| !has_shared_alias(step.0) && !checking.contains(step))
-        .map(owned)
-        .collect()
+        .filter(|step| !has_shared_alias(step.0) && !checking.contains(step));
+    by_path(scripts, steps)
 }

@@ -11,15 +11,16 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
-    let Some((script, reachability)) = super::reachability(cx) else {
+    let Some(reachability) = super::reachability(cx) else {
         return;
     };
+    let reached = reachability.reached.get(cx.file);
     for d in cx.declarations() {
         let mentions = cx.project.mentions(&d.name);
         // `unused-function` already reports a name that nobody writes.
         if d.kind == Kind::Function
             && mentions.code + mentions.test_code > 0
-            && !reachability.reached.contains(&(script, d.name.clone()))
+            && !reached.is_some_and(|names| names.contains(&d.name))
         {
             findings.push(Finding {
                 offset: d.offset,
