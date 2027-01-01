@@ -62,16 +62,25 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            "func _process():\n\tawait x.done\n",
-            "func _physics_process():\n\tif a:\n\t\tawait x.done\n",
-            "func _process():\n\tif a:\n\t\treturn\n\tb = true\n\tawait x.done\n",
+        for (source, line) in [
+            ("func _process():\n\tawait x.done\n", 2),
+            ("func _physics_process():\n\tif a:\n\t\tawait x.done\n", 3),
+            (
+                "func _process():\n\tif a:\n\t\treturn\n\tb = true\n\tawait x.done\n",
+                5,
+            ),
             // Another variable whose name ends like the flag.
-            "func _process():\n\tif myself.busy:\n\t\treturn\n\tmybusy = true\n\tawait x.done\n",
+            (
+                "func _process():\n\tif myself.busy:\n\t\treturn\n\tmybusy = true\n\tawait x.done\n",
+                5,
+            ),
             // Switches off the other callback: `_process` keeps running.
-            "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
+            (
+                "func _process():\n\tset_physics_process(false)\n\tawait x.done\n",
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

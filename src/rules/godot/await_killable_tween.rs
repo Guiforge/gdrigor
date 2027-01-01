@@ -62,13 +62,22 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n",
-            "func f():\n\tvar t := create_tween()\n\tbutton.pressed.connect(func(): t.kill())\n\tawait t.finished\n",
+        for (source, line) in [
+            (
+                "var t: Tween\nfunc f():\n\tawait t.finished\nfunc g():\n\tt.kill()\n",
+                3,
+            ),
+            (
+                "func f():\n\tvar t := create_tween()\n\tbutton.pressed.connect(func(): t.kill())\n\tawait t.finished\n",
+                4,
+            ),
             // A member may be killed by a later call of this same function.
-            "var t: Tween\nfunc f():\n\tawait t.finished\n\tt.kill()\n",
+            (
+                "var t: Tween\nfunc f():\n\tawait t.finished\n\tt.kill()\n",
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

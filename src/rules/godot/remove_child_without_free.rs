@@ -139,18 +139,27 @@ mod tests {
 
     #[test]
     fn reports() {
-        for body in [
-            "for c in p.get_children():\n\t\tp.remove_child(c)",
-            "var c := get_child(0)\n\tremove_child(c)",
-            "var c := Node.new()\n\tadd_child(c)\n\tremove_child(c)",
-            "var c := $N\n\tremove_child(c)",
-            "var c := get_child(0) as Node\n\tremove_child(c)",
-            "var c := get_child(0)\n\tvar n := c.name\n\tremove_child(c)",
-            "while p.get_child_count() > 0:\n\t\tp.remove_child(p.get_child(0))",
-            "for i in get_child_count():\n\t\tremove_child(get_child(0))",
+        for (body, line) in [
+            ("for c in p.get_children():\n\t\tp.remove_child(c)", 3),
+            ("var c := get_child(0)\n\tremove_child(c)", 3),
+            ("var c := Node.new()\n\tadd_child(c)\n\tremove_child(c)", 4),
+            ("var c := $N\n\tremove_child(c)", 3),
+            ("var c := get_child(0) as Node\n\tremove_child(c)", 3),
+            (
+                "var c := get_child(0)\n\tvar n := c.name\n\tremove_child(c)",
+                4,
+            ),
+            (
+                "while p.get_child_count() > 0:\n\t\tp.remove_child(p.get_child(0))",
+                3,
+            ),
+            (
+                "for i in get_child_count():\n\t\tremove_child(get_child(0))",
+                3,
+            ),
         ] {
             let source = format!("func f(p):\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
     }
 

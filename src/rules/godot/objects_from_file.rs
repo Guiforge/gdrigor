@@ -75,30 +75,48 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            r#"func f():
+        for (source, line) in [
+            (
+                r#"func f():
 	var a = str_to_var(t)
 "#,
-            r#"func f():
+                2,
+            ),
+            (
+                r#"func f():
 	var a = bytes_to_var_with_objects(o)
 "#,
-            r#"func f():
+                2,
+            ),
+            (
+                r#"func f():
 	var a = stream.get_var(true)
 "#,
-            r#"func f():
+                2,
+            ),
+            (
+                r#"func f():
 	var c := ConfigFile.new()
 	c.load(path)
 "#,
-            r#"func f():
+                3,
+            ),
+            (
+                r#"func f():
 	var c: ConfigFile
 	c.parse(t)
 "#,
-            r#"func f():
+                3,
+            ),
+            (
+                r#"func f():
 	var c := ConfigFile.new()
 	c.load("user://a.cfg")
 "#,
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

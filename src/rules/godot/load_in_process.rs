@@ -39,15 +39,24 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            "func _process():\n\tvar a = load(p)\n",
-            "func _draw():\n\tvar a = ResourceLoader.load(p)\n",
-            "func _physics_process():\n\tfind_child(\"A\", true, false)\n",
-            "func _process():\n\tfor n in get_tree().get_nodes_in_group(\"a\"):\n\t\tpass\n",
-            "func _draw():\n\tif other == null:\n\t\tpass\n\tvar a = load(p)\n",
-            "func _draw():\n\tif tex != null:\n\t\ttex = load(p)\n",
+        for (source, line) in [
+            ("func _process():\n\tvar a = load(p)\n", 2),
+            ("func _draw():\n\tvar a = ResourceLoader.load(p)\n", 2),
+            (
+                "func _physics_process():\n\tfind_child(\"A\", true, false)\n",
+                2,
+            ),
+            (
+                "func _process():\n\tfor n in get_tree().get_nodes_in_group(\"a\"):\n\t\tpass\n",
+                2,
+            ),
+            (
+                "func _draw():\n\tif other == null:\n\t\tpass\n\tvar a = load(p)\n",
+                4,
+            ),
+            ("func _draw():\n\tif tex != null:\n\t\ttex = load(p)\n", 3),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

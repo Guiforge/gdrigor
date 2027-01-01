@@ -141,18 +141,29 @@ mod tests {
 
     #[test]
     fn reports() {
-        for body in [
-            "s.changed.connect(func(): g())",
-            "changed.connect(func(): g())",
-            "get_tree().process_frame.connect(func(): g())",
-            "var b := get_node(\"B\")\n\tb.pressed.connect(func(): g())",
-            "for c in get_children():\n\t\tc.pressed.connect(func(): g())",
-            "member.pressed.connect((func(): g()).bind(1))",
+        for (body, line) in [
+            ("s.changed.connect(func(): g())", 2),
+            ("changed.connect(func(): g())", 2),
+            ("get_tree().process_frame.connect(func(): g())", 2),
+            (
+                "var b := get_node(\"B\")\n\tb.pressed.connect(func(): g())",
+                3,
+            ),
+            (
+                "for c in get_children():\n\t\tc.pressed.connect(func(): g())",
+                3,
+            ),
         ] {
             let source = format!("func update(s):\n\t{body}\n");
-            let expected = usize::from(!body.contains(".bind"));
-            assert_eq!(findings(&RULE, &source).len(), expected, "{source}");
+            assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
+        let verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
+        for name in verbs.chain(&["_update_panel"]) {
+            let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
+        }
+        let source = "func _on_pressed():\n\tmember.pressed.connect(func(): g())\n";
+        assert_eq!(findings(&RULE, source), [2]);
     }
 
     #[test]
@@ -165,17 +176,12 @@ mod tests {
             "get_tree().create_timer(1.0).timeout.connect(func(): g())",
             "s.changed.connect(func(): g(), CONNECT_ONE_SHOT)",
             "s.changed.connect(g)",
+            // A bound lambda is not seen.
+            "member.pressed.connect((func(): g()).bind(1))",
         ] {
             let source = format!("func update(s):\n\t{body}\n");
             assert_eq!(findings(&RULE, &source), [], "{source}");
         }
-        let verbs = RERUN_VERBS.iter().chain(FRENCH_RERUN_VERBS);
-        for name in verbs.chain(&["_update_panel"]) {
-            let source = format!("func {name}(b):\n\tb.pressed.connect(func(): g())\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
-        }
-        let source = "func _on_pressed():\n\tmember.pressed.connect(func(): g())\n";
-        assert_eq!(findings(&RULE, source).len(), 1);
         for name in [
             "majority",
             "showcase",

@@ -114,26 +114,38 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            r#"func f():
+        for (source, line) in [
+            (
+                r#"func f():
 	var c := d.duplicate()
 	c["a"]["b"] = 1
 "#,
-            r#"func f():
+                3,
+            ),
+            (
+                r#"func f():
 	var c = d.duplicate(false) as Array
 	c[0][1] += 1
 "#,
-            r#"func f():
+                3,
+            ),
+            (
+                r#"func f():
 	var c: Dictionary
 	c = d.duplicate()
 	c["a"]["k"] = 1
 "#,
-            r#"func f():
+                4,
+            ),
+            (
+                r#"func f():
 	var c := d.duplicate()
 	(c["a"] as Dictionary)["b"] = 1
 "#,
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

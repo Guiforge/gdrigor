@@ -112,7 +112,7 @@ mod tests {
             "(x as Object).has_method(\"update\")",
         ] {
             let source = format!("func f(x):\n\t{call}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
 

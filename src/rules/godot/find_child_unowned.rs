@@ -42,7 +42,7 @@ mod tests {
             "n.find_children(\"*\", \"Control\", true)",
         ] {
             let source = format!("func f():\n\t{call}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
 

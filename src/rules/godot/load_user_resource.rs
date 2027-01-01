@@ -56,14 +56,26 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            "func f():\n\tvar a = load(\"user://a.tres\")\n",
-            "func f():\n\tvar a = ResourceLoader.load(\"user://%s.res\" % n)\n",
-            "func f():\n\tResourceLoader.load_threaded_request(\"user://a.tres\")\n",
-            "const D := \"user://mods/\"\nfunc f():\n\tvar a = load(D + \"a.tres\")\n",
-            "const D := 'user://mods/'\nfunc f():\n\tvar a = load(D + 'a.tres')\n",
+        for (source, line) in [
+            ("func f():\n\tvar a = load(\"user://a.tres\")\n", 2),
+            (
+                "func f():\n\tvar a = ResourceLoader.load(\"user://%s.res\" % n)\n",
+                2,
+            ),
+            (
+                "func f():\n\tResourceLoader.load_threaded_request(\"user://a.tres\")\n",
+                2,
+            ),
+            (
+                "const D := \"user://mods/\"\nfunc f():\n\tvar a = load(D + \"a.tres\")\n",
+                3,
+            ),
+            (
+                "const D := 'user://mods/'\nfunc f():\n\tvar a = load(D + 'a.tres')\n",
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

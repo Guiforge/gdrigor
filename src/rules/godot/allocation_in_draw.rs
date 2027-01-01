@@ -48,13 +48,19 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            "func _draw():\n\tvar s := StyleBoxFlat.new()\n",
-            "func _process(d):\n\tfont = FontVariation.new()\n",
-            "func _draw():\n\tif s == null:\n\t\tpass\n\telse:\n\t\ts = StyleBoxFlat.new()\n",
-            "func _physics_process(d):\n\tif a:\n\t\tdraw_texture(GradientTexture2D.new(), v)\n",
+        for (source, line) in [
+            ("func _draw():\n\tvar s := StyleBoxFlat.new()\n", 2),
+            ("func _process(d):\n\tfont = FontVariation.new()\n", 2),
+            (
+                "func _draw():\n\tif s == null:\n\t\tpass\n\telse:\n\t\ts = StyleBoxFlat.new()\n",
+                5,
+            ),
+            (
+                "func _physics_process(d):\n\tif a:\n\t\tdraw_texture(GradientTexture2D.new(), v)\n",
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

@@ -70,7 +70,7 @@ mod tests {
 	other.bind_node(n)
 "#,
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [2], "{source}");
         }
     }
 

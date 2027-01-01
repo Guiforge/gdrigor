@@ -134,21 +134,21 @@ mod tests {
 
     #[test]
     fn reports() {
-        for rest in [
-            "## d\n\nconst A := 1\n",
-            "## d\n# fmt: off\nconst A := 1\n# fmt: on\n",
-            "## d\n# note\nfunc f():\n\tpass\n",
-            "## d\n@export_group(\"g\")\nvar a := 1\n",
-            "@export\n## d\nvar a := 1\n",
-            "@export_range(0, 1) ## d\nvar a := 1\n",
-            "@export ## d\nvar a := 1\n",
-            "func f():\n\tpass\n## d\n\nfunc g():\n\tpass\n",
-            "enum E {\n\t## d\n\t# x\n\tONE,\n}\n",
-            "class I:\n\t## d\n\n\tvar a := 1\n",
-            "var a := 1\n## d\n",
+        for (rest, line) in [
+            ("## d\n\nconst A := 1\n", 3),
+            ("## d\n# fmt: off\nconst A := 1\n# fmt: on\n", 3),
+            ("## d\n# note\nfunc f():\n\tpass\n", 3),
+            ("## d\n@export_group(\"g\")\nvar a := 1\n", 3),
+            ("@export\n## d\nvar a := 1\n", 4),
+            ("@export_range(0, 1) ## d\nvar a := 1\n", 3),
+            ("@export ## d\nvar a := 1\n", 3),
+            ("func f():\n\tpass\n## d\n\nfunc g():\n\tpass\n", 5),
+            ("enum E {\n\t## d\n\t# x\n\tONE,\n}\n", 4),
+            ("class I:\n\t## d\n\n\tvar a := 1\n", 4),
+            ("var a := 1\n## d\n", 4),
         ] {
             let source = format!("{HEADER}{rest}");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
         // The second header block no longer documents the script.
         assert_eq!(findings(&RULE, "## s\n\n## d\n\nextends Node\n"), [3]);

@@ -78,7 +78,7 @@ mod tests {
             "x == .2",
         ] {
             let source = format!("func f(x):\n\tif {condition}:\n\t\tpass\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
 

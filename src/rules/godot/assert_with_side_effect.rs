@@ -95,7 +95,7 @@ mod tests {
             "assert(f.store_8(1))",
         ] {
             let source = format!("func f():\n\t{statement}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [2], "{source}");
         }
     }
 

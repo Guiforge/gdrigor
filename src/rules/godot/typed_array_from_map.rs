@@ -107,26 +107,41 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            r#"func f():
+        for (source, line) in [
+            (
+                r#"func f():
 	var a: Array[int] = l.map(g)
 "#,
-            r#"var a: Array[int]
+                2,
+            ),
+            (
+                r#"var a: Array[int]
 func f():
 	a = l.map(g)
 "#,
-            r#"func f(a: Array[int]):
+                3,
+            ),
+            (
+                r#"func f(a: Array[int]):
 	a = (l.map(g))
 "#,
-            r#"func f() -> Array[int]:
+                2,
+            ),
+            (
+                r#"func f() -> Array[int]:
 	return l.map(g)
 "#,
-            r#"var list: Array[int]
+                2,
+            ),
+            (
+                r#"var list: Array[int]
 func f():
 	self.list = l.map(g)
 "#,
+                3,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

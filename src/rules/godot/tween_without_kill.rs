@@ -85,23 +85,32 @@ mod tests {
 
     #[test]
     fn reports() {
-        for source in [
-            r#"var t: Tween
+        for (source, line) in [
+            (
+                r#"var t: Tween
 func f():
 	t = create_tween()
 "#,
-            r#"var t: Tween
+                3,
+            ),
+            (
+                r#"var t: Tween
 func f():
 	t = node.create_tween().set_trans(Tween.TRANS_SINE)
 	t.kill()
 "#,
-            r#"var t: Tween
+                3,
+            ),
+            (
+                r#"var t: Tween
 func f():
 	other.kill()
 	self.t = create_tween()
 "#,
+                4,
+            ),
         ] {
-            assert_eq!(findings(&RULE, source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, source), [line], "{source}");
         }
     }
 

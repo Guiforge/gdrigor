@@ -67,14 +67,14 @@ mod tests {
 
     #[test]
     fn reports() {
-        for body in [
-            "done.emit()\n\tawait done",
-            "self.done.emit()\n\tawait done",
-            "done.emit()\n\tawait self.done",
-            "a.done.emit(1)\n\tvar x := 1\n\tif x:\n\t\tawait a.done",
+        for (body, line) in [
+            ("done.emit()\n\tawait done", 3),
+            ("self.done.emit()\n\tawait done", 3),
+            ("done.emit()\n\tawait self.done", 3),
+            ("a.done.emit(1)\n\tvar x := 1\n\tif x:\n\t\tawait a.done", 5),
         ] {
             let source = format!("func f():\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
     }
 

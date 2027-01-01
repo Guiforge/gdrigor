@@ -100,16 +100,16 @@ mod tests {
 
     #[test]
     fn reports() {
-        for body in [
-            "n.free()\n\tprint(n.name)",
-            "n.free()\n\tif x:\n\t\tn.queue_free()",
-            "n.free()\n\tadd_child(n)",
-            "n.free()\n\tprint(n[0])",
-            "n.free()\n\t_rebuild()\n\tn.show()",
-            "n.free()\n\tn = n.duplicate()",
+        for (body, line) in [
+            ("n.free()\n\tprint(n.name)", 4),
+            ("n.free()\n\tif x:\n\t\tn.queue_free()", 5),
+            ("n.free()\n\tadd_child(n)", 4),
+            ("n.free()\n\tprint(n[0])", 4),
+            ("n.free()\n\t_rebuild()\n\tn.show()", 5),
+            ("n.free()\n\tn = n.duplicate()", 4),
         ] {
             let source = format!("func f(x):\n\tvar n := Node.new()\n\t{body}\n");
-            assert_eq!(findings(&RULE, &source).len(), 1, "{source}");
+            assert_eq!(findings(&RULE, &source), [line], "{source}");
         }
         assert_eq!(
             findings(&RULE, "var b\nfunc f():\n\tb.free()\n\tb.show()\n"),
