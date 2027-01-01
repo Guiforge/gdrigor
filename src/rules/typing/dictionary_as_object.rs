@@ -4,7 +4,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, DictExpr};
 
-use super::{common_type, is_container, is_object, is_returned, is_table_of_dicts, text_keys};
+use super::{
+    common_type, is_container, is_object, is_returned, is_table_of_dicts, or_fractions, text_keys,
+};
 use crate::context::{Context, start};
 use crate::rules::{Finding, Rule};
 
@@ -58,7 +60,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             .collect();
         let table = common_type(d.entries().map(|e| e.value()))
             .filter(|t| !is_container(t))
-            .map(|t| format!(", or declare `Dictionary[String, {t}]` if it is a table"))
+            .map(|t| format!("Dictionary[String, {t}]"))
+            .map(|t| format!(", or if it is a table, declare `{t}`{}", or_fractions(&t)))
             .unwrap_or_default();
         findings.push(Finding {
             offset: start(d.syntax()),
@@ -75,12 +78,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 mod tests {
     use super::*;
     use crate::rules::typing::returns;
-    use crate::testing::{findings, project_findings};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
         let source = "func f(v):\n\tv.place({\"from\": 1, \"what\": \"peace\"})\n\tvar a: Dictionary = {x = 1, y = 2}\n\tvar b: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
         assert_eq!(findings(&RULE, source), [2, 3, 4]);
+    }
+
+    #[test]
+    fn advice_keeps_fractions() {
+        let message = &messages(&RULE, "var a := {\"x\": 1, \"y\": 2}\n")[0];
+        let table = "`Dictionary[String, int]`, or `Dictionary[String, float]`";
+        assert!(message.contains(table), "{message}");
     }
 
     #[test]

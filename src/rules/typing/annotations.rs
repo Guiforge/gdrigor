@@ -11,8 +11,8 @@ use super::expected_type::name_and_type;
 use super::parameter_read_by_keys::keys_read;
 use super::serialization::{is_loaded_data, writes_own_fields};
 use super::{
-    common_type, enclosing_loose_virtual, is_container, is_loose_virtual, is_object, returns,
-    returns_any, type_name,
+    common_type, enclosing_loose_virtual, is_container, is_loose_virtual, is_object, or_fractions,
+    returns, returns_any, type_name,
 };
 use crate::context::{Context, called_name, enclosing_function, is_call_to, start, strip_parens};
 use crate::rules::{Finding, Rule, report};
@@ -332,9 +332,12 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
                     Expr::Array(_) | Expr::Dict(_) | Expr::Literal(_)
                 )
             });
-            let mut message = advice(wanted, &t, inferred_type(cx, value).as_deref());
+            let inferred = inferred_type(cx, value);
+            let mut message = advice(wanted, &t, inferred.as_deref());
             if may_be_untyped && matches!(wanted, Fault::Array | Fault::Dictionary) {
                 message.push_str("; if the source is untyped, copy it with `assign()`");
+            } else if holder.kind() != SyntaxKind::CONST {
+                message.push_str(&inferred.map(|t| or_fractions(&t)).unwrap_or_default());
             }
             message
         };
@@ -372,8 +375,11 @@ fn check_untyped_literals(cx: &Context, findings: &mut Vec<Finding>, wanted: Fau
             _ => continue,
         };
         let offset = start(value.syntax());
-        let advice = inferred_type(cx, Some(value))
-            .map_or_else(|| general.to_string(), |t| format!("write `: {t} =`"));
+        let advice = match inferred_type(cx, Some(value)) {
+            None => general.to_string(),
+            Some(t) if holder.kind() == SyntaxKind::CONST => format!("write `: {t} =`"),
+            Some(t) => format!("write `: {t} =`{}", or_fractions(&t)),
+        };
         findings.push(Finding {
             offset,
             message: format!("literal stored as an untyped `{container}`: {advice}"),
@@ -480,6 +486,34 @@ mod tests {
         );
         assert!(d[0].contains("`as Dictionary[K, T]` crashes"), "{d:?}");
         assert!(!d[0].contains("Array"), "{d:?}");
+    }
+
+    /// `var c: Array[int] = [0]` then `c[0] += 0.1` stays at 0, without an error.
+    #[test]
+    fn advice_keeps_fractions() {
+        let advice = |rule: &Rule, source: &str| messages(rule, source).remove(0);
+        for (source, other) in [
+            ("var a := [0, 1]\n", "`Array[float]`"),
+            ("var a: Array = [0, 1]\n", "`Array[float]`"),
+            ("func f(a = [0, 1]):\n\tpass\n", "`Array[float]`"),
+        ] {
+            let message = advice(&UNTYPED_ARRAY, source);
+            assert!(message.contains("Array[int]"), "{message}");
+            assert!(message.contains(other), "{message}");
+        }
+        let message = advice(&UNTYPED_DICTIONARY, "var a := {1: 0, 2: 5}\n");
+        assert!(message.contains("`Dictionary[int, float]`"), "{message}");
+        // A constant does not change, and a class may be named `Point`.
+        for source in [
+            "const A := [0, 1]\n",
+            "const A: Array = [0, 1]\n",
+            "var a := [Point.new()]\n",
+            "var a := [\"x\"]\n",
+            "func l() -> Array[int]:\n\treturn x\nvar a: Array = l()\n",
+        ] {
+            let message = advice(&UNTYPED_ARRAY, source);
+            assert!(!message.contains("fractions"), "{message}");
+        }
     }
 
     #[test]

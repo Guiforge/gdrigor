@@ -1312,6 +1312,8 @@ static func from_dict(data: Dictionary) -> Team:
 
 An `Array` without an element type accepts anything, and the mistake appears far from its cause. This includes `:=` and `const` with a literal, and `Array[Variant]`. `...rest: Array` is fine, since Godot does not let you type it.
 
+For numbers, choose between `int` and `float`: in an `Array[int]`, `a[0] += 0.1` changes nothing and raises no error. The same goes for the values of a `Dictionary`.
+
 ```gdscript
 # Bad
 var cities: Array = []

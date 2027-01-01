@@ -5,8 +5,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{ArrayExpr, AstNode, Expr, ReturnStmt};
 
 use super::{
-    enclosing_loose_virtual, expected_type, infer, is_container, is_object, returned_values,
-    text_keys,
+    enclosing_loose_virtual, expected_type, infer, is_container, is_object, or_fractions,
+    returned_values, text_keys,
 };
 use crate::context::{Context, called_name, enclosing_named_function, start};
 use crate::rules::general::has_imposed_signature;
@@ -81,13 +81,14 @@ fn check_tuple(cx: &Context, findings: &mut Vec<Finding>) {
             continue;
         }
         let types: Vec<Option<String>> = a.elements().map(|e| element_type(cx, e)).collect();
-        let element = shared_type(&types).unwrap_or("T");
+        let list = format!("Array[{}]", shared_type(&types).unwrap_or("T"));
         findings.push(Finding {
             offset: start(statement.syntax()),
             message: format!(
-                "{} values stored by position: write a small class with named fields, or declare \
-                 `-> Array[{element}]` if it is a list",
-                types.len()
+                "{} values stored by position: write a small class with named fields, or if it is \
+                 a list, declare `-> {list}`{}",
+                types.len(),
+                or_fractions(&list)
             ),
         });
     }
@@ -112,7 +113,7 @@ fn shared_type(types: &[Option<String>]) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::findings;
+    use crate::testing::{findings, messages};
 
     #[test]
     fn dictionary_reports() {
@@ -133,6 +134,11 @@ mod tests {
         assert_eq!(findings(&TUPLE_RETURN, source), [2, 4]);
         let calls = "func r() -> Choice:\n\treturn null\nfunc f() -> Array:\n\treturn [r(), r()]\n";
         assert_eq!(findings(&TUPLE_RETURN, calls), [4]);
+        let message = &messages(&TUPLE_RETURN, "func f():\n\treturn [1, 2]\n")[0];
+        assert!(
+            message.contains("`-> Array[int]`, or `Array[float]`"),
+            "{message}"
+        );
     }
 
     #[test]

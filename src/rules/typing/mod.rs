@@ -185,6 +185,17 @@ fn constructed_type(call: &CallExpr) -> Option<String> {
         .then_some(name)
 }
 
+/// What to add to the advice of a type read from a literal. In an `Array[int]`, `a[0] += 0.1` adds
+/// nothing and raises no error.
+fn or_fractions(container: &str) -> String {
+    match container.strip_suffix("int]") {
+        Some(start) if start.ends_with(['[', ' ']) => {
+            format!(", or `{start}float]` if it will hold fractions")
+        }
+        _ => String::new(),
+    }
+}
+
 /// The type shared by all the values; `int` mixed with `float` gives `float`.
 fn common_type(values: impl Iterator<Item = Option<Expr>>) -> Option<String> {
     let is_number = |t: &str| matches!(t, "int" | "float");
