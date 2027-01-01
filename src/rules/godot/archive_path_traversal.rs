@@ -19,7 +19,9 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     // A file that writes `".."` or simplifies a path already looks at where it goes.
     let looks = || {
         cx.nodes::<Literal>(SyntaxKind::LITERAL)
-            .any(|l| string_value(Expr::Literal(l)).is_some_and(|text| text.contains("..")))
+            .filter_map(|l| string_value(Expr::Literal(l)))
+            // Not the dots of `"Downloading..."`.
+            .any(|text| text == ".." || text.contains("../") || text.contains("/.."))
     };
     if !cx.writes("ZIPReader") || !cx.writes("get_files") || cx.writes("simplify_path") || looks() {
         return;
@@ -27,9 +29,15 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for function in cx.nodes::<Func>(SyntaxKind::FUNC) {
         let function = function.syntax();
         let entries = entry_names(function);
-        // `is_safe(entry)`: a function of the project may be the check.
+        // `is_safe(entry)` or `Paths.is_safe(entry)`: a function of the project may be the check.
         let checked = descendants_of::<CallExpr>(function).any(|call| {
-            called_name(&call).is_some_and(|name| cx.project.declares_function(&name))
+            let is_ours = receiver_code(&call).is_none_or(|r| {
+                r == "self"
+                    || r.starts_with(char::is_uppercase)
+                        && cx.project.declarations_of(&r).next().is_some()
+            });
+            is_ours
+                && called_name(&call).is_some_and(|name| cx.project.declares_function(&name))
                 && call.arguments().any(|a| uses(a.syntax(), &entries))
         });
         if checked {
@@ -120,6 +128,14 @@ mod tests {
         let source = "func f(zip: ZIPReader):\n\tvar files := zip.get_files()\n\tfor i in files.size():\n\
                       \t\tvar f := FileAccess.open(\"user://\" + files[i], FileAccess.WRITE_READ)\n";
         assert_eq!(findings(&RULE, source), [4]);
+        let source = format!(
+            "{OPEN}\t\tFileAccess.open(dir + file, FileAccess.WRITE)\n\t\tprint(\"Downloading...\")\n"
+        );
+        assert_eq!(findings(&RULE, &source), [3]);
+        let source = format!(
+            "{OPEN}\t\tFileAccess.open(dir + file, FileAccess.WRITE)\n\nfunc open(_p, _m):\n\tpass\n"
+        );
+        assert_eq!(findings(&RULE, &source), [3]);
     }
 
     #[test]
@@ -130,6 +146,7 @@ mod tests {
             "\t\tFileAccess.open(dir + file.get_file(), FileAccess.WRITE)\n",
             "\t\tFileAccess.open(dir + file, FileAccess.READ)\n",
             "\t\tif is_safe(file):\n\t\t\tFileAccess.open(dir + file, FileAccess.WRITE)\n\nfunc is_safe(_f):\n\tpass\n",
+            "\t\tif Paths.is_safe(file):\n\t\t\tFileAccess.open(dir + file, FileAccess.WRITE)\n\nclass Paths:\n\tstatic func is_safe(_f):\n\t\tpass\n",
         ] {
             assert_eq!(findings(&RULE, &format!("{OPEN}{body}")), [], "{body}");
         }

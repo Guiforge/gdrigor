@@ -46,7 +46,11 @@ fn reads_as_a_word(text: &str) -> bool {
         .iter()
         .any(|c| c.is_lowercase() && c.to_uppercase().any(|upper| letters.contains(&upper)))
         && letters.len() < 4;
-    if letters.len() < 2 || both_cases {
+    // `abcdefghij` and `xyzXYZ` are alphabets.
+    let is_alphabet = ["abc", "ABC", "xyz", "XYZ"]
+        .iter()
+        .any(|run| text.contains(run));
+    if letters.len() < 2 || both_cases || is_alphabet {
         return false;
     }
     let is_word = text.chars().all(char::is_alphabetic);
@@ -92,6 +96,8 @@ mod tests {
             "abc",
             "aeiou",
             "vV",
+            "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",
+            "0123456789ABCDEFabcdef_",
             "xX",
             " .,;:!?",
             "-_ ",

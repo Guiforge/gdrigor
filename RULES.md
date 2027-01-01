@@ -980,7 +980,7 @@ func f(message):
 
 ### archive-path-traversal
 
-*Not in tests.* A zip can hold a file named `../../save.dat`, and `FileAccess.open` follows the `..`: the file lands outside the folder you chose. Skip such names. No alert in a file that writes `".."` or calls `simplify_path`, when the function gives the name to a function of the project, or for `name.get_file()`.
+*Not in tests.* A zip can hold a file named `../../save.dat`, and `FileAccess.open` follows the `..`: the file lands outside the folder you chose. Skip such names. No alert in a file that writes `".."` or `../` in a text, or calls `simplify_path`, when the function gives the name to a function of the project, or for `name.get_file()`.
 
 ```gdscript
 # Bad
