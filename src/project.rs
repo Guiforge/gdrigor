@@ -16,7 +16,7 @@ use crate::rules::general::repeated_string;
 use crate::rules::godot::await_in_live_iteration;
 use crate::rules::test_code::call_graph::{self, Link, NamedRef, Reachability};
 use crate::rules::typing::walked;
-use crate::rules::unused::{unknown_input_action, unused_script};
+use crate::rules::unused::{built_name, unknown_input_action, unused_script};
 use crate::settings::Settings;
 
 /// What a class member declares. Local variables are not listed.
@@ -100,6 +100,8 @@ pub struct Script {
     mentions: Vec<(String, usize, usize)>,
     /// The actions it adds to the `InputMap`, `*` for a computed name, for `unknown-input-action`.
     pub actions: Vec<String>,
+    /// See `built_name::parts`.
+    pub name_parts: Vec<String>,
     /// The signals it makes with `add_user_signal`, for `string-signal-connect`.
     pub user_signals: Vec<String>,
     /// The scripts its text refers to, see `unused_script::referenced`.
@@ -156,6 +158,7 @@ pub fn script(tree: &SyntaxTree, index: &Index, path: &str, settings: &Settings)
         mentions: mentions(index, &members.own_ranges),
         declarations: members.declarations,
         actions: unknown_input_action::added_names(index, "add_action"),
+        name_parts: built_name::parts(index),
         user_signals: unknown_input_action::added_names(index, "add_user_signal"),
         referenced: unused_script::referenced(tree.source()),
         links,

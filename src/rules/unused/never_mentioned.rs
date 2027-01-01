@@ -130,6 +130,19 @@ mod tests {
         let source = "@export var a: int\n@export_range(0, 1) var b: int\n\n\
                       func _process(_d):\n\tpass\n\nfunc _init():\n\tpass\n\nfunc _lost():\n\tpass\n";
         assert_eq!(findings(&FUNCTION, source), [10]);
+        // These texts do not name this function, or would name half of them.
+        for usage in [
+            "print(\"create_menu_\" + n)",
+            "o.call(\"menu_\" + n)",
+            "o.call(f)\n\tvar g = \"create_menu_\" + n",
+            "o.call(\"_\" + n)",
+            "o.call(\"get_\" + n)",
+        ] {
+            let usage = format!("func _ready():\n\t{usage}\n");
+            let source = "func create_menu_file():\n\tpass\nfunc get_file():\n\tpass\n";
+            let found = project_findings(&FUNCTION, &[("a.gd", source), ("b.gd", &usage)]);
+            assert_eq!(found.len(), 2, "{usage}");
+        }
         // `QUIT` keeps its number.
         let menu =
             "enum Menu { OPEN,\nSEPARATOR,\nQUIT = 9,\nLAST }\nvar x := [Menu.OPEN, Menu.QUIT]\n";
@@ -223,6 +236,21 @@ mod tests {
             project_findings(&FUNCTION, &[("base.gd", base), ("child.gd", child)]),
             []
         );
+
+        // A name built at run time.
+        for usage in [
+            "o.call(\"create_menu_\" + n)",
+            "if o.has_method(\"create_menu_%s\" % n): pass",
+            "o.call(n + \"_menu_file\")",
+            "var f = \"create_menu_\" + n + \"_x\"\n\to.call(f)",
+        ] {
+            let usage = format!("func _ready():\n\t{usage}\n");
+            let files = [
+                ("a.gd", "func create_menu_file():\n\tpass\n"),
+                ("b.gd", &usage),
+            ];
+            assert_eq!(project_findings(&FUNCTION, &files), [], "{usage}");
+        }
 
         let loaded_by_path = [
             ("view/title.gd", "class_name Title\n"),
