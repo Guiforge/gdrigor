@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.0
+
+- The Linux programs of the releases are several times faster. They now need glibc 2.35 or later (Ubuntu 22.04, Debian 12): on older or musl systems, build with `cargo install`.
+- Each published program is started on its system before the release goes out.
+
 ## 0.3.0
 
 - New rule `missing-signal-method`: a scene connects a signal to an `_on_...` method that the script does not have.

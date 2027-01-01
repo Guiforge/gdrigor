@@ -52,7 +52,7 @@ repos:
 
 Then run `prek install` or `pre-commit install`. The first run compiles gdrigor, which takes a minute or so.
 
-**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Linux, Windows, macOS), or with [Rust](https://rustup.rs) 1.96 or later:
+**As a program**, from the [releases](https://github.com/Guiforge/gdrigor/releases) (Windows, macOS, and Linux with glibc 2.35 or later, as in Ubuntu 22.04 or Debian 12), or with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
 cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.3.0

@@ -13,8 +13,10 @@ jobs:
     strategy:
       matrix:
         include:
-          - { os: ubuntu-latest, target: x86_64-unknown-linux-musl }
-          - { os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
+          # The oldest Ubuntu, for the oldest glibc: the README says which. Not the static musl
+          # programs, several times slower with several threads.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu }
           - { os: windows-latest, target: x86_64-pc-windows-msvc }
           - { os: macos-latest, target: aarch64-apple-darwin }
           - { os: macos-latest, target: x86_64-apple-darwin }
@@ -40,6 +42,15 @@ jobs:
           rm -f "$NAME"/*.d "$NAME"/*.pdb
           ls "$NAME"/gdrigor*
           if [ "$RUNNER_OS" = Windows ]; then 7z a "$NAME.zip" "$NAME"; else tar czf "$NAME.tar.gz" "$NAME"; fi
+      # The program that was just packed. One that fails stops `publish`.
+      - name: Start the program
+        run: |
+          # An ARM Mac runs an Intel program only with Rosetta.
+          if [ "${{ matrix.target }}" = x86_64-apple-darwin ] && ! arch -x86_64 /usr/bin/true; then
+            echo "::warning::no Rosetta on this image: the x86_64 macOS program was not started"
+          else
+            tests/smoke.sh "$NAME/gdrigor" "${GITHUB_REF_NAME#v}"
+          fi
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ env.NAME }}
