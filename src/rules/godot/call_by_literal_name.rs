@@ -63,6 +63,11 @@ fn message(call: &CallExpr, method: &str, name: &str) -> String {
         .filter(|_| matches!(receiver(call), Some(Expr::Name(_) | Expr::Attribute(_))))
         .map(|o| format!(", unless `{o}` is a `Callable`"))
         .unwrap_or_default();
+    // `emit_signal.call_deferred("done")` would leave the signal as text.
+    let signal = (name == "emit_signal")
+        .then(|| call.arguments().nth(1).and_then(string_value))
+        .flatten();
+    let name = signal.map_or_else(|| name.to_string(), |signal| format!("{signal}.emit"));
     format!("{problem}: write `{prefix}{name}{suffix}(...)`{unless}")
 }
 
@@ -150,6 +155,11 @@ mod tests {
             m.contains("public method") && !m.contains("x._update"),
             "{m}"
         );
+        // `emit_signal.call_deferred("done")` would leave the signal as text.
+        let m = message("x.call_deferred(\"emit_signal\", \"done\", 1)");
+        assert!(m.contains("`x.done.emit.call_deferred(...)`"), "{m}");
+        let m = message("call(\"emit_signal\", k)");
+        assert!(m.contains("`emit_signal(...)`"), "{m}");
         for call in ["call(\"_update\")", "self.call_deferred(\"_update\")"] {
             let m = message(call);
             assert!(m.contains("_update") && !m.contains("public"), "{m}");

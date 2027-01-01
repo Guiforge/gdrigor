@@ -1263,7 +1263,7 @@ func clear():
 
 Nothing checks a method name written as a string in `call`, `call_deferred`, `callv` or `has_method`, so a typo goes unnoticed until the line runs. Call the method directly, or through `method.call_deferred()`. Instead of `has_method`, give the object a type and test it with `is`.
 
-On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too.
+On a `Callable`, `call("text")` passes a value and is fine. If gdrigor cannot see that the object is a `Callable`, declare its type. A name that no variable bears, as in `emit_signal.call_deferred("finished")`, is a method and is fine too, but `finished.emit.call_deferred()` is better: Godot can check it.
 
 ```gdscript
 # Bad
