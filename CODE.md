@@ -84,4 +84,8 @@ After touching a fix, `cargo test godot_prints -- --ignored` runs `src/fix_godot
 
 ## Before a release
 
-`tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, and shows the alerts that appear and disappear. Read every one of them.
+`tests/corpus.sh OLD NEW` runs the last release and the new program on the same public games, without and with `--strict`, and shows the alerts that appear and disappear. Read every one of them. It also fails if a second `--fix` changes something.
+
+By hand, if you have them installed, to find what no test would notice: `cargo mutants` (changes the code, the tests should fail) and `cargo llvm-cov` (lines no test runs).
+
+The tag `vX.Y.Z` is refused unless `Cargo.toml`, `CHANGELOG.md` and `README.md` all say that version. GitHub stops the monthly run after 60 days without a commit: start it again from the Actions tab.
