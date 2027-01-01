@@ -3,6 +3,7 @@
 ## 0.9.0
 
 - New rule `godot3-connect`: `connect("pressed", self, "_on_pressed")` is Godot 3, and connects nothing in Godot 4.
+- New rule `thread-not-joined`: a `Thread` in a local variable that is started and never waited for.
 
 ## 0.8.0
 

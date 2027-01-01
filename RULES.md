@@ -121,6 +121,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [misplaced-doc-comment](#misplaced-doc-comment) | a `##` comment that Godot ignores |
 | [await-emitted-signal](#await-emitted-signal) | an `await` on a signal that was just emitted |
 | [use-after-free](#use-after-free) | an object used after `free()` |
+| [thread-not-joined](#thread-not-joined) | a local thread that nothing waits for |
 | [repeated-lambda-connect](#repeated-lambda-connect) | a lambda connected again on every call |
 | [remove-child-without-free](#remove-child-without-free) | a node removed, then forgotten |
 | [call-by-literal-name](#call-by-literal-name) | `call("name")` instead of a checked call |
@@ -1401,6 +1402,27 @@ func f(node: Node):
 func f(node: Node):
 	print(node.name)
 	node.free()
+```
+
+### thread-not-joined
+
+A `Thread` held by a local variable only is destroyed when the function ends, while it may still run. Godot 4.8 then prints "A Thread object is being destroyed without its completion having been realized": nothing crashes and the function given to `start` still runs to its end, but its result is lost. Keep the thread in a member and call `wait_to_finish()` later: calling it right after `start` would block until the work is done.
+
+No alert if the variable is waited for, returned, stored, passed on or captured by a lambda.
+
+```gdscript
+# Bad
+func load_all():
+	var thread := Thread.new()
+	thread.start(_load)
+# Good
+var _thread := Thread.new()
+
+func load_all():
+	_thread.start(_load)
+
+func _exit_tree():
+	_thread.wait_to_finish()
 ```
 
 ### repeated-lambda-connect

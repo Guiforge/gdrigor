@@ -19,7 +19,7 @@ The numbers below come from a rough prototype script, not from gdrigor, run on t
 
 Only with a real bug to show for it.
 
-- **Threads and servers**: `thread-not-joined`, `rid-not-freed`, `scene-tree-from-thread`, `unlocked-resize`, `server-thread-setting`. The first two found nothing, in the 7 files that start a thread and the 5 that create a RID.
+- **Threads and servers**: `rid-not-freed`, `scene-tree-from-thread`, `unlocked-resize`, `server-thread-setting`, and `thread-not-joined` for a thread kept in a member, as only its local form is checked. `rid-not-freed` found nothing in the 5 files that create a RID.
 - **A signal connected to a node without a script.** None found in the projects tried.
 
 ## Not planned

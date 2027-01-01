@@ -35,6 +35,7 @@ mod repeated_lambda_connect;
 mod shallow_nested_copy;
 mod shared_resource_mutation;
 mod string_signal_connect;
+mod thread_not_joined;
 mod tr_formatted;
 mod tween_without_kill;
 mod typed_array_from_map;
@@ -71,6 +72,7 @@ pub const RULES: &[Rule] = &[
     misplaced_doc_comment::RULE,
     await_emitted_signal::RULE,
     use_after_free::RULE,
+    thread_not_joined::RULE,
     repeated_lambda_connect::RULE,
     remove_child_without_free::RULE,
     call_by_literal_name::RULE,
