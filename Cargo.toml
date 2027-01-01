@@ -11,7 +11,7 @@ categories = ["development-tools"]
 publish = false
 
 [dependencies]
-gdsyntax = "=0.3.0"
+gdsyntax = "=0.3.1"
 
 [profile.release]
 lto = "fat"
