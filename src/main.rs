@@ -339,7 +339,15 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Cli, String> {
     }
     // Anywhere else, every rule about `res://` would be wrong.
     if !is_project(&folder) {
-        return Err(format!("no project.godot in {}", folder.display()));
+        let mut message = format!("no project.godot in {}", folder.display());
+        let near: Vec<_> = nearby_projects(&folder)
+            .iter()
+            .map(|p| format!("`gdrigor {}`", p.display()))
+            .collect();
+        if !near.is_empty() {
+            let _ = write!(message, ": try {}", near.join(" or "));
+        }
+        return Err(message);
     }
     let file = folder.join(settings::FILE_NAME);
     let mut settings = match fs::read_to_string(&file) {
@@ -419,6 +427,26 @@ fn rule_names(list: &OsStr, is_known: impl Fn(&str) -> bool) -> Result<Vec<Strin
 
 fn is_project(folder: impl AsRef<Path>) -> bool {
     folder.as_ref().join("project.godot").is_file()
+}
+
+/// The projects just around a folder that has none: the closest one above, else those just below.
+fn nearby_projects(folder: &Path) -> Vec<PathBuf> {
+    // `..` and not `./..`, `game` and not `./game`.
+    let short = |p: PathBuf| p.strip_prefix(".").map(Path::to_path_buf).unwrap_or(p);
+    let above = std::iter::successors(Some(folder.join("..")), |p| Some(p.join("..")));
+    if let Some(parent) = above.take(3).find(|p| is_project(p)) {
+        return vec![short(parent)];
+    }
+    let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+    let mut below: Vec<_> = entries
+        .map(|e| e.path())
+        .filter(|p| is_project(p))
+        .map(short)
+        .collect();
+    below.sort();
+    // A folder of demos has a hundred.
+    below.truncate(3);
+    below
 }
 
 fn relative(root: &Path, path: &Path) -> String {
@@ -1199,6 +1227,27 @@ mod tests {
             .err()
             .unwrap();
         assert!(message.contains("project.godot"), "{message}");
+    }
+
+    #[test]
+    fn suggests_the_project_just_above_or_below() {
+        let folder = TempFolder::new(
+            "nearby",
+            &[
+                ("repo/game/project.godot", b"".as_slice()),
+                ("repo/game/scripts/ui/a.gd", b""),
+                ("repo/docs/a.md", b""),
+            ],
+        );
+        let message = |path: &str| {
+            let root = folder.0.join(path);
+            parse_arguments(&[root.to_str().unwrap()]).err().unwrap()
+        };
+        let below = format!("try `gdrigor {}`", folder.0.join("repo/game").display());
+        assert!(message("repo").ends_with(&below), "{}", message("repo"));
+        let above = message("repo/game/scripts/ui");
+        assert!(above.ends_with("ui/../..`"), "{above}");
+        assert!(!message("repo/docs").contains("try"));
     }
 
     #[cfg(unix)]
