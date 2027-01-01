@@ -5,9 +5,9 @@ use gdsyntax::ast::{
 };
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, report};
+use super::descendants_of;
 use crate::context::{Context, called_name, enclosing_function, receiver, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "typed-array-from-map",

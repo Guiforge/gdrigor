@@ -15,7 +15,7 @@ use super::{
     type_name,
 };
 use crate::context::{Context, called_name, enclosing_function, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 #[derive(Clone, Copy, PartialEq)]
 enum Fault {
@@ -339,10 +339,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>, wanted: Fault) {
             }
             message
         };
-        findings.push(Finding {
-            offset: start(t.syntax()),
-            message,
-        });
+        report(findings, t.syntax(), message);
     }
     if matches!(wanted, Fault::Array | Fault::Dictionary) {
         check_untyped_literals(cx, findings, wanted);

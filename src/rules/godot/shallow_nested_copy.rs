@@ -3,11 +3,11 @@
 use gdsyntax::ast::{Assignment, AstNode, Expr, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, report};
+use super::descendants_of;
 use crate::context::{
     Context, bool_value, called_name, code, enclosing_function, receiver, start, strip_parens,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "shallow-nested-copy",

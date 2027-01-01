@@ -4,11 +4,11 @@
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ExprStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, report};
+use super::descendants_of;
 use crate::context::{
     Context, called_name, code, enclosing_function, is_local, receiver, receiver_code,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "use-after-free",

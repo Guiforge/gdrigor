@@ -3,11 +3,11 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, AwaitExpr, CallExpr, Expr};
 
-use super::{descendants_of, function, report};
+use super::{descendants_of, function};
 use crate::context::{
     Context, called_name, code, enclosing_function, is_local, receiver_code, start, strip_parens,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "await-killable-tween",

@@ -1,6 +1,8 @@
 //! What a rule is, and the list of rule families.
 
-use crate::context::Context;
+use gdsyntax::SyntaxNode;
+
+use crate::context::{Context, start};
 use crate::suppression;
 
 mod conventions;
@@ -26,6 +28,14 @@ pub struct Rule {
 pub struct Finding {
     pub offset: usize,
     pub message: String,
+}
+
+/// Where the code of the node starts.
+pub fn report(findings: &mut Vec<Finding>, node: &SyntaxNode, message: impl Into<String>) {
+    findings.push(Finding {
+        offset: start(node),
+        message: message.into(),
+    });
 }
 
 /// A finding with its place. The order of the fields is the order of the output.

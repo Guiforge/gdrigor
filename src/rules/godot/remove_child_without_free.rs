@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Var, WhileStmt};
 
-use super::{descendants_of, function, report};
+use super::{descendants_of, function};
 use crate::context::{Context, called_name, code, receiver_code, start};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "remove-child-without-free",

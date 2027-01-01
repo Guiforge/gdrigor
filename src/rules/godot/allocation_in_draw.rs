@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Func};
 
-use super::{direct_children, report, under_null_guard};
+use super::{direct_children, under_null_guard};
 use crate::context::{Context, called_name, receiver_code};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "allocation-in-draw",

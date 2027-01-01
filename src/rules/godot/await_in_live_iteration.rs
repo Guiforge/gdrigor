@@ -3,9 +3,9 @@
 use gdsyntax::ast::{AstNode, AwaitExpr, Expr, ForStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, enclosing_function, function, report};
+use super::{descendants_of, enclosing_function, function};
 use crate::context::{Context, code, is_local, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "await-in-live-iteration",

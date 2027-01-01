@@ -3,9 +3,9 @@
 use gdsyntax::ast::{AstNode, AwaitExpr, CallExpr, Expr, ExprStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, report};
+use super::descendants_of;
 use crate::context::{Context, called_name, code, receiver_code, strip_parens, strip_self};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "await-emitted-signal",

@@ -3,9 +3,9 @@
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, AwaitExpr, CallExpr, Func, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, direct_children, report};
+use super::{descendants_of, direct_children};
 use crate::context::{Context, bool_value, code, start, strip_self};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "await-in-process",

@@ -3,9 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use super::report;
 use crate::context::{Context, code, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "inexact-float-equality",

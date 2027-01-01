@@ -3,9 +3,9 @@
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Func, ParamList, Var};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{descendants_of, function, report};
+use super::{descendants_of, function};
 use crate::context::{Context, called_name, code, receiver, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 // Setup functions (`install`, `wire`...) run once per emitter, so only functions whose name says
 // they run again are checked: on a real project, every other hit was a false alarm.

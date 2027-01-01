@@ -3,9 +3,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssignOp, Assignment, AstNode, CallExpr, Expr, Var};
 
-use super::{descendants_of, function, report};
+use super::{descendants_of, function};
 use crate::context::{Context, called_name, is_local, receiver_code, start, strip_self};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "tween-without-kill",

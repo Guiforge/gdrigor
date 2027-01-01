@@ -4,9 +4,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, GetNodeExpr};
 use gdsyntax::literal::LiteralValue;
 
-use super::report;
 use crate::context::{Context, literal};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "fragile-node-path",

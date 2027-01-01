@@ -3,9 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, Expr, Param, Type, Var};
 
-use super::report;
 use crate::context::{Context, bool_value, called_name, code, receiver_code, string_value};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "objects-from-file",

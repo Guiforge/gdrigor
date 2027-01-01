@@ -3,12 +3,12 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, Var};
 
-use super::{descendants_of, report};
+use super::descendants_of;
 use crate::context::{
     Context, called_name, code, enclosing_function, receiver_code, start, string_value,
     strip_parens,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "shared-resource-mutation",

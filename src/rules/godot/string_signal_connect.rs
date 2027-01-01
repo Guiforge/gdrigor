@@ -2,9 +2,8 @@
 
 use gdsyntax::ast::{AstNode, Expr};
 
-use super::report;
 use crate::context::{Context, called_name, receiver, string_value};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "string-signal-connect",

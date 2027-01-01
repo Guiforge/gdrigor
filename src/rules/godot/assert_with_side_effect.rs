@@ -3,9 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AssertStmt, AstNode, CallExpr, Expr};
 
-use super::report;
 use crate::context::{Context, called_name, receiver};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "assert-with-side-effect",

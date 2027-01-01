@@ -3,8 +3,8 @@
 use gdsyntax::ast::{Assignment, AstNode, Func, IfStmt};
 use gdsyntax::{SyntaxKind, SyntaxNode};
 
-use super::{Finding, Rule};
-use crate::context::{code, enclosing_function, start};
+use super::Rule;
+use crate::context::{code, enclosing_function};
 
 mod allocation_in_draw;
 mod assert_with_side_effect;
@@ -61,13 +61,6 @@ pub const RULES: &[Rule] = &[
     call_by_literal_name::RULE,
     inexact_float_equality::RULE,
 ];
-
-fn report(findings: &mut Vec<Finding>, node: &SyntaxNode, message: impl Into<String>) {
-    findings.push(Finding {
-        offset: start(node),
-        message: message.into(),
-    });
-}
 
 fn function(node: &SyntaxNode) -> Option<Func> {
     node.ancestors().find_map(Func::cast)

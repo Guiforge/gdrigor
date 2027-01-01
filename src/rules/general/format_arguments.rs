@@ -3,8 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use crate::context::{Context, start, string_value, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, string_value, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "format-arguments",
@@ -35,10 +35,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             }
             _ => continue,
         };
-        findings.push(Finding {
-            offset: start(binary.syntax()),
-            message,
-        });
+        report(findings, binary.syntax(), message);
     }
 }
 

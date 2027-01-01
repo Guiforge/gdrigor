@@ -4,8 +4,8 @@ use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 use gdsyntax::literal::LiteralValue;
 
-use crate::context::{Context, literal, start, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::context::{Context, literal, strip_parens};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "size-zero",
@@ -18,10 +18,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let Some(message) = message(&comparison) else {
             continue;
         };
-        findings.push(Finding {
-            offset: start(comparison.syntax()),
-            message: message.to_string(),
-        });
+        report(findings, comparison.syntax(), message);
     }
 }
 

@@ -3,9 +3,8 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr, Param, Type, Var};
 
-use super::report;
 use crate::context::{Context, called_name, code, receiver, string_value, strip_parens};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "call-by-literal-name",

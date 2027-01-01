@@ -2,11 +2,10 @@
 
 use gdsyntax::ast::{AstNode, BinaryExpr, BinaryOp, Expr};
 
-use super::report;
 use crate::context::{
     Context, called_name, receiver_code, string_content, string_value, strip_parens,
 };
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "load-user-resource",

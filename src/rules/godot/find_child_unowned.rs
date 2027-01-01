@@ -2,9 +2,8 @@
 
 use gdsyntax::ast::AstNode;
 
-use super::report;
 use crate::context::{Context, called_name};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const RULE: Rule = Rule {
     name: "find-child-unowned",

@@ -4,9 +4,9 @@
 use gdsyntax::SyntaxKind;
 use gdsyntax::ast::{AstNode, CallExpr, Expr};
 
-use super::{function, report};
+use super::function;
 use crate::context::{Context, called_name, receiver_code, string_value};
-use crate::rules::{Finding, Rule};
+use crate::rules::{Finding, Rule, report};
 
 pub const IN_LOOP: Rule = Rule {
     name: "regex-in-loop",
