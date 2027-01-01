@@ -10,7 +10,7 @@ use crate::rules::{Finding, Rule};
 
 pub const RULE: Rule = Rule {
     name: "duplicated-load",
-    skip_tests: false,
+    skip_tests: true,
     check,
 };
 
@@ -46,7 +46,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::{findings, messages};
+    use crate::testing::{findings, messages, project_findings};
 
     #[test]
     fn reports() {
@@ -67,5 +67,7 @@ mod tests {
     fn stays_quiet() {
         let source = "const A = preload(\"res://a.gd\")\nfunc f(c: String):\n\tvar _b = load(\"res://b.gd\")\n\tvar _c = load(c)\n\tvar _d = load(c)\n\tvar _e = ResourceLoader.load(\"res://a.gd\")\n";
         assert_eq!(findings(&RULE, source), []);
+        let twice = "func f():\n\tg(load(\"a\"))\n\tg(load(\"a\"))\n";
+        assert_eq!(project_findings(&RULE, &[("test_a.gd", twice)]), []);
     }
 }
