@@ -51,15 +51,26 @@ pub struct Declaration {
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct Mentions {
     /// In code the player runs.
-    pub game: usize,
-    /// In the code of tests and tools, see `Settings::is_test`.
-    pub tests: usize,
+    pub code: usize,
     /// As a word of a string in code the player runs.
-    pub game_strings: usize,
+    pub strings: usize,
+    /// In the code of tests and tools, see `Settings::is_test`.
+    pub test_code: usize,
     /// As a word of a string in tests and tools.
     pub test_strings: usize,
     /// As a word of a `.tscn`, `.tres`, `.cfg` or `project.godot`.
     pub scenes: usize,
+}
+
+impl Mentions {
+    /// By the game: its code, its strings or its scenes.
+    pub fn by_game(self) -> bool {
+        self.code + self.strings + self.scenes > 0
+    }
+
+    pub fn by_tests(self) -> bool {
+        self.test_code + self.test_strings > 0
+    }
 }
 
 pub struct Script {
@@ -299,11 +310,11 @@ impl Project {
             for (name, in_code, in_strings) in script.mentions.drain(..) {
                 let mentions = &mut names.entry(name).or_default().mentions;
                 if script.is_test {
-                    mentions.tests += in_code;
+                    mentions.test_code += in_code;
                     mentions.test_strings += in_strings;
                 } else {
-                    mentions.game += in_code;
-                    mentions.game_strings += in_strings;
+                    mentions.code += in_code;
+                    mentions.strings += in_strings;
                 }
             }
             for (index, declaration) in script.declarations.iter().enumerate() {
@@ -459,9 +470,9 @@ mod tests {
             ("x.tscn", "[connection signal=\"s\" method=\"f\"]\n"),
         ]);
         let expected = Mentions {
-            game: 1,
-            tests: 2,
-            game_strings: 1,
+            code: 1,
+            strings: 1,
+            test_code: 2,
             test_strings: 1,
             scenes: 1,
         };

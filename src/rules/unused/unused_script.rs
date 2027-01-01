@@ -25,9 +25,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
     });
     let class_mentioned = cx.declarations().iter().any(|d| {
         let m = project.mentions(&d.name);
-        d.kind == Kind::Class
-            && d.parent.is_none()
-            && m.game + m.tests + m.game_strings + m.test_strings + m.scenes > 0
+        d.kind == Kind::Class && d.parent.is_none() && (m.by_game() || m.by_tests())
     });
     // GUT and `GdUnit4` find their tests by file name.
     let test_suite = cx.is_test()

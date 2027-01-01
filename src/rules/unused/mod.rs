@@ -58,7 +58,7 @@ fn unused_by_game<'a>(
         }
         let mentions = project.mentions(&d.name);
         // Nearly every declaration stops here, so what follows can be slower.
-        if d.exported || mentions.game + mentions.game_strings + mentions.scenes > 0 {
+        if d.exported || mentions.by_game() {
             return None;
         }
         let used = match d.kind {

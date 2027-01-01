@@ -50,7 +50,7 @@ pub const ENUM_MEMBER: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>, kind: Kind, problem: &str) {
     for (d, mentions) in unused_by_game(cx, |k| k == kind) {
-        if mentions.tests + mentions.test_strings == 0 {
+        if !mentions.by_tests() {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!("{problem}: remove `{}`", d.name),

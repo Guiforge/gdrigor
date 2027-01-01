@@ -18,7 +18,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         let mentions = cx.project.mentions(&d.name);
         // `unused-function` already reports a name that nobody writes.
         if d.kind == Kind::Function
-            && mentions.game + mentions.tests > 0
+            && mentions.code + mentions.test_code > 0
             && !reachability.reached.contains(&(script, d.name.clone()))
         {
             findings.push(Finding {

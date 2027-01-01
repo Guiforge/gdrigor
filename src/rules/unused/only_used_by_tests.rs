@@ -12,7 +12,7 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for (d, mentions) in unused_by_game(cx, |_| true) {
-        if mentions.tests > 0 {
+        if mentions.test_code > 0 {
             findings.push(Finding {
                 offset: d.offset,
                 message: format!(
