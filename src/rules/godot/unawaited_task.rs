@@ -14,6 +14,10 @@ pub const RULE: Rule = Rule {
 };
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
+    // A task can keep its own number, for another line to wait on.
+    if cx.writes("get_caller_task_id") || cx.writes("get_caller_group_id") {
+        return;
+    }
     for statement in cx.nodes::<ExprStmt>(SyntaxKind::EXPR_STMT) {
         let Some(Expr::Call(call)) = statement.expr() else {
             continue;
@@ -85,5 +89,9 @@ mod tests {
             let source = format!("func f(work, pool):\n\t{line}\n");
             assert_eq!(findings(&RULE, &source), [], "{line}");
         }
+        // The task hands its own number to whoever waits for it.
+        let source = "func f():\n\tWorkerThreadPool.add_task(g)\nfunc g():\n\t\
+                      _id = WorkerThreadPool.get_caller_task_id()\n";
+        assert_eq!(findings(&RULE, source), []);
     }
 }
