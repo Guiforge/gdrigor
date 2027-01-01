@@ -38,3 +38,17 @@ func _validate_property(p: Dictionary) -> void:
 func sorted_by_name(list) -> void:
 	list.sort_custom(func(a: Dictionary, b: Dictionary): return a.name < b.name)
 	var compare := func(a: Dictionary): return a.name # reported
+
+
+# Parsed JSON has no content type.
+func parsed(text: String, json: JSON, o) -> void:
+	var direct: Dictionary = JSON.parse_string(text)
+	var from_data := json.get_data() as Dictionary
+	var data: Variant = JSON.parse_string(text)
+	if not data is Dictionary:
+		return
+	var tested: Dictionary = data
+	if json.data is Dictionary:
+		var tested_data: Dictionary = json.data
+	var data_of_json: Dictionary = json.data
+	var untested: Dictionary = o.stock # reported

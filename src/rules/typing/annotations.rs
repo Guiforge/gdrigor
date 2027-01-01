@@ -17,8 +17,8 @@ use super::{
     is_loose_virtual, is_object, or_fractions, returns, returns_any, type_name,
 };
 use crate::context::{
-    Context, called_name, code, enclosing_function, is_call_to, receiver_code, start, strip_parens,
-    strip_self,
+    Context, called_name, code, enclosing_function, is_call_to, receiver_code, same_code, start,
+    strip_parens, strip_self,
 };
 use crate::rules::{Finding, Rule, report};
 
@@ -31,9 +31,11 @@ enum Fault {
     Variant,
 }
 
-/// Engine methods that return dictionaries or the arrays of a mesh: no other type can be written.
+/// Engine methods that return dictionaries, parsed JSON or the arrays of a mesh: no other type can
+/// be written.
 const ENGINE_METHODS: &[&str] = &[
     "commit_to_arrays",
+    "get_data",
     "get_date_dict_from_system",
     "get_datetime_dict_from_system",
     "get_datetime_dict_from_unix_time",
@@ -50,6 +52,7 @@ const ENGINE_METHODS: &[&str] = &[
     "get_version_info",
     "intersect_ray",
     "intersect_shape",
+    "parse_string",
     "surface_get_arrays",
 ];
 
@@ -189,9 +192,29 @@ fn inferred_type(cx: &Context, value: Option<Expr>) -> Option<String> {
 
 /// The value comes from an engine method, and no project function shares its name.
 fn is_from_engine(cx: &Context, value: Expr) -> bool {
-    matches!(strip_parens(value), Expr::Call(call)
-        if called_name(&call).is_some_and(|n| ENGINE_METHODS.contains(&n.as_str())
-            && cx.project.return_type(&n).is_none()))
+    match strip_parens(value) {
+        Expr::Call(call) => called_name(&call).is_some_and(|n| {
+            ENGINE_METHODS.contains(&n.as_str()) && cx.project.return_type(&n).is_none()
+        }),
+        // `json.data`, unless it is the `data` of a project class.
+        Expr::Attribute(a) => {
+            a.name().is_some_and(|n| n.text() == "data")
+                && cx.writes("JSON")
+                && cx.project.declarations_of("data").next().is_none()
+        }
+        _ => false,
+    }
+}
+
+/// Under `if data is Dictionary:`, the value was a `Variant`, such as parsed JSON: nothing says what
+/// it contains.
+fn is_type_tested(value: &Expr) -> bool {
+    enclosing_function(value.syntax())
+        .iter()
+        .flat_map(SyntaxNode::descendants)
+        .filter_map(TypeTestExpr::cast)
+        .filter_map(|test| test.operand())
+        .any(|operand| same_code(operand.syntax(), value.syntax()))
 }
 
 /// `arrays.resize(Mesh.ARRAY_MAX)`: each position has its own type, and the engine wants a bare
@@ -386,7 +409,7 @@ fn is_covered(cx: &Context, t: &Type, holder: &SyntaxNode, fault: Fault) -> bool
             let value = holder.children().find_map(Expr::cast);
             !is_array
                 && matches!(value.clone().map(strip_parens), Some(Expr::Dict(d)) if is_object(cx, &d))
-                || value.is_some_and(|v| is_from_engine(cx, v))
+                || value.is_some_and(|v| is_type_tested(&v) || is_from_engine(cx, v))
                 || is_array && is_mesh_array(cx, holder)
         }
     }

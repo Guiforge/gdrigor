@@ -1295,6 +1295,17 @@ Take care when you add a type: an untyped container cannot be assigned to a type
 
 Virtual methods of Godot, like `_get_property_list` or `_can_drop_data`, keep the signature that the engine imposes. They are not reported. Neither are the parameters of a lambda given to a call, as in `list.sort_custom(func(a: Dictionary, b: Dictionary): ...)`: give `list` a type first.
 
+Parsed JSON has no content type, so a bare `Dictionary` or `Array` is fine there: for the result of `JSON.parse_string`, for `json.data`, and for any value tested with `is`. Test the value, because a damaged file gives `null`:
+
+```gdscript
+func load_game(text: String) -> void:
+	var parsed: Variant = JSON.parse_string(text)
+	if not parsed is Dictionary:
+		return
+	var data: Dictionary = parsed
+	gold = data.get("gold", 0)
+```
+
 Code that turns an object into a dictionary and back, to save it, is not reported either. gdrigor recognizes a static function that returns its own class, and a `return {...}` where each value is the field of the same name: `x`, `self.x`, `x.duplicate()`, `x.to_dict()` or `x.map(...)`. [well_typed.gd](src/rules/typing/well_typed.gd) is a complete example.
 
 ```gdscript
