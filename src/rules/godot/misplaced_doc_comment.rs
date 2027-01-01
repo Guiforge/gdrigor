@@ -43,7 +43,8 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         };
         // The first block of the header documents the script, even when detached.
         let of_script = index == 0 && usize::from(comment.text_range().start()) < header;
-        if of_script || comment.text().starts_with("###") || is_plain_comment(cx, comment) {
+        let banner = block.iter().any(|(_, c)| is_banner(c.text()));
+        if of_script || banner || is_plain_comment(cx, comment) {
             continue;
         }
         let cause = if is_between_annotation_and_declaration(comment) {
@@ -74,6 +75,19 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             message: format!("Godot ignores this `##` (line {}): {cause}", first + 1),
         });
     }
+}
+
+/// `## vars ######` or `## ---- x ----` decorates the file, it documents nothing. `###` too.
+fn is_banner(comment: &str) -> bool {
+    let decoration = |text: &str| {
+        let mut chars = text.chars();
+        chars.next().is_some_and(|first| {
+            "#-=*~".contains(first) && chars.take(2).filter(|c| *c == first).count() == 2
+        })
+    };
+    let text = comment.trim_start_matches("##").trim();
+    let backwards: String = text.chars().rev().take(3).collect();
+    comment.starts_with("###") || decoration(text) || decoration(&backwards)
 }
 
 /// After a `##` block and a blank line: another blank line, or the block that documents what follows.
@@ -201,5 +215,15 @@ mod tests {
         ] {
             assert_eq!(findings(&RULE, source), [], "{source}");
         }
+    }
+    #[test]
+    fn stays_quiet_on_banners() {
+        for banner in ["## vars ######", "## ---- x ----", "## ==== x", "## x ~~~"] {
+            let source = format!("{HEADER}{banner}\n\nconst A := 1\n");
+            assert_eq!(findings(&RULE, &source), [], "{banner}");
+        }
+        // Two characters are not a banner.
+        let source = format!("{HEADER}## see --fix\n\nconst A := 1\n");
+        assert_eq!(findings(&RULE, &source), [3]);
     }
 }
