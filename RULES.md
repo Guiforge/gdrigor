@@ -97,6 +97,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [load-user-resource](#load-user-resource) | `load` on a `user://` file |
 | [expression-from-data](#expression-from-data) | a received text run as code |
 | [archive-path-traversal](#archive-path-traversal) | a file from a zip that can be written outside its folder |
+| [tr-formatted](#tr-formatted) | a text formatted before it is translated |
 | [unchecked-file-open](#unchecked-file-open) | a file used without checking that it opened |
 | [await-killable-tween](#await-killable-tween) | waiting for a tween that can be killed |
 | [tween-without-kill](#tween-without-kill) | a tween restarted without killing the old one |
@@ -976,6 +977,19 @@ func f(zip: ZIPReader):
 		if ".." in file:
 			continue
 		FileAccess.open("user://mods/" + file, FileAccess.WRITE)
+```
+
+### tr-formatted
+
+`tr` looks its text up in the translations. `tr("Score: %d" % score)` looks up `Score: 12`, which is in none of them. Translate first, then format. Only a written text with a space is reported: `tr("ITEM_%s" % id)` builds a key, on purpose.
+
+```gdscript
+# Bad
+func f(score):
+	return tr("Score: %d" % score)
+# Good
+func f(score):
+	return tr("Score: %d") % score
 ```
 
 ### unchecked-file-open

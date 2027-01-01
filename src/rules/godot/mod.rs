@@ -33,6 +33,7 @@ mod repeated_lambda_connect;
 mod shallow_nested_copy;
 mod shared_resource_mutation;
 mod string_signal_connect;
+mod tr_formatted;
 mod tween_without_kill;
 mod typed_array_from_map;
 mod unbound_tree_tween;
@@ -44,6 +45,7 @@ pub const RULES: &[Rule] = &[
     load_user_resource::RULE,
     expression_from_data::RULE,
     archive_path_traversal::RULE,
+    tr_formatted::RULE,
     unchecked_file_open::RULE,
     await_killable_tween::RULE,
     tween_without_kill::RULE,

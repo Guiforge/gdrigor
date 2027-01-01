@@ -10,6 +10,7 @@ Rules about data that comes from elsewhere, and a few silent mistakes.
 - `typed-array-from-map` also reports the `[...]` of a ternary and `d.get(key, [])` stored in a typed array.
 - New rule `strip-characters`: `lstrip("res://")` removes letters, not a prefix.
 - New rule `or-literal`: `x == 1 or 2` is always true.
+- New rule `tr-formatted`: `tr("Score: %d" % 3)` is never translated.
 
 ## 0.5.0
 
