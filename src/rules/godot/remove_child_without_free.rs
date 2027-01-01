@@ -1,7 +1,7 @@
 //! A removed node that nothing holds stays in memory until the game quits.
 
-use gdsyntax::SyntaxKind;
-use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, Var, WhileStmt};
+use gdsyntax::ast::{Assignment, AstNode, CallExpr, Expr, ForStmt, NameRef, Var, WhileStmt};
+use gdsyntax::{SyntaxKind, SyntaxNode};
 
 use super::descendants_of;
 use crate::context::{Context, code, enclosing_named_function, is_call_to, receiver_code, start};
@@ -15,51 +15,21 @@ pub const RULE: Rule = Rule {
 
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for call in cx.calls(&["remove_child"]) {
-        let removed = match call.arguments().next() {
-            Some(e @ Expr::Name(_)) => e,
-            Some(e) if drains_children(&call, &e) => {
-                report(
-                    findings,
-                    call.syntax(),
-                    "child removed then dropped: keep it in a variable and `queue_free()` it",
-                );
-                continue;
-            }
-            _ => continue,
+        let Some(removed) = call.arguments().next() else {
+            continue;
+        };
+        if drains_children(&call, &removed) {
+            report(
+                findings,
+                call.syntax(),
+                "child removed then dropped: keep it in a variable and `queue_free()` it",
+            );
+        }
+        let (Expr::Name(_), Some(f)) = (&removed, enclosing_named_function(call.syntax())) else {
+            continue;
         };
         let name = code(removed.syntax());
-        let Some(f) = enclosing_named_function(call.syntax()) else {
-            continue;
-        };
-        // Only a loop over the children, or a local taken from the tree or created here: a
-        // member, a parameter or a list element is held elsewhere.
-        let iterated = descendants_of::<ForStmt>(f.syntax())
-            .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
-            .filter_map(|for_loop| for_loop.iterable())
-            .any(|i| matches!(&i, Expr::Call(c) if is_call_to(c, &["get_children"])));
-        let owned = descendants_of::<Var>(f.syntax())
-            .filter(|v| v.name().is_some_and(|n| n.text() == name))
-            .filter_map(|v| v.initializer())
-            .any(|i| taken_or_created(&i));
-        if !iterated && !owned {
-            continue;
-        }
-        let end = usize::from(call.syntax().text_range().end());
-        let used_later = f.syntax().descendants().filter_map(Expr::cast).any(|e| {
-            matches!(e, Expr::Name(_)) && code(e.syntax()) == name && start(e.syntax()) >= end
-        });
-        // Stored before the removal is still held.
-        let kept = descendants_of::<CallExpr>(f.syntax())
-            .filter(|c| !is_call_to(c, &["add_child", "remove_child"]))
-            .any(|c| c.arguments().any(|a| holds(&a, &name)))
-            || descendants_of::<Assignment>(f.syntax())
-                .any(|a| a.value().is_some_and(|v| holds(&v, &name)))
-            || descendants_of::<Var>(f.syntax())
-                .any(|v| v.initializer().is_some_and(|i| holds(&i, &name)));
-        // `queue_free()` before the removal works just as well.
-        let freed = descendants_of::<CallExpr>(f.syntax())
-            .any(|c| is_call_to(&c, &["queue_free"]) && receiver_code(&c).as_ref() == Some(&name));
-        if !used_later && !kept && !freed {
+        if is_taken_here(f.syntax(), &name) && !is_used_or_freed(f.syntax(), &call, &name) {
             report(
                 findings,
                 call.syntax(),
@@ -67,6 +37,37 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
             );
         }
     }
+}
+
+/// A loop over the children, or a local taken from the tree or created here. A member, a parameter
+/// or a list element is held elsewhere.
+fn is_taken_here(function: &SyntaxNode, name: &str) -> bool {
+    let iterated = descendants_of::<ForStmt>(function)
+        .filter(|for_loop| for_loop.variable().is_some_and(|n| n.text() == name))
+        .filter_map(|for_loop| for_loop.iterable())
+        .any(|i| matches!(&i, Expr::Call(c) if is_call_to(c, &["get_children"])));
+    iterated
+        || descendants_of::<Var>(function)
+            .filter(|v| v.name().is_some_and(|n| n.text() == name))
+            .filter_map(|v| v.initializer())
+            .any(|i| taken_or_created(&i))
+}
+
+/// The function uses the node after its removal, or stores or frees it, even before.
+fn is_used_or_freed(function: &SyntaxNode, removal: &CallExpr, name: &str) -> bool {
+    let end = usize::from(removal.syntax().text_range().end());
+    descendants_of::<NameRef>(function)
+        .any(|n| code(n.syntax()) == name && start(n.syntax()) >= end)
+        || descendants_of::<Assignment>(function)
+            .any(|a| a.value().is_some_and(|v| holds(&v, name)))
+        || descendants_of::<Var>(function).any(|v| v.initializer().is_some_and(|i| holds(&i, name)))
+        || descendants_of::<CallExpr>(function).any(|c| {
+            let frees =
+                is_call_to(&c, &["queue_free"]) && receiver_code(&c).is_some_and(|r| r == name);
+            frees
+                || !is_call_to(&c, &["add_child", "remove_child"])
+                    && c.arguments().any(|a| holds(&a, name))
+        })
 }
 
 /// Whether the value keeps the node, alone or in a list: `c.name` does not.
