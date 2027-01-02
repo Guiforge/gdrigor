@@ -135,9 +135,19 @@ fn advice(fault: Fault, t: &Type, inferred: Option<&str>) -> String {
                     .unwrap_or_else(|| "SomeClass".to_string());
                 format!("Dictionary[{key}, SomeClass]")
             };
+            // A constant holds no object, and misreads packed arrays: `packed-array-in-constant`.
+            let in_constant = t
+                .syntax()
+                .parent()
+                .is_some_and(|p| p.kind() == SyntaxKind::CONST);
+            let first = if in_constant {
+                "make it a `static var`, then "
+            } else {
+                ""
+            };
             format!(
                 "`{written}` leaves its content untyped, and Godot refuses nested typed \
-                 containers: write `{typed}` with a small class (or a `PackedInt32Array` for \
+                 containers: {first}write `{typed}` with a small class (or a `PackedInt32Array` for \
                  lists of integers)"
             )
         }
@@ -610,6 +620,20 @@ mod tests {
         let source = "var a: Dictionary[String, Variant]\nvar b: Dictionary[String, int]\nvar c: Dictionary[String, Variant] = {\"x\": 1, \"y\": 2}\n";
         assert_eq!(findings(&VARIANT_VALUE, source), [1]);
         assert_eq!(findings(&UNTYPED_DICTIONARY, source), []);
+    }
+
+    /// A constant holds no object, and Godot misreads the packed arrays it contains.
+    #[test]
+    fn nested_container_in_a_constant() {
+        for line in [
+            "const A: Array[Array] = [[1]]",
+            "const A: Dictionary[String, Array] = {\"a\": [1]}",
+        ] {
+            let message = &messages(&NESTED_CONTAINER, &format!("{line}\n"))[0];
+            assert!(message.contains("make it a `static var`"), "{message}");
+        }
+        let message = &messages(&NESTED_CONTAINER, "var a: Array[Array]\n")[0];
+        assert!(!message.contains("static"), "{message}");
     }
 
     #[test]

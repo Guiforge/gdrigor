@@ -14,8 +14,8 @@ pub const RULE: Rule = Rule {
 };
 
 // Only the literals: Godot converts a named constant, and a key. Even `[]` is read wrong.
-// shortcut: quiet on `= OTHER_TABLE` and `["a"] + ["b"]`, which break too; follow them if bugs
-// hide there.
+// shortcut: quiet on `= OTHER_TABLE`, `["a"] + ["b"]` and `["a"] if A else ["b"]`, which break too;
+// follow them if bugs hide there.
 fn check(cx: &Context, findings: &mut Vec<Finding>) {
     for constant in cx.nodes::<Const>(SyntaxKind::CONST) {
         let Some(declared) = constant.declared_type() else {
@@ -30,7 +30,7 @@ fn check(cx: &Context, findings: &mut Vec<Finding>) {
         if !(element.starts_with("Packed") && element.ends_with("Array")) {
             continue;
         }
-        let holds_literal = match constant.initializer() {
+        let holds_literal = match constant.initializer().map(strip_parens) {
             Some(Expr::Array(a)) => a.elements().any(is_array),
             Some(Expr::Dict(d)) => d.entries().filter_map(|e| e.value()).any(is_array),
             _ => false,
@@ -71,6 +71,7 @@ mod tests {
             r#"const T: Dictionary[String, PackedStringArray] = {"x": (["a"])}"#,
             r#"const T: Dictionary[String, PackedStringArray] = {"x": A, "y": []}"#,
             r#"const T: Dictionary[int, PackedInt32Array] = {1: [1], 2: [2]}"#,
+            r#"const T: Array[PackedStringArray] = ([["a"]])"#,
             "const T: Array[PackedColorArray] = [[Color.RED]]",
             "const T: Array[PackedByteArray] = [[]]",
         ] {
