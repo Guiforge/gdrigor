@@ -106,6 +106,7 @@ By default, only rules about code that misbehaves, crashes, does nothing or misl
 | [await-in-process](#await-in-process) | an `await` in code that runs every frame |
 | [load-in-process](#load-in-process) | a load or a search on every frame |
 | [typed-array-from-map](#typed-array-from-map) | an untyped array, as from `map`, stored in a typed array |
+| [packed-array-in-constant](#packed-array-in-constant) | a `const` table of packed arrays that Godot reads wrong |
 | [shallow-nested-copy](#shallow-nested-copy) | a copy that still shares its content |
 | [assert-with-side-effect](#assert-with-side-effect) | an action hidden in an `assert` |
 | [godot3-connect](#godot3-connect) | `connect` written as in Godot 3 |
@@ -1177,6 +1178,17 @@ func f(numbers):
 func f(numbers):
 	var a: Array[int] = []
 	a.assign(numbers.map(absi))
+```
+
+### packed-array-in-constant
+
+In a `const` typed `Array[PackedStringArray]` or `Dictionary[K, PackedStringArray]`, Godot keeps each `[...]` as an `Array`, then reads it as a packed array: wrong size, empty or zero values, or a crash. All the `Packed...Array` types do it, even for `[]`. Seen in Godot 4.8, the only version tried. Use a `static var`, or `Array` as the element type: `Dictionary[K, Array]`.
+
+```gdscript
+# Bad
+const NAMES: Dictionary[String, PackedStringArray] = {"north": ["Ada", "Bo"]}
+# Good
+static var names: Dictionary[String, PackedStringArray] = {"north": ["Ada", "Bo"]}
 ```
 
 ### shallow-nested-copy

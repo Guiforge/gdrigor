@@ -37,7 +37,7 @@ By default, only what misbehaves, crashes, does nothing or misleads:
 
 With `strict = true`, also what works and could be written better: `Array` and `Dictionary` without types, names, long functions, `size() == 0`, code left in comments, the same block of code copied twice.
 
-[All 130 rules](RULES.md), each with a bad and a good example.
+[All 131 rules](RULES.md), each with a bad and a good example.
 
 ## Against AI slop
 
@@ -78,7 +78,7 @@ gdrigor will not tell you whether the game is fun, or whether the code does what
 ```yaml
 repos:
   - repo: https://github.com/Guiforge/gdrigor
-    rev: v0.11.0
+    rev: v0.12.0
     hooks:
       - id: gdrigor
         args: [game]  # the folder of project.godot, if it is not the root
@@ -99,7 +99,7 @@ The programs are not signed: if macOS refuses one, run `xattr -d com.apple.quara
 Or build it with [Rust](https://rustup.rs) 1.96 or later:
 
 ```sh
-cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.11.0
+cargo install --locked --git https://github.com/Guiforge/gdrigor --tag v0.12.0
 gdrigor path/to/project
 ```
 
@@ -124,7 +124,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - run: curl -fsSL https://github.com/Guiforge/gdrigor/releases/download/v0.11.0/gdrigor-v0.11.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
+      - run: curl -fsSL https://github.com/Guiforge/gdrigor/releases/download/v0.12.0/gdrigor-v0.12.0-x86_64-unknown-linux-gnu.tar.gz | tar xz -C "$RUNNER_TEMP" --strip-components=1
       - run: '"$RUNNER_TEMP/gdrigor" --format github .' # or the folder of project.godot
 ```
 
@@ -172,7 +172,7 @@ Facts as of January 2027, read from each project's code and documentation. Somet
 
 | Tool | Lint rules | Reads | Fixes and formats | In the editor | CI output | Silence in a comment |
 | --- | --- | --- | --- | --- | --- | --- |
-| **gdrigor** (Rust)<br>new, v0.11.0, Jan 2027 | 130 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
+| **gdrigor** (Rust)<br>new, v0.12.0, Jan 2027 | 131 | the whole project, scenes and `project.godot` included | fixes a few rules, no formatter | no | text, JSON, GitHub | yes, and `--add-ignores` writes them for an old project |
 | [**gdtoolkit**](https://github.com/Scony/godot-gdscript-toolkit): `gdlint` (Python)<br>1,655 ★, 4.8.0, Dec 2026 | 30 | one file at a time | formatter (`gdformat`), no lint fixes | third-party plugins | text, GitLab | yes |
 | [**GDScript-formatter**](https://github.com/GDQuest/GDScript-formatter) by GDQuest (Rust)<br>514 ★, 0.28.0, Oct 2026 | 17 | one file at a time | formatter, no lint fixes | Godot add-on with lint on save | text | yes |
 | [**gdstyle**](https://github.com/atelico/gdstyle) (Rust)<br>95 ★, 0.8.1, Dec 2026 | 58 | one file at a time, scenes too when it renames | many fixes, and a formatter | Godot add-on, lint, fix and format | text, JSON | yes |

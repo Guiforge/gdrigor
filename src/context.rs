@@ -448,6 +448,14 @@ pub fn start(node: &SyntaxNode) -> usize {
         .into()
 }
 
+/// The type without its arguments: `Dictionary` for `Dictionary[String, int]`.
+pub fn type_name(t: &ast::Type) -> String {
+    t.names()
+        .map(|n| n.text().to_string())
+        .collect::<Vec<_>>()
+        .join(".")
+}
+
 /// The text of a string constant as `Script::constants` holds it, whatever its quotes.
 pub fn string_content(code: &str) -> Option<&str> {
     ['"', '\''].iter().find_map(|quote| {

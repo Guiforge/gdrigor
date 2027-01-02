@@ -10,7 +10,7 @@ use gdsyntax::{SyntaxKind, SyntaxNode};
 use super::Rule;
 use crate::context::{
     Context, called_name, code, enclosing_function, is_call_to, receiver_code, string_value,
-    strip_parens,
+    strip_parens, type_name,
 };
 use crate::project::Kind;
 
@@ -201,14 +201,6 @@ fn is_given_away(cx: &Context, callable: &SyntaxNode) -> bool {
     owner.starts_with(char::is_uppercase)
         && !owner.contains(' ')
         && called_name(&call).is_some_and(|n| !cx.project.declares_function(&n))
-}
-
-/// The type without its arguments: `Dictionary` for `Dictionary[String, int]`.
-fn type_name(t: &Type) -> String {
-    t.names()
-        .map(|n| n.text().to_string())
-        .collect::<Vec<_>>()
-        .join(".")
 }
 
 /// The whole type without spaces: `Dictionary[String,int]`.

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.12.0
+
+- New rule `packed-array-in-constant`: a `const` such as `Dictionary[String, PackedStringArray] = {"x": ["a"]}`, which Godot 4.8 reads with a wrong size, or crashes on.
+- `gdsyntax` 0.3.1.
+
 ## 0.11.0
 
 - `string-signal-connect`, `ignored-result` and `dictionary-as-object` read the type of a name from the declaration in scope, not from the first namesake of the file.

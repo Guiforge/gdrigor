@@ -30,6 +30,7 @@ mod misplaced_doc_comment;
 pub mod missing_node_path;
 pub mod missing_signal_method;
 mod objects_from_file;
+mod packed_array_in_constant;
 mod regex;
 mod remove_child_without_free;
 mod repeated_lambda_connect;
@@ -59,6 +60,7 @@ pub const RULES: &[Rule] = &[
     await_in_process::RULE,
     load_in_process::RULE,
     typed_array_from_map::RULE,
+    packed_array_in_constant::RULE,
     shallow_nested_copy::RULE,
     assert_with_side_effect::RULE,
     godot3_connect::RULE,
